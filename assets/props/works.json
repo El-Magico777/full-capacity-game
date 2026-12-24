@@ -1,0 +1,152 @@
+{
+ "heras": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   4.08,
+   2.11,
+   0.2
+  ],
+  "triangles": 204
+ },
+ "generator": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   3.5,
+   2.25,
+   1.4
+  ],
+  "triangles": 256
+ },
+ "van": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   5.95,
+   2.7,
+   2.04
+  ],
+  "triangles": 368
+ },
+ "van_slate": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   5.95,
+   2.7,
+   2.04
+  ],
+  "triangles": 368
+ },
+ "van_olive": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   5.95,
+   2.7,
+   2.04
+  ],
+  "triangles": 368
+ },
+ "container_olive": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   6.12,
+   2.59,
+   2.48
+  ],
+  "triangles": 264
+ },
+ "container_slate": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   6.12,
+   2.59,
+   2.48
+  ],
+  "triangles": 264
+ },
+ "container_sand": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   6.12,
+   2.59,
+   2.48
+  ],
+  "triangles": 264
+ },
+ "pickup": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   5.3,
+   1.7,
+   1.92
+  ],
+  "triangles": 464
+ },
+ "skip": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   3.75,
+   1.24,
+   1.88
+  ],
+  "triangles": 216
+ },
+ "bins": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   1.28,
+   1.06,
+   0.77
+  ],
+  "triangles": 48
+ },
+ "light_tower": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   3.85,
+   8.19,
+   2.45
+  ],
+  "triangles": 444
+ },
+ "light_tower_glow": {
+  "file": "works.glb.gz",
+  "glow": true,
+  "size": [
+   2.12,
+   0.32,
+   0.03
+  ],
+  "triangles": 48
+ },
+ "ibc": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   1.2,
+   1.2,
+   1.0
+  ],
+  "triangles": 156
+ },
+ "barrier_stack": {
+  "file": "works.glb.gz",
+  "glow": false,
+  "size": [
+   2.3,
+   0.96,
+   1.3
+  ],
+  "triangles": 264
+ }
+}

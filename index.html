@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Full Capacity</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f8f4e8'/%3E%3Cpath d='M5 10c5 0 6 4 11 4s6-4 11-4M5 16c5 0 6 4 11 4s6-4 11-4M5 22c5 0 6 4 11 4s6-4 11-4' fill='none' stroke='%23bd432b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/big-shoulders-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<meta name="stats-url" content="https://full-capacity-stats.el-magico777.workers.dev/">   <!-- where the play counts go (stats/README.md); empty: nowhere -->
+</head>
+<body>
+<div id="v3">
+  <svg id="marks"></svg>
+  <div id="v3tags"></div>
+  <div id="held"><b id="heldt"></b></div>
+  <div id="v3bar">
+    <div class="float">
+      <button id="v3orbit" title="Drag to move. Drag with the right or middle button to turn and tilt. Scroll to zoom.">Look around</button>
+      <button id="v3busy" title="Move the camera to busy spots at any playback speed" aria-pressed="false">Follow crowds</button>
+      <button id="v3follow" title="Follow someone (V): click a visitor, or press V for someone in the middle" data-nl-title="Volg iemand (V): klik op een bezoeker, of druk V voor iemand in het midden" data-nl="Volgen">Follow</button>
+      <button id="v3home" title="The whole site (O)" data-nl-title="Het hele terrein (O)" data-nl="Overzicht">Overview</button>
+    </div>
+    <button id="v3names" class="float" hidden title="Show every name, or only the nearest places and those with a queue (N)"></button>
+    <button id="v3quality" class="float" title="Auto picks what this computer can handle. Lower runs smoother."></button>
+  </div>
+</div>
+
+<div id="keys" class="float" hidden></div>
+<div id="cam" class="float">
+  <div class="turn">
+    <button id="compass" aria-label="Turn the view" title="Drag to turn the view (or Q and E). Click: north up." data-nl-label="Draai het beeld" data-nl-title="Sleep om het beeld te draaien (of Q en E). Klik: noorden boven."><i></i></button>
+    <span><kbd>Q</kbd> <span data-nl="draai">turn</span> <kbd>E</kbd></span>
+  </div>
+  <div class="col">
+    <label class="tilt"><span class="label" data-nl="Kantel">Tilt</span><input id="tilt" type="range" min="22" max="90" step="1"><output id="tiltv"></output></label>
+    <div class="seg">
+      <button id="zout" aria-label="Zoom out" title="Zoom out (-)" data-nl-label="Uitzoomen" data-nl-title="Uitzoomen (-)">−</button>
+      <button id="zin" aria-label="Zoom in" title="Zoom in (+ or scroll)" data-nl-label="Inzoomen" data-nl-title="Inzoomen (+ of scrollen)">+</button>
+      <button id="zfit" title="The whole site, from the south" data-nl-title="Het hele terrein, vanuit het zuiden" data-nl="Hele terrein">Whole site</button>
+      <button id="ztop" title="Top view (0): straight down, north up" data-nl-title="Bovenaanzicht (0): recht naar beneden, noorden boven" aria-pressed="false"><span data-nl="Boven">Top</span> <kbd>0</kbd></button>
+      <button id="lastUse" aria-pressed="false" aria-describedby="useKey" data-nl="Vorig padgebruik" hidden>Last path use</button>
+      <span id="useKey" data-nl="Passages per pad bij de vorige test, beide richtingen samen. Hoe dikker de blauwe lijn, hoe meer passages. Gestippelde paden bleven ongebruikt. Nieuwe of gewijzigde paden hebben nog geen aantal.">Trips per path last time, both directions combined. Thicker blue lines mean more trips. Dashed paths were unused. New or changed paths have no count.</span>
+    </div>
+  </div>
+</div>
+<div id="ptag" class="float" hidden></div>
+<div id="pcard" class="float" hidden></div>
+
+<aside id="side" class="float">
+  <div id="hint" hidden>
+    <div class="label" id="hnum"></div>
+    <p id="htext"></p>
+    <div class="hacts"><button id="hmore" data-nl="Nog een hint">Another hint</button><button id="hclose" data-nl="Sluiten">Close</button></div>
+  </div>
+  <div id="busiest">
+    <div class="label"><span id="busyt"></span><span>p/m²</span></div>
+    <button class="r"><i>1</i><b></b><b></b><span class="bar"><u></u></span></button>
+    <button class="r"><i>2</i><b></b><b></b><span class="bar"><u></u></span></button>
+    <button class="r"><i>3</i><b></b><b></b><span class="bar"><u></u></span></button>
+    <button id="peak" title="Pause at this peak and see the spot" data-nl-title="Pauzeer op dit piekmoment en bekijk de plek"><span><span data-nl="Piek tot nu toe">Peak so far</span> · <span id="peakat"></span></span><b id="peakv"></b></button>
+  </div>
+  <details id="routes">
+    <summary class="label" id="rhead"><span>Routes</span><span id="rsum"></span></summary>
+    <div id="routePhases" hidden></div>
+    <div id="routeFocus" hidden></div>
+    <div id="short"></div>
+    <div id="rlist"></div>
+    <div id="rhint"></div>
+  </details>
+</aside>
+
+<aside id="bside">
+  <div id="bnav" class="bseg" role="group" aria-label="Site settings">
+    <button data-k="view" data-v="flows" data-nl="Stromen">Flows</button>
+    <button data-k="view" data-v="program" data-nl="Programma">Program</button>
+    <button data-k="view" data-v="goals" data-nl="Doelen">Goals</button>
+  </div>
+  <button id="bsummary" data-k="view" data-v="goals" title="Edit the budget, last train and goals"></button>
+  <div id="bprob"></div>
+  <div id="bsel"></div>
+  <div class="bsec bflows">
+    <div class="label" data-nl="Publiek">Crowd</div>
+    <div id="bcrowd"></div>
+  </div>
+  <details id="badv" class="bsec bflows">
+    <summary>Advanced: every flow <span id="bflown"></span></summary>
+    <div class="bhead"><p id="badvnote" class="bnote"></p><button id="badd" data-nl="+ Stroom">+ Flow</button></div>
+    <div id="bflows"></div>
+  </details>
+  <div class="bsec bgoals">
+    <div class="label">Budget</div>
+    <div class="brow"><span>€</span><input id="bbudget" type="number" min="0" step="500" aria-label="Budget"><label class="bcheck"><input id="bfree" type="checkbox"><span data-nl="Geen grens">No limit</span></label></div>
+  </div>
+  <div class="bsec bgoals">
+    <div class="label" data-nl="Doel">Goal</div>
+    <div class="brow"><span id="bgoal" class="bnote"></span><button id="bnogoal" class="bbtn" data-nl="Wis">Clear</button></div>
+  </div>
+  <div id="bextra"></div>
+  <div class="bsec bgoals">
+    <div class="label" data-nl="Capaciteit">Capacity</div>
+    <p id="bscale" class="bnote"></p>
+    <div id="blegacy">
+      <p class="bnote" id="bswitch"></p>
+      <button class="bbtn" data-k="fixed">Use fixed capacity</button>
+    </div>
+  </div>
+</aside>
+
+<div id="tools" hidden>
+  <div id="tabrow"><button id="inspect" aria-pressed="false" title="Inspect a place or path without changing it (I)" data-nl-title="Bekijk een plek of pad zonder iets te wijzigen (I)"><span data-nl="Inspecteren">Inspect</span> <kbd>I</kbd></button><div id="tabs" role="tablist"></div><div id="shape" hidden></div></div>
+  <div id="cards"></div>
+  <button id="go" class="play" title="Start event (space)" data-nl-title="Speel de avond (spatie)"><svg class="ico" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span data-nl="Speel de avond">Start event</span><kbd data-nl="Spatie">Space</kbd></button>
+  <button id="tryp" title="Play one part of the evening by itself. It is practice and does not count." data-nl-title="Oefen een deel van de avond. Je score telt niet mee." hidden><span data-nl="Oefen een deel">Try a part</span> <svg class="ico" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+  <div id="partmenu" class="float" role="menu" aria-label="Try a part of the evening" data-nl-label="Oefen een deel van de avond" hidden></div>
+  <button id="bplay" class="play"><svg class="ico" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span data-nl="Speel dit terrein">Play this site</span></button>
+  <div id="tip" class="float" hidden></div>
+</div>
+
+<div id="hud" hidden>
+  <button id="pause" aria-label="Pause" title="Pause (space)" data-nl-title="Pauze (spatie)"></button>
+  <div id="speeds"><button data-s="slow" title="Watch slowly" data-nl-title="Rustig kijken" data-nl="Rustig">Slow</button><button data-s="auto" title="Speed up during quiet stretches and slow down when it gets busy. After an earlier attempt, slow down only for danger and where people fainted last time." data-nl-title="Snel waar niets gebeurt, rustig waar het druk wordt">Auto</button><button data-s="fast" title="Fast through the event" data-nl-title="Snel door de avond" data-nl="Snel">Fast</button></div>
+  <div id="line"><svg id="heat" preserveAspectRatio="none"></svg><span id="lim"></span><div class="track"></div><div class="head" id="head"></div><div id="when" hidden></div></div>
+  <div id="dens"><b id="densv"></b> <span id="densl"></span><div id="gdens" hidden></div></div>
+  <button id="ghold" title="Hold to see that attempt at this moment (G)" hidden><kbd>Hold G</kbd><span id="gholdt"></span></button>
+  <button class="end" id="end"><span data-nl="Naar uitslag">To result</span> <svg class="ico" viewBox="0 0 24 24"><path d="M5 5l8 7-8 7zM13 5l8 7-8 7z" fill="currentColor" stroke="none"/></svg></button>
+  <button id="stop" class="play" title="Stop and keep building" aria-label="Stop and keep building"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg><span data-nl="Stop en bouw verder">Stop and build</span></button>
+</div>
+
+<header id="top">
+  <button id="tl" aria-label="To the title screen" title="To the title screen" data-nl-label="Naar het beginscherm" data-nl-title="Naar het beginscherm"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div id="where"><input id="bname" maxlength="40" spellcheck="false" aria-label="Name of the site" data-nl-label="Naam van het terrein"><small id="bsave"></small><b id="tname"></b><span id="lvl"></span></div>
+  <div id="facts">
+    <div class="cell" id="crowd" hidden><span class="label" data-nl="Publiek">Crowd</span><div class="cstep"><button id="cdown" type="button" aria-label="Smaller crowd" title="Lower crowd">−</button><button id="cscale" type="button" aria-haspopup="true" title="Pick crowd size and view medals"></button><button id="cup" type="button" aria-label="Larger crowd" title="Raise crowd">+</button></div><span id="cvis"></span></div>
+    <div class="cell" id="budget"><span class="label" id="blabel">Budget</span><b id="spent"></b><em id="pend" hidden></em><span id="cap"></span><i><u id="bar"></u><s id="barp"></s></i></div>
+    <div class="cell" id="now"><b id="clock"></b><span id="act"></span></div>
+    <div class="cell" id="live"><span class="label" id="llabel"></span><b id="lscore"></b><span id="lgoal"></span><i><u id="lbar"></u><s id="gtick" hidden></s></i><span id="gdiff" title="Compared with that attempt at this moment" hidden></span></div>
+    <div class="cell" id="goal"><span class="label" data-nl="Doel">Goal</span><span id="goalv"></span></div>
+  </div>
+  <div id="bfacts">
+    <div class="cell"><span class="label" data-nl="Maat">Size</span><div id="bsizes" class="bseg"></div></div>
+    <div class="cell"><span class="label" data-nl="Publiek">Crowd</span><b id="bpeople"></b></div>
+  </div>
+  <div id="brun">
+    <button id="bundo" aria-label="Undo" title="Undo (Ctrl+Z)" data-nl-label="Ongedaan maken" data-nl-title="Ongedaan (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button id="bredo" aria-label="Redo" title="Redo (Ctrl+Y)" data-nl-label="Opnieuw" data-nl-title="Opnieuw (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <button id="bexamples" class="btext">Start from an example</button>
+    <button id="bsites" class="btext" data-nl="Mijn terreinen">My sites</button>
+    <button id="bshare" class="btext" data-nl="Delen">Share</button>
+  </div>
+  <div id="run">
+    <button id="tobuild" class="btext" title="Back to the builder" data-nl-title="Terug naar de bouwer" data-nl="Bouwer">Builder</button>
+    <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" data-nl-label="Ongedaan maken" data-nl-title="Ongedaan (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" data-nl-label="Opnieuw" data-nl-title="Opnieuw (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <button id="clear" aria-label="Remove everything" title="Remove everything" data-nl-label="Alles weghalen" data-nl-title="Alles weghalen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+    <button id="hintb" title="Hint (H)" aria-label="Hint"><svg class="ico" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg></button>
+    <span id="trailNote" role="status" hidden></span>
+    <div id="versus" role="group" aria-label="Compare with an earlier attempt"><svg class="ico" viewBox="0 0 24 24"><path d="M5 20V10a7 7 0 0114 0v10l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2z"/><path d="M9.5 10.5h.01M14.5 10.5h.01"/></svg><button data-v="last">Last</button><button data-v="best">Best</button><button data-v="off">Off</button></div>
+    <button id="gwalk" title="Show the visitors of that attempt on the map too" aria-label="That attempt walks along"><svg class="ico" viewBox="0 0 24 24"><circle cx="8.5" cy="7" r="3.5"/><path d="M2.5 20v-2a5 5 0 015-5h2a5 5 0 015 5v2"/><path d="M15.5 3.7a3.5 3.5 0 010 6.6M21.5 20v-2a5 5 0 00-3.7-4.8" stroke-dasharray="2.2 3"/></svg></button>
+    <button id="trails" title="Walking lines on or off (L)" aria-label="Walking lines" data-nl-title="Looplijnen aan of uit (L)" data-nl-label="Looplijnen"><svg class="ico" viewBox="0 0 24 24"><path d="M3 18c4-1 5-7 9-7s5 3 9-5"/><path d="M3 11c3 0 4-4 7-5"/></svg></button>
+    <div id="sound"><button id="snd" title="Sound on or off (M)" data-nl-title="Geluid aan of uit (M)"></button><div id="volp" class="float"><input id="vol" type="range" min="0" max="100" aria-label="Volume" title="Volume"></div></div>
+  </div>
+  <div id="levels" class="float" hidden></div>
+</header>
+
+<div id="title" hidden>
+  <div class="hero">
+    <h1>Full <span>Capacity</span></h1>
+    <p class="tag"><span data-nl="Iedereen erin.">Get them in.</span> <span data-nl="Iedereen eruit.">Get them out.</span> <em data-nl="Niemand valt flauw.">Nobody faints.</em></p>
+    <div class="acts">
+      <button id="tgo"></button><button id="tall" data-nl="Alle terreinen">All sites</button><button id="thow" data-nl="Zo speel je">How to play</button><button id="tbuild" data-nl="Bouw een terrein">Build a site</button><button id="twatch" data-nl="Kijk mee">Watch</button>
+    </div>
+  </div>
+  <div class="corner">
+    <div class="progress"><div class="row"><span id="tprog"></span><span id="tbest"></span></div><div class="bar"><i id="tbar"></i></div></div>
+    <p class="fine" data-nl="Je voortgang wordt in deze browser bewaard.">Your progress is saved in this browser.</p>
+    <p class="fine" id="tstats" title="Which sites are played and how the evenings end. No name, no IP address, and nothing to recognise you by later." hidden><span id="tstatst"></span> <button id="tstatsb"></button></p>
+    <div class="util"><button id="tsnd" title="Sound on or off (M)" data-nl-title="Geluid aan of uit (M)"></button><input id="tvol" type="range" min="0" max="100" aria-label="Volume" title="Volume"><span id="tlang" role="group" aria-label="Language" data-nl-label="Taal"><button data-lang="en" title="English">EN</button><button data-lang="nl" title="Nederlands">NL</button></span></div>
+  </div>
+</div>
+
+<div id="scene"><b id="scene-name"></b><span id="scene-time"></span></div>
+<button id="leave-watch"><svg class="ico" viewBox="0 0 24 24"><path d="m12 5-7 7 7 7M5 12h16"/></svg><span data-nl="Terug">Back</span></button>
+<section id="how" aria-labelledby="htitle" hidden>
+  <header><h2 id="htitle" data-nl="Zo speel je">How to play</h2><p class="aim">Get them in. Get them out. <em>Nobody faints.</em></p><button id="hclose2"><span data-nl="Sluiten">Close</span> <kbd>Esc</kbd></button></header>
+  <div id="hbody">
+    <ol id="hround">
+      <li><b>Build</b><p>Drag paths from the entrances to stages, food and exits. Build freely with no hard budget wall. Raise the crowd above 100% when you want to push a layout harder.</p></li>
+      <li><b>Run the event</b><p>Start the event and watch how everyone walks. The timeline shows where it got busy. Click it to go to that moment.</p></li>
+      <li><b>Keep building</b><p>The result names what went wrong and where. Watch the lead-up, build at that spot and run the event again.</p></li>
+    </ol>
+    <div id="hcols">
+      <section>
+        <h3>What counts</h3>
+        <dl>
+          <dt><svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" pathLength="100"/></svg>Safe</dt>
+          <dd>At 8 people per m² or more on a path or in a queue, a red ring starts filling. Below 8 it drains three times as fast. At 12 minutes people faint. First aid can still save the event. A standing audience at a stage is safe.</dd>
+          <dt>Smooth</dt>
+          <dd>The less delay, the more points. Reach the goal and the next site opens. Everyone must be off the site at closing time. Where a last train leaves, the goal is how many visitors catch it.</dd>
+          <dt>Medals</dt>
+          <dd>Any safe pass at 100% opens the next site. Bronze, Silver and Gold reward lower cost per visitor. Raising the crowd raises the budget for each medal. Platinum requires at least 125% crowd.<span id="howFull" hidden> The Full Capacity stamp requires at least 150%.</span> Earning a higher medal automatically unlocks every lower one.</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>While building</h3>
+        <ul class="keys">
+          <li><span><kbd>Drag</kbd></span>Draw a path</li>
+          <li><span><kbd>Click</kbd></span>Select a path or facility</li>
+          <li><span><kbd>Right-click</kbd></span>Remove, or cancel a drag</li>
+          <li><span><kbd>1</kbd>–<kbd>9</kbd></span>Pick a tool</li>
+          <li><span><kbd>T</kbd><kbd>C</kbd><kbd>F</kbd></span>Straight, curved or free</li>
+          <li><span><kbd>Ctrl</kbd><kbd>Z</kbd></span>Undo</li>
+          <li><span><kbd>Ctrl</kbd><kbd>Y</kbd></span>Redo</li>
+          <li><span><kbd>Del</kbd></span>Remove what is selected</li>
+          <li><span><kbd>I</kbd></span>Inspect without changing</li>
+          <li><span><kbd>H</kbd></span>Hint</li>
+          <li><span><kbd>?</kbd></span>This page</li>
+          <li><span><kbd>Space</kbd></span>Start the event</li>
+        </ul>
+        <p class="note">With Move in hand, drag a point or a facility. With Remove in hand, drag a box to clear an area.</p>
+      </section>
+      <section>
+        <h3>Look around</h3>
+        <ul class="keys">
+          <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move</li>
+          <li><span><kbd>Shift</kbd></span>Move faster</li>
+          <li><span><kbd>Right-drag</kbd></span>Turn and tilt</li>
+          <li><span><kbd>Q</kbd><kbd>E</kbd></span>Turn the view</li>
+          <li><span><kbd>Scroll</kbd></span>Zoom to the pointer</li>
+          <li><span><kbd>O</kbd></span>The whole site</li>
+          <li><span><kbd>0</kbd></span>Top view</li>
+        </ul>
+        <p class="note">The arrow keys and the edges of the map move the view too. The middle button turns it, and + and − zoom.</p>
+      </section>
+      <section>
+        <h3>During the event</h3>
+        <ul class="keys">
+          <li><span><kbd>Space</kbd></span>Pause</li>
+          <li><span><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd></span><span data-nl="Pauzeer bij een druk moment of incident">Pause at a busy moment or incident</span></li>
+          <li><span><kbd>Hold</kbd><kbd>G</kbd></span>See an earlier attempt</li>
+          <li><span><kbd>K</kbd></span>Watch at walking pace</li>
+          <li><span><kbd>V</kbd></span>Follow a visitor</li>
+          <li><span><kbd>L</kbd></span>Walking lines</li>
+          <li><span><kbd>M</kbd></span>Sound</li>
+          <li><span><kbd>?</kbd></span>Pause and show this page</li>
+        </ul>
+        <p class="note">Slow, Auto and Fast set the speed. Follow crowds moves the camera to busy spots at any speed.</p>
+      </section>
+    </div>
+  </div>
+</section>
+
+<div id="intro" class="panel center" hidden>
+  <div class="top kicker"><span id="ilvl"></span><span id="igoal"></span></div>
+  <h1 id="ititle"></h1>
+  <p class="story" id="istory"></p>
+  <details class="newtool"><summary id="itoolname"></summary><p id="itooltext"></p></details>
+  <button id="ikeep" class="btn quiet" hidden>Save to My sites</button>
+  <button class="btn primary" id="begin"><svg class="ico" viewBox="0 0 24 24" style="fill:#fff;stroke:none"><path d="M7 4l13 8-13 8z"/></svg><span data-nl="Begin met bouwen">Start building</span></button>
+</div>
+
+<section id="sites" hidden>
+  <header><h2 data-nl="Terreinen">Sites</h2><div class="sum" id="ssum"></div><button id="sclose"><span data-nl="Sluiten">Close</span> <kbd>Esc</kbd></button></header>
+  <div id="slist"></div>
+</section>
+
+<div id="busy" class="panel center" hidden><b data-nl="De avond wordt uitgerekend…">Simulating the event…</b><small id="busyat"></small><i></i></div>
+
+<section id="result" class="center" aria-labelledby="rtitle" hidden>
+  <header class="ticket-head">
+    <div><h1 id="rtitle"></h1><p id="rscore"></p></div>
+    <div class="ticket-crowd" aria-hidden="true"><i></i><i></i><i></i></div>
+  </header>
+  <div class="ticket-body">
+    <div id="rmedal" hidden><span id="rmedal-info"></span><span id="rstamp" hidden>Full Capacity</span></div>
+    <div id="rgoal"><div><span id="rgoalv"></span><span id="rgap"></span></div><i><u id="rgoalbar"></u></i></div>
+    <div id="rchange" hidden></div>
+    <div id="routeChange" hidden></div>
+    <div id="rparts"></div>
+    <p id="rwhy"></p>
+    <p id="rpar" title="Par is what a good builder reaches. Cheaper or calmer than par is a record in itself." data-nl-title="Par is wat een goede bouwer haalt. Goedkoper of rustiger dan par is een record op zich." hidden></p>
+    <div id="rcheck" hidden><span id="rchecknote"></span><button id="rtest"></button></div>
+    <div class="acts">
+      <button id="next"></button>
+      <button id="again" data-nl="Verder bouwen">Keep building</button>
+      <button id="pnext"></button>
+      <button id="whole" data-nl="Speel de hele avond">Play the whole evening</button>
+      <button id="rgoalset" data-nl="Maak mijn score het doel" hidden>Use my score as the goal</button>
+      <button id="redit" data-nl="Naar de bouwer" hidden>Back to the builder</button>
+    </div>
+  </div>
+  <details id="report">
+    <summary data-nl="Bekijk de avond">Review the event</summary>
+    <div class="report-body">
+    <h2 id="rterrain"></h2>
+    <p id="rspent"></p>
+    <p class="note" id="runused" hidden></p>
+    <div class="looks"><button id="lookb"></button><button id="useb" data-nl="Padgebruik">Path use</button></div>
+    <div class="lesson" id="rlesson" hidden></div>
+    <div id="reviewFacts"></div>
+    <p class="note" data-nl="Gemiddelden per aankomst, apart afgerond. Vertraging is extra tijd boven de vrije reistijd of de tijdslimiet. Klik op de routenaam voor het padgebruik.">Averages per arrival, rounded separately. Delay is time beyond a free trip or the time limit. Select a route to see path use.</p>
+    <div id="flows"></div>
+    <button class="more" id="more" hidden></button>
+    <p class="note" id="routeBalance"></p>
+    <div class="spark"><div class="kicker" data-nl="Drukte over de avond">Crowding over time</div><svg id="spark" viewBox="0 0 496 84"></svg><div id="spots"></div></div>
+    <div class="tries" id="rtries"></div>
+    <div class="tries" id="rplot"></div>
+    <div class="tries" id="rboard"></div>
+    </div>
+  </details>
+</section>
+
+<div id="look" class="float" hidden>
+  <span id="lookwhat"></span>
+  <button id="nextspot" data-nl="Volgende plek →">Next spot →</button>
+  <button id="lookback" data-nl="Terug naar het verslag">Back to the report</button>
+  <button id="leadup" data-nl="Bekijk de aanloop">Watch lead-up</button>
+  <button id="editspot" data-nl="Bouw hier">Build here</button>
+</div>
+
+<div id="mysites" class="float center" hidden>
+  <div class="myhead"><b data-nl="Mijn terreinen">My sites</b><input id="myfile" type="file" accept=".json,application/json" hidden><button class="bbtn" id="myimport">Import file</button><button id="mynew" class="bbtn" data-nl="Nieuw terrein">New site</button><button id="myclose" class="bbtn" data-nl="Sluiten">Close</button></div>
+  <div id="mylist"></div>
+</div>
+<div id="bsharebox" class="float" hidden>
+  <div class="myhead"><b>Share a site</b><button id="bdownload" class="bbtn">Download site file</button><button id="bshareclose" class="bbtn">Close</button></div>
+  <p id="bsharenote"></p>
+  <div class="brow" id="blinkrow"><input id="blink" readonly aria-label="Link"><button id="bcopy" class="bbtn" data-nl="Kopieer">Copy link</button></div>
+</div>
+<div id="toast" class="float" hidden></div>
+
+<script src="src/terrains.js"></script>
+<script src="src/network.js"></script>
+<script src="src/crowd.js"></script>
+<script src="src/venues.js"></script>
+<script src="src/sound.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/marks.js"></script>
+<script src="src/routePanel.js"></script>
+<script src="src/eventReview.js"></script>
+<script src="src/ui-core.js"></script>
+<script src="src/stats.js"></script>
+<script src="src/ui-build.js"></script>
+<script src="src/ui-routes.js"></script>
+<script src="src/playback.js"></script>
+<script src="src/recording.js"></script>
+<script src="src/ui-ghost.js"></script>
+<script src="src/ui-playback.js"></script>
+<script src="src/ui-evening.js"></script>
+<script src="src/ui-result.js"></script>
+<script src="src/ui-menu.js"></script>
+<script src="src/ui-frame.js"></script>
+<script src="src/ui-start.js"></script>
+<script src="src/buildEdit.js"></script>
+<script src="src/site.js"></script>
+<script src="src/builder.js"></script>
+</body>
+</html>

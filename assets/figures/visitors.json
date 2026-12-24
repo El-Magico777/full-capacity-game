@@ -1,0 +1,306 @@
+{
+ "walk": 16,
+ "stand": 16,
+ "cheer": 17,
+ "rows": 18,
+ "palette": {
+  "shirt": [
+   "385563",
+   "e8d8ba",
+   "c35a49",
+   "5e96aa",
+   "d19e47",
+   "789064",
+   "d8af91",
+   "3b4049",
+   "a47e98",
+   "d48656",
+   "52978b",
+   "e6e5d7"
+  ],
+  "trousers": [
+   "574b43",
+   "677064",
+   "424d60",
+   "393c43",
+   "57504e",
+   "4d5562",
+   "66756c",
+   "657084",
+   "43464d",
+   "4d6574",
+   "3e4849",
+   "6a4e42"
+  ],
+  "skin": [
+   "b67d56",
+   "e1b18d",
+   "915d45",
+   "ebbd93",
+   "936041",
+   "c6906c",
+   "79503b",
+   "edc19b",
+   "b58368",
+   "e0ac81",
+   "ac7453",
+   "d9a780"
+  ],
+  "hair": [
+   "342b28",
+   "674b38",
+   "302a28",
+   "a37b52",
+   "302928",
+   "50382c",
+   "302b2c",
+   "825c42",
+   "382c2a",
+   "6e4937",
+   "362c29",
+   "735440"
+  ]
+ },
+ "types": [
+  {
+   "style": 0,
+   "height": 1.04,
+   "width": 1666,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1118,
+     "triangles": 2144,
+     "index": 0,
+     "look": 12864
+    },
+    {
+     "column": 1118,
+     "vertices": 392,
+     "triangles": 720,
+     "index": 17336,
+     "look": 21656
+    },
+    {
+     "column": 1510,
+     "vertices": 156,
+     "triangles": 256,
+     "index": 23224,
+     "look": 24760
+    }
+   ],
+   "position": 25384,
+   "normal": 265288
+  },
+  {
+   "style": 1,
+   "height": 0.96,
+   "width": 1807,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1247,
+     "triangles": 2394,
+     "index": 385240,
+     "look": 399604
+    },
+    {
+     "column": 1247,
+     "vertices": 410,
+     "triangles": 752,
+     "index": 404592,
+     "look": 409104
+    },
+    {
+     "column": 1657,
+     "vertices": 150,
+     "triangles": 248,
+     "index": 410744,
+     "look": 412232
+    }
+   ],
+   "position": 412832,
+   "normal": 673040
+  },
+  {
+   "style": 2,
+   "height": 1.0,
+   "width": 1560,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1036,
+     "triangles": 1984,
+     "index": 803144,
+     "look": 815048
+    },
+    {
+     "column": 1036,
+     "vertices": 374,
+     "triangles": 688,
+     "index": 819192,
+     "look": 823320
+    },
+    {
+     "column": 1410,
+     "vertices": 150,
+     "triangles": 248,
+     "index": 824816,
+     "look": 826304
+    }
+   ],
+   "position": 826904,
+   "normal": 1051544
+  },
+  {
+   "style": 3,
+   "height": 1.03,
+   "width": 1864,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1232,
+     "triangles": 2360,
+     "index": 1163864,
+     "look": 1178024
+    },
+    {
+     "column": 1232,
+     "vertices": 450,
+     "triangles": 824,
+     "index": 1182952,
+     "look": 1187896
+    },
+    {
+     "column": 1682,
+     "vertices": 182,
+     "triangles": 300,
+     "index": 1189696,
+     "look": 1191496
+    }
+   ],
+   "position": 1192224,
+   "normal": 1460640
+  },
+  {
+   "style": 4,
+   "height": 0.95,
+   "width": 1628,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1074,
+     "triangles": 2056,
+     "index": 1594848,
+     "look": 1607184
+    },
+    {
+     "column": 1074,
+     "vertices": 396,
+     "triangles": 728,
+     "index": 1611480,
+     "look": 1615848
+    },
+    {
+     "column": 1470,
+     "vertices": 158,
+     "triangles": 260,
+     "index": 1617432,
+     "look": 1618992
+    }
+   ],
+   "position": 1619624,
+   "normal": 1854056
+  },
+  {
+   "style": 5,
+   "height": 1.06,
+   "width": 1824,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1190,
+     "triangles": 2276,
+     "index": 1971272,
+     "look": 1984928
+    },
+    {
+     "column": 1190,
+     "vertices": 460,
+     "triangles": 844,
+     "index": 1989688,
+     "look": 1994752
+    },
+    {
+     "column": 1650,
+     "vertices": 174,
+     "triangles": 288,
+     "index": 1996592,
+     "look": 1998320
+    }
+   ],
+   "position": 1999016,
+   "normal": 2261672
+  },
+  {
+   "style": 7,
+   "height": 1.03,
+   "width": 1623,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1068,
+     "triangles": 2044,
+     "index": 2393000,
+     "look": 2405264
+    },
+    {
+     "column": 1068,
+     "vertices": 394,
+     "triangles": 724,
+     "index": 2409536,
+     "look": 2413880
+    },
+    {
+     "column": 1462,
+     "vertices": 161,
+     "triangles": 266,
+     "index": 2415456,
+     "look": 2417052
+    }
+   ],
+   "position": 2417696,
+   "normal": 2651408
+  },
+  {
+   "style": 9,
+   "height": 1.01,
+   "width": 1864,
+   "levels": [
+    {
+     "column": 0,
+     "vertices": 1232,
+     "triangles": 2360,
+     "index": 2768264,
+     "look": 2782424
+    },
+    {
+     "column": 1232,
+     "vertices": 450,
+     "triangles": 824,
+     "index": 2787352,
+     "look": 2792296
+    },
+    {
+     "column": 1682,
+     "vertices": 182,
+     "triangles": 300,
+     "index": 2794096,
+     "look": 2795896
+    }
+   ],
+   "position": 2796624,
+   "normal": 3065040
+  }
+ ]
+}
