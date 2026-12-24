@@ -385,6 +385,15 @@ function followTrack(ev, q) {
   if (arrived && q.out) q.list = [...list.filter(p => !p.way), ...list.filter(p => p.way)];
 }
 
+// Whether someone in the line has come up to its front.
+const atFront = ({ track }, p) => !p.way && !p.qi && dist(p.x, p.y, track.rows[0].x, track.rows[0].y) <= 2.5;
+// Someone held up on their way into the line loses their turn to whoever got further. Otherwise the line waits for
+// them while the people standing in it are what keeps them from the front, and it never moves again.
+function byRow(q) {
+  const first = q.list[0];
+  if (q.list.some(p => !p.way && p.qi < first.qi)) q.list.sort((a, b) => !!a.way - !!b.way || (a.way ? 0 : a.qi - b.qi));
+}
+
 // A point on the queue line s metres from the place, `out` metres to its right.
 function onLine(line, s, out) {
   const { pts, len } = line;
@@ -1818,12 +1827,15 @@ function stepEvening(ev) {
         const ticket = ev.queues.get(q.list[i].dest);
         if (ticket?.limit && ev.places.get(q.list[i].dest).checkIn && ticket.list.length >= ticket.limit) break;
       }
+      // with a pen the counters call the front of the line, not someone still on the way to it
+      if (q.track?.pens.length && !atFront(q, q.list[0])) {
+        byRow(q);
+        if (!atFront(q, q.list[0])) break;
+      }
       const front = q.list[i];
       if (front.onward || ev.places.get(id).checkIn) {
         if (!q.track?.pens.length && dist(front.x, front.y, q.shape.x, q.shape.y) > 5) break;
       }
-      // with a pen the counters call the front of the line, not someone still on the way to it
-      if (q.track?.pens.length && (front.way || front.qi || dist(front.x, front.y, q.track.rows[0].x, q.track.rows[0].y) > 2.5)) break;
       const p = q.list.splice(i, 1)[0];
       // a gate without scan points: straight in
       if (!q.svc.time) {
