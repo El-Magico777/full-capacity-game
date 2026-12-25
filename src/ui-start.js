@@ -14,6 +14,7 @@ refit();
 // ?terrein=<id> opens that terrain straight away; otherwise the game starts on the title screen
 {
   const wanted = new URLSearchParams(location.search).get("terrein"), i = TERRAINS.findIndex(t => t.id === wanted);
-  if (i >= 0) openTerrain(i); else openTitle();
+  // a challenge in the link opens as soon as builder.js is there; the title screen would only flash before it
+  if (i >= 0) openTerrain(i); else if (!location.hash.startsWith("#challenge=")) openTitle();
 }
 requestAnimationFrame(now => { game.last = now; frame(now); });

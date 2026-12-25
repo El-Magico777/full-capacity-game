@@ -327,7 +327,7 @@ function drawHintRing([x, y]) {
 function drawFailMark(f) {
   const s = scaleAt(f.x, f.y), r = Math.max(14 / s, 4);
   markRound(f.x, f.y, r, ink("none", 0, "", "rgba(232,96,76,.16)")); fine(markRound, RED, "6 4", f.x, f.y, r);
-  const detail = f.waiting ? L(`${heads(f.waiting)} waiting`, `${heads(f.waiting)} wachtenden`)
+  const detail = f.scale ? L(`breaks at ${scaleText(f.scale)} crowd`) : f.waiting ? L(`${heads(f.waiting)} waiting`, `${heads(f.waiting)} wachtenden`)
     : f.n && f.route ? L(`${heads(f.n)} slowed`, `${heads(f.n)} vertraagd`)
     : Number.isFinite(f.rho) ? rhoText(f.rho) : L("Last walkers", "Laatste lopers");
   const at = toS(f.x, f.y);

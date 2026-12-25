@@ -3,6 +3,7 @@
 // The frame loop, keys, sound and the camera buttons.
 
 addEventListener("keydown", e => {
+  if ($("clip").open) return;   // the window with the clip has the keys
   // How to play covers the screen: until it closes, no key reaches what lies under it
   if (!$("how").hidden) { if (e.key === "Escape" || e.key === "?") closeHow(); return; }
   if (e.key === "?" && (game.mode === "build" || game.mode === "evening" && !game.seek) && !e.target.matches("input")) { openHow(); return; }
@@ -15,6 +16,7 @@ addEventListener("keydown", e => {
     if (game.mode === "build" && (routeView.place || routeView.flow || routeView.phase)) clearRouteFilter();
     game.drag = null; game.sel = null; game.pick = null; $("sites").hidden = true; $("levels").hidden = true;
     if (!$("look").hidden) lookAtSpot(false);
+    if (!$("limit").hidden) leaveLimit();
     holdGhost(false);
     if (document.body.classList.contains("watching")) toggleWatch();
   }
@@ -147,7 +149,7 @@ function frame(now) {
   const raw = now - game.last, real = Math.min(0.1, raw / 1000); game.last = now;
   const ev = game.ev, api = view3d.api;
   if (ghost.hold && !canHoldGhost()) holdGhost(false);
-  if (!api) return;   // nothing moves until the 3D view is there
+  if (!api || !game.terrain || $("clip").open) return;   // nothing moves until the 3D view is there, and the site of a link, or while a clip is made with it
   if (game.mode === "title") {
     if (ev.t < backdrop.from) {
       const end = performance.now() + 24;
@@ -210,7 +212,7 @@ function frame(now) {
       mode: game.mode, map: game.mode === "evening" ? view : null,
       trails: game.mode === "evening" && !ghost.hold ? visibleTrails(ev) : null, ghost: ghostView(), wrong: ghost.hold ? null : ghostWrong(),
       paused: game.paused && !game.seek, motion: spot?.motion,
-      fail: spot === game.failMark || spot?.down ? spot : null, usage: result && usage, spot,
+      fail: game.replay?.broke || (spot === game.failMark || spot?.down ? spot : null), usage: result && usage, spot,
       aim: title && backdrop.drift.at, crowd: !title || ev.t >= backdrop.from, minute,
       // the spot with the ring on the ground: the one of the row under the pointer, else the busiest once it is crowded
       busy: game.mode === "evening" && (game.busyRows[busyRows.findIndex(r => r.matches(":hover"))] || (game.busyRows[0] && game.busyRows[0].rho >= CROWDED && game.busyRows[0])),

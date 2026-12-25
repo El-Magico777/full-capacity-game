@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Full Capacity</title>
+<meta name="description" content="Lay the paths for a festival, a stadium or a city run. Then watch thousands of people find their way. A free puzzle game in your browser.">
+<!-- what a chat or a forum shows of a link to the game; the part after # never reaches it, so this is the same for every link -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Full Capacity">
+<meta property="og:title" content="Full Capacity: get them in, get them out, nobody faints">
+<meta property="og:description" content="Lay the paths for a festival, a stadium or a city run. Then watch thousands of people find their way. A free puzzle game in your browser.">
+<meta property="og:url" content="https://el-magico777.github.io/full-capacity-game/">
+<meta property="og:image" content="https://el-magico777.github.io/full-capacity-game/assets/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A festival seen from above. Hundreds of people walk along lit paths past food stalls and tents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Full Capacity: get them in, get them out, nobody faints">
+<meta name="twitter:description" content="Lay the paths for a festival, a stadium or a city run. Then watch thousands of people find their way. A free puzzle game in your browser.">
+<meta name="twitter:image" content="https://el-magico777.github.io/full-capacity-game/assets/share.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f8f4e8'/%3E%3Cpath d='M5 10c5 0 6 4 11 4s6-4 11-4M5 16c5 0 6 4 11 4s6-4 11-4M5 22c5 0 6 4 11 4s6-4 11-4' fill='none' stroke='%23bd432b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preload" href="vendor/fonts/big-shoulders-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -150,6 +166,7 @@
     <button id="bshare" class="btext" data-nl="Delen">Share</button>
   </div>
   <div id="run">
+    <button id="crival" class="btext" title="Swap between your design and theirs. You can undo it." hidden></button>
     <button id="tobuild" class="btext" title="Back to the builder" data-nl-title="Terug naar de bouwer" data-nl="Bouwer">Builder</button>
     <button id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" data-nl-label="Ongedaan maken" data-nl-title="Ongedaan (Ctrl+Z)"><svg class="ico" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
     <button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" data-nl-label="Opnieuw" data-nl-title="Opnieuw (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
@@ -255,6 +272,7 @@
   <div class="top kicker"><span id="ilvl"></span><span id="igoal"></span></div>
   <h1 id="ititle"></h1>
   <p class="story" id="istory"></p>
+  <p class="story" id="iaside" hidden></p>
   <details class="newtool"><summary id="itoolname"></summary><p id="itooltext"></p></details>
   <button id="ikeep" class="btn quiet" hidden>Save to My sites</button>
   <button class="btn primary" id="begin"><svg class="ico" viewBox="0 0 24 24" style="fill:#fff;stroke:none"><path d="M7 4l13 8-13 8z"/></svg><span data-nl="Begin met bouwen">Start building</span></button>
@@ -281,14 +299,17 @@
     <p id="rwhy"></p>
     <p id="rpar" title="Par is what a good builder reaches. Cheaper or calmer than par is a record in itself." data-nl-title="Par is wat een goede bouwer haalt. Goedkoper of rustiger dan par is een record op zich." hidden></p>
     <div id="rcheck" hidden><span id="rchecknote"></span><button id="rtest"></button></div>
+    <div id="rlimit" hidden><span id="rlimitnote"></span><button id="rlimitb">How many can it hold?</button></div>
     <div class="acts">
       <button id="next"></button>
       <button id="again" data-nl="Verder bouwen">Keep building</button>
       <button id="pnext"></button>
       <button id="whole" data-nl="Speel de hele avond">Play the whole evening</button>
+      <button id="cgiveup" hidden></button>
       <button id="rgoalset" data-nl="Maak mijn score het doel" hidden>Use my score as the goal</button>
       <button id="redit" data-nl="Naar de bouwer" hidden>Back to the builder</button>
     </div>
+    <button id="rclip" hidden>Save a clip</button>
   </div>
   <details id="report">
     <summary data-nl="Bekijk de avond">Review the event</summary>
@@ -311,6 +332,22 @@
   </details>
 </section>
 
+<section id="limit" class="center" aria-labelledby="ltitle" hidden>
+  <header class="ticket-head">
+    <div><p class="kicker" id="lkick"></p><h1 id="ltitle"></h1><p id="lsub"></p></div>
+    <div class="ticket-crowd" aria-hidden="true"><i></i><i></i><i></i></div>
+  </header>
+  <div class="ticket-body">
+    <div id="lsteps" aria-hidden="true"></div>
+    <p id="ltext"></p>
+    <p id="lnote"></p>
+    <p id="cresult" hidden></p>
+    <div class="acts" id="testacts"><button id="lstop">Stop the test</button></div>
+    <div class="acts" id="limitacts"><button id="lsee">See where it breaks</button><button id="lbuild">Keep building</button><button id="csend"></button><button id="lclip" hidden>Save a clip</button><button id="crival2" hidden></button><button id="lback">Back</button></div>
+    <div class="acts" id="breakacts"><button id="lfix">Keep building</button><button id="lagain">Watch again</button><button id="lnumber">Back</button></div>
+  </div>
+</section>
+
 <div id="look" class="float" hidden>
   <span id="lookwhat"></span>
   <button id="nextspot" data-nl="Volgende plek →">Next spot →</button>
@@ -328,6 +365,29 @@
   <p id="bsharenote"></p>
   <div class="brow" id="blinkrow"><input id="blink" readonly aria-label="Link"><button id="bcopy" class="bbtn" data-nl="Kopieer">Copy link</button></div>
 </div>
+<dialog id="clip" aria-labelledby="cliphead">
+  <div id="clipview"><canvas id="clipcanvas" width="1080" height="1920"></canvas><video id="clipvideo" loop muted playsinline controls hidden></video></div>
+  <div id="clipside">
+    <h2 id="cliphead">Save a clip</h2>
+    <p id="clipnote"></p>
+    <div id="clipbusy"><div class="row"><span>Making your clip</span><b id="clippart"></b></div><i><u id="clipbar"></u></i><button id="clipstop">Stop</button></div>
+    <div id="clipready" hidden><p id="clipsize"></p><a id="clipsave">Save video</a><button id="clipclose">Close</button></div>
+    <div id="clipfail" hidden><p>This clip did not work out. Close this window and try again.</p><button id="clipquit">Close</button></div>
+  </div>
+</dialog>
+<section id="challengebox" class="float center" aria-label="Challenge a friend" hidden>
+  <div class="myhead"><b id="ctitle">Challenge a friend</b><button id="cclose" class="bbtn">Close</button></div>
+  <div id="cmessage"><span id="cwords"></span><span id="clink"></span></div>
+  <label class="brow">Your name <input id="cname" type="text" maxlength="20" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
+  <button id="ccopy" class="play"></button>
+  <p id="cnote"></p>
+</section>
+<section id="cphone" hidden>
+  <img src="assets/share.jpg" alt="" loading="lazy">
+  <h1>Full Capacity</h1>
+  <p id="cphonet"></p>
+  <p>Open this link on a computer.</p>
+</section>
 <div id="toast" class="float" hidden></div>
 
 <script src="src/terrains.js"></script>
@@ -349,8 +409,13 @@
 <script src="src/ui-playback.js"></script>
 <script src="src/ui-evening.js"></script>
 <script src="src/ui-result.js"></script>
+<script src="src/ui-limit.js"></script>
 <script src="src/ui-menu.js"></script>
 <script src="src/ui-frame.js"></script>
+<script src="src/mp4.js"></script>
+<script src="src/ui-clip.js"></script>
+<script src="src/challenge.js"></script>
+<script src="src/ui-challenge.js"></script>
 <script src="src/ui-start.js"></script>
 <script src="src/buildEdit.js"></script>
 <script src="src/site.js"></script>

@@ -546,15 +546,26 @@ function readSiteFile(text) {
 // The whole site in the link, compressed: no server needed. Only the site goes in, never what was played on it.
 async function siteCode(site) {
   const { at, ...data } = site;
-  const zipped = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+  return packText(JSON.stringify(data));
+}
+const readSiteCode = async code => parseSite(JSON.parse(await unpackText(code)));
+// Text for in a link. The format "deflate" also carries a checksum, so a damaged code does not unpack.
+async function packText(text, format = "deflate-raw") {
+  const zipped = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream(format))).arrayBuffer();
   let bin = "";
   for (const b of new Uint8Array(zipped)) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-async function readSiteCode(code) {
-  const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
-  return parseSite(JSON.parse(text));
+// most: the most bytes it may unpack to.
+async function unpackText(code, format = "deflate-raw", most = Infinity) {
+  const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), parts = [];
+  let size = 0;
+  for (const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader(); ;) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts).text();
+    if ((size += value.length) > most) throw new Error("too much in it");
+    parts.push(value);
+  }
 }
 // A link comes from anywhere: take only what a site can hold, and names without markup. What a site may leave out
 // stays out, so an older link reads as the site it was.

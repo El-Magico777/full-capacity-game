@@ -529,6 +529,8 @@ body.titled :is(#top, #side, #cam) { display: none !important; }
 #intro .top { display: flex; justify-content: space-between; gap: 12px; color: var(--mute); }
 #intro h1 { font-family: var(--display); margin: 8px 0 10px; font-size: 38px; line-height: 1; letter-spacing: -0.025em; }
 #intro .story { margin: 0; font-size: 14px; line-height: 1.5; color: var(--body); }
+body.challenge #istory { font-size: 17px; font-weight: 650; line-height: 1.35; color: var(--ink); }
+body.challenge #iaside { margin-top: 8px; }
 #intro .newtool { margin-top: 12px; color: var(--body); }
 #intro .newtool summary { cursor: pointer; font-weight: 600; width: fit-content; }
 #intro .newtool p { margin: 6px 0 0; line-height: 1.5; }
@@ -688,10 +690,10 @@ body:has(:is(#sites, #how):not([hidden])) #title { visibility: hidden; }
 #rpar span { padding: 3px 9px; border-radius: 999px; background: rgba(23, 25, 30, .07); }
 #rpar span.ok { background: #dcebb8; }
 #rpar small { margin-left: 4px; font-weight: 500; color: var(--mute); }
-#result[data-side="left"] { left: 16px; transform: translateY(-50%); }
-#result[data-side="right"] { left: auto; right: 16px; transform: translateY(-50%); }
-#result[data-side="top"] { top: calc(var(--top) + 16px); transform: translateX(-50%); }
-#result[data-side="bottom"] { top: auto; bottom: 16px; transform: translateX(-50%); }
+:is(#result, #limit)[data-side="left"] { left: 16px; transform: translateY(-50%); }
+:is(#result, #limit)[data-side="right"] { left: auto; right: 16px; transform: translateY(-50%); }
+:is(#result, #limit)[data-side="top"] { top: calc(var(--top) + 16px); transform: translateX(-50%); }
+:is(#result, #limit)[data-side="bottom"] { top: auto; bottom: 16px; transform: translateX(-50%); }
 #result:has(#report[open]) { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
 #report { border-top: 1px dashed #b6b5a3; }
 #report > summary { cursor: pointer; padding: 13px 24px; font-weight: 600; color: var(--mute); }
@@ -710,7 +712,7 @@ html[lang="nl"] #result .tries .rec.new b::before { content: "nieuw"; }
 #result .tries .rec.new b::before { content: "new"; margin-right: 6px; padding: 1px 5px; border-radius: 3px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 700; }
 #result .tries .rec:last-of-type { margin-bottom: 6px; }
 #result .tries:empty { display: none; }
-#result.part :is(#rtries, #rcheck) { display: none; }
+#result.part :is(#rtries, #rcheck, #rlimit) { display: none; }
 #result .ticket-body #rtries { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; padding-top: 9px; }
 body.custom #result .ticket-body #rtries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #result .ticket-body #rtries :is(.kicker, [data-k=setpar]) { grid-column: 1 / -1; }
@@ -719,10 +721,32 @@ body.custom #result .ticket-body #rtries { grid-template-columns: repeat(3, minm
 #result .ticket-body #rtries .rec:not([data-k=setpar]) small { display: none; }
 #result .ticket-body #rtries .rec:is(:hover, :focus-visible) { background: #dcebb8; }
 #result .ticket-body #rtries .rec.new b::before { margin-right: 4px; padding: 1px 3px; }
-#rcheck { margin-top: 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.35; color: var(--mute); }
-#rcheck span { flex: 1; }
+#rcheck, #rlimit { margin-top: 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.35; color: var(--mute); }
+#rcheck span, #rlimit span { flex: 1; }
 #rtest { flex: none; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 7px 0; }
 #rtest:hover { color: var(--good); }
+#rlimitb { flex: none; color: var(--ink); font-size: 14px; font-weight: 700; padding: 9px 13px; border: 2px solid var(--ink); border-radius: 8px; }
+#rlimitb:hover { background: var(--ink); color: #faf6e9; }
+#rcheck:not([hidden]) + #rlimit { margin-top: 0; }
+/* How many can it hold (ui-limit.js): a ticket of its own. A cell per step of the crowd: held, being worked out, or where it breaks. */
+#limit { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--paper); border-radius: 16px; box-shadow: var(--lift); overflow: auto; }
+#limit[data-face="test"] .ticket-head { background: #d6dfd2; }
+#limit[data-face="break"] .ticket-head { background: #f4bc93; }
+#limit[data-face="break"] .ticket-crowd i { background-position-y: calc(-80px * (var(--row) - 9)); }
+#lkick { margin: 0 0 5px; }
+#ltitle { margin: 0; font: 800 38px/1 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+#lsub { margin: 7px 0 0; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+#lsteps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; margin: 2px 0 34px; }
+#lsteps i { position: relative; height: 16px; background: rgba(23, 25, 30, .1); }
+#lsteps i::before { content: ""; position: absolute; inset: 0; background: var(--good); opacity: .4; transform: scaleX(var(--p, 0)); transform-origin: left; }
+#lsteps i.held::before { opacity: 1; transform: none; }
+#lsteps i.broke::before { background: var(--accent); opacity: 1; transform: none; }
+#lsteps small { position: absolute; top: 20px; left: 0; font-size: 11px; font-style: normal; color: var(--mute); }
+#lsteps i:last-child small { left: auto; right: 0; }
+#ltext { margin: 0; font-size: 15px; line-height: 1.45; }
+#lnote { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--mute); }
+#lnote:empty { display: none; }
+#limit:not([data-face="test"]) #testacts, #limit:not([data-face="number"]) #limitacts, #limit:not([data-face="break"]) #breakacts, #limit[data-face="break"] #lsteps { display: none; }
 #rplot svg { width: min(100%, 240px); display: block; margin-top: 3px; overflow: visible; }
 #result .sorts { float: right; display: inline-flex; gap: 2px; text-transform: none; letter-spacing: 0; }
 #result .sorts button { padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; }
@@ -755,17 +779,17 @@ body.custom #result .ticket-body #rtries { grid-template-columns: repeat(3, minm
 #spots b { display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--ink); border-radius: 50%; font-size: 10px; flex: none; }
 #spots button:first-child b { background: var(--accent); }
 #result .spark svg { width: 100%; display: block; margin-top: 4px; overflow: visible; }
-#result .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
-#result .acts button { padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 650; }
-#result .acts button:first-child { padding-inline: 16px; background: var(--ink); color: var(--paper); }
-#result .acts button:hover { background: #e7e2d5; }
-#result .acts button:first-child:hover { background: #344a40; }
+:is(#result, #limit) .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; }
+:is(#result, #limit) .acts button { padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 650; }
+:is(#result, #limit) .acts button:first-child { padding-inline: 16px; background: var(--ink); color: var(--paper); }
+:is(#result, #limit) .acts button:hover { background: #e7e2d5; }
+:is(#result, #limit) .acts button:first-child:hover { background: #344a40; }
 /* the budget, the goal and the build buttons belong to building; the evening shows the score so far instead */
 #live, #now { display: none; }
 body[data-mode="evening"] :is(#live, #now) { display: flex; }
 body[data-mode="evening"] #top :is(#crowd, #budget, #goal, #undo, #redo, #clear, #hintb),
 body:not([data-mode="build"]):not([data-mode="evening"]) #run, body:is([data-mode="computing"], [data-mode="result"]) :is(#crowd, #budget, #goal, #side),
-body:has(#result:not([hidden])) #cam, body:has(#sites:not([hidden])) #result { display: none; }
+body:has(:is(#result, #limit):not([hidden])) #cam, body:has(#sites:not([hidden])) #result { display: none; }
 /* the intro card lies over the build screen, which waits behind it */
 body[data-mode="intro"] :is(#side, #tools) { pointer-events: none; }
 body[data-mode="intro"] :is(#side, #tools) > *, #hud[inert] > * { opacity: .4; }   /* the dock waits too while the evening is worked out */
@@ -833,6 +857,7 @@ body.custom #hintb { display: none !important; }
 #brun > button { min-width: 32px; height: 32px; border-radius: 5px; display: grid; place-items: center; color: var(--dim); }
 #brun > button:hover:not(:disabled) { background: var(--raised); color: var(--strong); }
 .btext { padding: 0 10px; font-weight: 600; white-space: nowrap; }
+#run button#crival { width: auto; margin-right: 6px; padding: 0 10px; font-size: 13px; color: var(--strong); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
 #run button#tobuild { width: auto; margin-right: 6px; padding: 0 10px; }
 #bname { width: 220px; padding: 5px 8px; margin-left: -8px; border: 1px solid transparent; border-radius: 6px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--strong); }
 #bname:hover, #bname:focus { border-color: var(--rule); background: var(--raised); outline: none; }
@@ -860,8 +885,8 @@ body.custom #hintb { display: none !important; }
 .brow { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .bnote { margin: 6px 0 0; font-size: 12px; color: var(--soft); }
 .bnote b { color: var(--warn); font-weight: 600; }
-:is(#bside, #bsharebox) :is(input[type="text"], input[type="number"], input:not([type]), select) { min-width: 0; height: 28px; padding: 0 7px; border: 1px solid var(--rule); border-radius: 6px; background: var(--raised); color: var(--strong); font: inherit; font-size: 12.5px; }
-:is(#bside, #bsharebox) :is(input, select):focus { outline: 1px solid var(--soft); }
+:is(#bside, #bsharebox, #challengebox) :is(input[type="text"], input[type="number"], input:not([type]), select) { min-width: 0; height: 28px; padding: 0 7px; border: 1px solid var(--rule); border-radius: 6px; background: var(--raised); color: var(--strong); font: inherit; font-size: 12.5px; }
+:is(#bside, #bsharebox, #challengebox) :is(input, select):focus { outline: 1px solid var(--soft); }
 #bside input[type="range"] { flex: 1; min-width: 0; margin: 0; accent-color: var(--amber); cursor: pointer; }
 #bside input[type="text"] { flex: 1; }
 .bbtn, #badd { padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--strong); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); white-space: nowrap; }
@@ -925,6 +950,24 @@ body.custom #hintb { display: none !important; }
 #bsharebox { position: fixed; z-index: 5; top: calc(var(--top) + 8px); right: 312px; width: 420px; padding: 12px 14px; }
 #bsharebox p { margin: 0 0 9px; line-height: 1.4; font-size: 12.5px; color: var(--soft); }
 #bsharebox input { flex: 1; user-select: all; }
+/* a challenge for a friend: the message as it will look in a chat, over the result */
+#challengebox { z-index: 6; width: min(460px, calc(100vw - 32px)); padding: 14px 16px 16px; }
+#cmessage { padding: 11px 13px; border-radius: 6px; background: var(--raised); color: var(--strong); font-size: 14px; line-height: 1.45; user-select: text; }
+#clink { display: block; margin-top: 4px; overflow: hidden; color: var(--ghost); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+#challengebox .brow { margin: 12px 0; font-size: 12.5px; color: var(--soft); }
+#cname { flex: 1; }
+#ccopy { width: 100%; margin: 0; justify-content: center; }
+#cnote { margin: 9px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--soft); }
+/* a challenge has no medals: the budget of the site is what counts */
+body.challenge #levels > :not(:first-child) { display: none; }
+body.challenge #budget { pointer-events: none; }
+#cphone { position: fixed; inset: 0; z-index: 60; padding: 0 22px; overflow: auto; background: var(--paper); color: var(--ink); font-size: 19px; line-height: 1.4; }
+#cphone[hidden] { display: none; }
+#cphone img { display: block; width: calc(100% + 44px); margin: 0 -22px 26px; }
+#cphone h1 { margin: 0 0 14px; font: 800 30px/1 var(--display); letter-spacing: -.025em; }
+#cphone #cphonet { font-weight: 650; }
+#cresult { margin: 12px 0 0; padding-top: 12px; border-top: 1px dashed #b6b5a3; font-size: 15px; font-weight: 700; line-height: 1.4; }
+body.challenge #result :is(#rmedal, #rcheck, #rlimit, #rtries, #rpar) { display: none; }
 #intro { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 /* Keep a strip of map available for scrolling beside the route card and camera. */
 @media (min-width: 1280px) {
@@ -973,3 +1016,23 @@ body.custom #hintb { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Save a clip: over the whole game, which stands still under it */
+#rclip { margin: 12px 0 0; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
+#rclip:hover { color: var(--ink); }
+#result.part #rclip { display: none; }
+#clip { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 32px; border: 0; background: var(--frame); color: var(--text); font-size: 15px; }
+#clip[open] { display: flex; align-items: center; justify-content: center; gap: 48px; }
+#clipview { height: 100%; aspect-ratio: 9 / 16; }
+#clipview > * { position: static; width: 100%; height: 100%; border-radius: 10px; background: #000; }
+#clipside { width: 300px; }
+#clip h2 { margin: 0 0 8px; font: 800 34px/1 var(--display); letter-spacing: -.03em; color: var(--strong); }
+#clip p { margin: 0 0 24px; line-height: 1.45; color: var(--soft); }
+#clipbusy .row { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+#clipbusy i { display: block; height: 5px; margin: 8px 0 24px; border-radius: 5px; background: var(--held); overflow: hidden; }
+#clipbusy u { display: block; height: 100%; background: var(--amber); }
+#clip :is(button, a) { display: block; width: 100%; padding: 12px 14px; border-radius: 6px; font-weight: 700; text-align: center; color: var(--strong); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+#clip button:hover { background: var(--held); }
+#clip #clipsave { margin-bottom: 10px; background: var(--amber); color: var(--ink); text-decoration: none; box-shadow: none; }
+#clip #clipsave:hover { background: #ffc766; }
+#clip :is(button, a):focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }

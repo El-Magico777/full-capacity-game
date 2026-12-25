@@ -308,11 +308,12 @@ function showResult() {
     title.textContent = base.lesson.title; body.textContent = lesson;
     $("rlesson").replaceChildren(title, body);
   }
-  const rec = (key, label, value, sub) => `<button class="rec${had && fresh.includes(key) ? " new" : ""}" data-k="${key}" ${r.nets && r.nets[key] ? `title="${L("Open this design", "Open dit ontwerp")}"` : "disabled"}><span>${label}${sub ? `<small>${sub}</small>` : ""}</span><b>${value}</b></button>`;
+  const rec = (key, label, value, sub) => `<button class="rec${had && fresh.includes(key) ? " new" : ""}" data-k="${key}" ${r.nets?.[key] || key === "limit" ? `title="${L("Open this design", "Open dit ontwerp")}"` : "disabled"}><span>${label}${sub ? `<small>${sub}</small>` : ""}</span><b>${value}</b></button>`;
   const par = (mine, target, text) => (mine <= target ? "✓ par " : "par ") + text;
   $("rtries").innerHTML = `<div class="kicker">${L("Site records")}</div>` + (r.passed
     ? (r.eff != null ? rec("eff", L("Lowest €/visitor"), fmtPerVisitor(costPerVisitor(r.effCost, base, r.effScale)), `€ ${fmt(r.effCost)} · ${scaleText(r.effScale)}`) : "")
-      + (r.crowd != null ? rec("crowd", L("Biggest crowd"), scaleText(r.crowd), `${fmt(plannedVisitors(base, r.crowd))} ${L("visitors")}`) : "")
+      + (r.limit ? rec("limit", L("Most people held"), fmt(r.limit.people), `€ ${fmt(r.limit.cost)} · ${scaleText(r.limit.scale)}`)
+        : r.crowd != null ? rec("crowd", L("Biggest crowd"), scaleText(r.crowd), `${fmt(plannedVisitors(base, r.crowd))} ${L("visitors")}`) : "")
       + (r.calm != null ? rec("calm", L("Calmest", "Rustigst"), rhoText(r.calm), par(r.calm, base.par.calm, rhoText(base.par.calm))) : "")
       + rec("best", L("Highest score", "Hoogste score"), fmt(r.best))
     : `<span class="best">${L("Best attempt", "Beste poging")} · ${fmt(r.best)}</span>`);
@@ -452,6 +453,8 @@ function showResult() {
   $(quick ? "rpar" : "rplot").before($("rtries"));
   if (quick && !base.custom) $("rtries").querySelector(".kicker").textContent += L(" · Open a design");
   offerReplay(base, passed, spent, scale, earned);
+  offerLimit(base, passed);
+  showChallengeTicket(passed);
   const primary = $(base.custom ? (!$("rgoalset").hidden ? "rgoalset" : "again") : passed ? "next" : "again");
   primary.parentElement.prepend(primary);
   const mark = game.failMark;
@@ -535,8 +538,8 @@ function showPart() {
 const onScreen = (x, y) => view3d.api.screen(x, y);
 // Keep the ticket off the spots where the evening failed, and off the design: at the side farthest from the spot when
 // that leaves every spot free, else in the middle or at the far edge. With the report open it goes back to the middle (see the stylesheet).
-function placeTicket(spot) {
-  const card = $("result"), at = spot && onScreen(spot.x, spot.y);
+function placeTicket(spot, card = $("result")) {
+  const at = spot && onScreen(spot.x, spot.y);
   card.dataset.side = "";
   if (!at) return;
   const [sx, sy] = at, edge = onScreen(spot.x + 5, spot.y), r = (edge ? Math.hypot(edge[0] - sx, edge[1] - sy) : 0) + 14, { width: w, height: h } = card.getBoundingClientRect(), m = 16;
@@ -620,6 +623,7 @@ function restoreAfterReplay() {
   game.failMark = mark;
 }
 function finishReplay() {
+  if (game.replay.broke) { showBreak(); return; }
   const { spot } = game.replay;
   restoreAfterReplay();
   setMode("result");
@@ -671,7 +675,7 @@ function renderSpark(ev) {
 
 // A record opens the layout (and crowd scale) that set it, as one step you can undo: from the ticket or from the terrain list.
 function openRecord(k) {
-  const saved = record(game.terrain.id).nets?.[k];
+  const saved = k === "limit" ? bestLimit(game.terrain.id).net : record(game.terrain.id).nets?.[k];
   const json = typeof saved === "string" ? saved : saved?.net;
   const scale = typeof saved === "object" && saved?.scale ? saved.scale : 1;
   openDesign(json, L(`The design of your "${RECORD_NAMES[k]}" record is back. You can undo this.`, `Het ontwerp van je record "${RECORD_NAMES[k]}" ligt er weer. Ongedaan maken kan.`), scale);

@@ -197,21 +197,31 @@ function ghosts(ghost) {
     if (!(flags & REC_STAND)) figures.addGhost(x, y, h, hd, c, walked[i] += speed * dt, paceOf(speed), under);
   });
 }
-// It is on the map instead of this evening: the same figures as this evening's.
+// It is on the map instead of this evening: the same figures as this evening's. It stands still there; in a clip it moves
+// (held.moves), and then each visitor keeps their steps and turns round gradually, like the live crowd.
 const oneOf = { c: 0, state: "" };
 function attemptCrowd() {
-  recorded(held, bridges, (x, y, h, hd, c, speed, flags, under) => {
+  const { moves, t } = held, time = moves ? t : NaN, dt = moves ? t - moves.t : 0;
+  recorded(held, bridges, (x, y, h, hd, c, speed, flags, under, i) => {
     if (flags & REC_DOWN) { down.push({ x, y, h, hd, c }); return; }
+    let one = oneOf, walked = 0, stands = flags & REC_STAND, walk = stands ? 0.06 : paceOf(speed);
+    if (moves) {
+      one = moves.who[i] ||= { c, hd, state: "", walked: 0 };
+      walked = one.walked += speed * dt * 0.6;   // a clip runs faster than the evening: calmer steps than that
+      const pose = poseOf(one, hd, walk, time);
+      hd = pose.face;
+      if (!stands) walk = pose.steps ? Math.max(0.13, pose.walk) : Math.min(0.06, pose.walk);
+    }
     if (!figures.visible(x, h, y, 2.8)) return;
-    const stands = flags & REC_STAND, walk = stands ? 0.06 : paceOf(speed);
-    figures.add(x, y, h, hd, c, 0, walk, 0, under, true);
-    oneOf.c = c; oneOf.hd = hd; oneOf.state = stands ? "stand" : "walk";
-    const tw = twinsOf(oneOf, x, y, NaN);
+    figures.add(x, y, h, hd + (moves && !walked ? glance(c, time) : 0), c, walked, walk, 0, under, true);
+    one.c = c; one.hd = hd; one.state = stands ? "stand" : "walk";
+    const tw = twinsOf(one, x, y, time);
     for (let k = 0; k < TWINS; k++) {
       const tx = tw[k * 2], ty = tw[k * 2 + 1];
-      figures.add(tx, ty, h && !(flags & REC_LEVEL) ? groundAt(tx, ty, FLAT) : h, hd, twinColor(c, k), 0.4 * (k + 1), walk, 0, under, true);
+      figures.add(tx, ty, h && !(flags & REC_LEVEL) ? groundAt(tx, ty, FLAT) : h, hd, twinColor(c, k), walked + 0.4 * (k + 1), walk, 0, under, true);
     }
   });
+  if (moves) moves.t = t;
 }
 function placePeople(fraction, shows, extra) {
   figures.begin(eye);
@@ -912,6 +922,8 @@ function pathUse(source) {
 // A stage's screen during its show: bars that dance to the beat in the show's colour and a sweep of light across it,
 // so the show lives from afar too. The stage model's screen is 9 by 4.6 m, from 4 m up.
 const screenTime = { value: 0 };
+let nightfall = 0;   // how dark it is, 0 to 1
+let clock = null;   // seconds, for what moves by itself; null: the time of the page. A clip brings its own (shoot).
 function liveScreen(material) {
   const show = { value: 0 };
   material.onBeforeCompile = sh => {
@@ -941,8 +953,8 @@ function light(minute, shows) {
   const start = terrain.startHour ?? 12, hour = start + minute / 5;
   const phase = start < 18 ? Math.min(0.17, Math.abs(hour - 12.5) * 0.026) : 0.18 + minute * 0.023;
   look.setTime(phase, rain ? 1 : 0, damp, hour);
-  const dark = Math.min(1, Math.max(0, (phase - 0.2) / 0.22));
-  screenTime.value = peopleMaps.uClock.value = performance.now() / 1000;
+  const dark = nightfall = Math.min(1, Math.max(0, (phase - 0.2) / 0.22));
+  screenTime.value = peopleMaps.uClock.value = clock ?? performance.now() / 1000;
   for (const s of site.screens) {
     const on = s.shows && hasShow(s.shows, shows) ? 1 : 0, { material, show } = screenPicture(s.color, screenTime.value);
     s.wall.on = show.value = on;
@@ -1411,12 +1423,79 @@ function draw() {
   watch.drawn(performance.now(), 0);
 }
 
+// ---------- a clip of recorded evenings (ui-clip.js) ----------
+// It is drawn on the canvas of the game, which the game itself leaves alone meanwhile: at the size of the clip, always at
+// high quality, by the clock of the clip and without anything that is only there for the player.
+let before = null;
+const blank = { queues: new Map(), hot: new Map(), incidents: [], routes: [], sentHome: true };
+async function openStudio() {
+  before = { quality, cam: { ...cam, target: cam.target.clone() } };
+  await look.compile("high");
+  setQuality("high");
+  for (const end = performance.now() + 15000; !near.ready && performance.now() < end;) {
+    near.update(camera, true, 0);   // asks for the models of people and trees near the camera
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
+function closeStudio() {
+  goHome(); clock = held = null;
+  setQuality(before.quality);
+  Object.assign(cam, before.cam); eveningKey = siteKey;
+  before = null; topKey = "";
+}
+function studioCamera({ w, h, x, z, dist: far, yaw, pitch }) {
+  if (view.w !== w || view.h !== h) {
+    view.w = w; view.h = h;
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h;
+  }
+  if (eye !== camera) { eye = camera; look.setCamera(eye); }
+  Object.assign(cam, { dist: far, yaw, pitch, follow: null, fly: null }); cam.target.set(x, 0, z); cam.target.y = groundAt(x, z);
+  orbitPlace(); camera.updateMatrixWorld();
+}
+// How many of these points [x, z] a camera like that of shoot sees, over the paths of rec: well inside the picture and not
+// behind a tree, and with solid, which takes long, not behind anything else either.
+const sight = new THREE.Raycaster();
+function studioSees(rec, points, from, solid) {
+  visit(rec); lay(attemptSite(rec)); studioCamera(from);
+  return points.filter(([x, z]) => {
+    const at = new THREE.Vector3(x, groundAt(x, z) + 1.2, z), on = at.clone().project(camera);
+    if (on.z > 1 || Math.abs(on.x) > 0.9 || Math.abs(on.y) > 0.85 || near.behindTree(camera.position, at)) return false;
+    if (!solid) return true;
+    sight.far = camera.position.distanceTo(at) - 1; sight.set(camera.position, at.sub(camera.position).normalize());
+    return !sight.intersectObjects([base.root, laid.network.root], true).some(hit => hit.object.visible && !hit.object.userData.impostor);
+  }).length;
+}
+// The picture of one moment: rec, its time t, moves (what attemptCrowd keeps of it from one picture to the next), the
+// clock, the size w by h, and the camera: the point x, z it looks at, dist, yaw and pitch. The canvas holds it until the
+// caller lets go of the page.
+function shoot({ rec, t, moves, clock: at, ...from }) {
+  clock = at; held = { rec, t, moves };
+  visit(rec); lay(attemptSite(rec));
+  const minute = t / 60, shows = activeShows(minute), places = new Map(allPlaces(terrain, net).map(p => [p.id, p]));
+  ev = { ...blank, t, places, pitches: terrain.places.filter(p => p.pitch) };
+  dynamic.visible = true; overlays.visible = groundMarks.visible = marker.visible = false;
+  studioCamera(from);
+  placePeople(1, shows, { crowd: true });
+  happenings({}, false, null, null);
+  precipitation(light(minute, shows), 1 / 30);
+  // a phone out of doors shows less in the dark than the screen the game is played on
+  renderer.toneMappingExposure *= 1.1 + 0.6 * nightfall;
+  figures.setShadows(!look.staticShadow);
+  for (const m of [lying, stars, ball]) m.castShadow = !look.staticShadow;
+  look.movingShadows = !look.staticShadow;
+  if (look.movingShadows) look.redrawShadow();
+  near.update(eye, true, 0, true);
+  look.update(1, at);
+  look.render();
+  return canvas;
+}
+
 // ---------- what the ui-*.js scripts call ----------
 // time spent per frame, for measuring: cpu (ms) on placing figures and drawing, averaged per second
 const stats = { frames: 0, since: performance.now(), cpu: 0, sum: 0, figures: 0 };
 setQuality(quality);
 export default {
-  stats, cam, get quality() { return quality; }, setQuality,
+  stats, cam, openStudio, closeStudio, studioSees, shoot, get quality() { return quality; }, setQuality,
   manual() {
     cam.follow = cam.fly = pilotHome = null;
     showMode();

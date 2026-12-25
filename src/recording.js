@@ -100,7 +100,7 @@ function newRecorder() {
       if (outs[i]) f[at[i + 1] - 2] = REC_OUT;
     }
     const whole = !!ev?.done;
-    return { end, whole, safe: whole && !ev.failed && !ev.stuck && !missedAct(ev) && !missedField(ev),
+    return { end, whole, passed: whole && eveningPassed(ev), left: ev?.stuck?.n || 0, safe: whole && !ev.failed && !ev.stuck && !missedAct(ev) && !missedField(ev),
       final: whole ? ev.terrain.train ? ev.boarded : Math.max(0, eveningScore(ev)) : points[points.length - 1] || 0,
       at, t, x, y, f, h, seed: Float32Array.from(seeds), points: Int32Array.from(points), rho: Float32Array.from(rho), hx: Float32Array.from(hx), hy: Float32Array.from(hy),
       log: Float32Array.from(log), incidents: incidents.map(({ t, x, y, aid, count }) => ({ t, x, y, aid, count })) };

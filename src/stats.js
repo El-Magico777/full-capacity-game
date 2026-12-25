@@ -11,7 +11,7 @@ const playStats = (() => {
   const visit = { v: 1, visit: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join(""),
     lang: LANG, touch: matchMedia("(pointer: coarse)").matches, width: Math.round(innerWidth / 100) * 100, load: null, site: null };
   let plays = [], seen = 0, since = document.hidden ? null : performance.now();
-  const started = new Set(), on = () => able && store.get("cc2-stats", true);
+  const started = new Set(), on = () => able && !challenge && store.get("cc2-stats", true);   // a challenge is not counted
 
   const passedSites = () => TERRAINS.filter(t => record(t.id).passed).length;
   function send() {

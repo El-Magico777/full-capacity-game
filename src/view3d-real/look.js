@@ -1071,9 +1071,10 @@ export function createLook(renderer, scene, camera, quality = "high") {
     reaches.clearUpdateRanges(); reaches.addUpdateRange(0, np); reaches.needsUpdate = np > 0;
   }
   let mapLit = true;
-  function update(dt) {
+  // at: the clock of a clip, instead of dt more
+  function update(dt, at = time + dt) {
     renderer.info.reset();
-    time += dt; skyUniforms.uTime.value = litUniforms.uLookTime.value = time;
+    time = at; skyUniforms.uTime.value = litUniforms.uLookTime.value = time;
     for (const s of [...stages, ...walls]) s.shown += (s.on - s.shown) * Math.min(1, dt * 2);
     sky.position.copy(camera.position); sky.scale.setScalar(camera.far * 0.9);
     if (!groundDrawn) drawGround();

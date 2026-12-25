@@ -184,17 +184,29 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf; varying vec3 vOut
   return {
     // the trees of the site that is on the map
     plant(...roots) { forests = []; for (const root of roots) root?.traverse(o => { if (o.userData.forest) forests.push(o.userData.forest); }); },
+    get ready() { return !!people && !!trees; },
+    // Whether a tree stands between two points: its crown as a ball.
+    behindTree(a, b) {
+      const line = b.clone().sub(a), far = line.length();
+      line.divideScalar(far);
+      return forests.some(w => { for (let i = 0, o = 0; i < w.n; i++, o += 4) {
+        const size = w.a[o + 2], x = w.a[o] - a.x, y = TREES[w.b[o]].mid * size - a.y, z = w.a[o + 1] - a.z, along = x * line.x + y * line.y + z * line.z;
+        if (along > 0 && along < far && x * x + y * y + z * z - along * along < (TREES[w.b[o]].r * size * 0.85) ** 2) return true;
+      } return false; });
+    },
     // sharp: how many pixels a metre is for a parallel camera
-    update(camera, on, sharp) {
+    // clip: models as far as the eye goes, without the pictures taking over from them bit by bit
+    update(camera, on, sharp, clip = false) {
       if (on && !asked) { asked = true; later(TURN.near, loadPeople); later(TURN.near, loadTrees); }
       camera.getWorldPosition(eye);
       const flat = camera.isOrthographicCamera, close = on && (flat ? sharp > 45 : eye.y < 60);
+      if (clip) reach = treeReach = 90; else if (reach > REACH.people) { reach = REACH.people; treeReach = REACH.trees; }
       setNear(NEAR.people, people && close, reach, SHARED.people); setNear(NEAR.trees, trees && close, treeReach, SHARED.trees);
       if (people) {
         const n = close ? placePeople(camera) : 0;
         if (!close) for (const kind of people) for (const p of kind) p.n = 0;
         // in a dense crowd the pictures take over sooner
-        reach = flat ? reach : n > MOST.people ? Math.max(12, reach * Math.sqrt(MOST.people / n)) : Math.min(REACH.people, reach * 1.01);
+        reach = flat || clip ? reach : n > MOST.people ? Math.max(12, reach * Math.sqrt(MOST.people / n)) : Math.min(REACH.people, reach * 1.01);
         const all = close && flat && n <= 2 * MOST.people;
         if (flat) { NEAR.people.value.z = all ? 0 : 1e5; if (!all) for (const kind of people) for (const p of kind) p.n = 0; }
         for (const kind of people) for (const p of kind) p.send();
@@ -207,7 +219,7 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf; varying vec3 vOut
           if (d2 < treeReach ** 2 && figures.visible(x, 4 * w.a[o + 2], z, 12 * w.a[o + 2])) found.push([w, o]);
         }
         if (flat) NEAR.trees.value.z = found.length <= MOST.trees ? 0 : 1e5;
-        else treeReach = found.length > MOST.trees ? Math.max(20, treeReach * 0.9) : Math.min(REACH.trees, treeReach * 1.01);
+        else if (!clip) treeReach = found.length > MOST.trees ? Math.max(20, treeReach * 0.9) : Math.min(REACH.trees, treeReach * 1.01);
         if (!flat || found.length <= MOST.trees) for (const [w, o] of found) trees[w.b[o]].put(w.a, w.b, o);
         for (const p of trees) p.send();
       }

@@ -1,0 +1,256 @@
+"use strict";
+
+// "How many can it hold?": the same design with a bigger and bigger crowd, until an evening goes wrong.
+
+const LIMIT_STEP = 5;   // percent of the planned crowd
+// Evenings worked out at the same time. The page draws and the player's other programs go on, so most cores stay free.
+const LIMIT_WORKERS = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2) - 1));
+const LIMIT_LONG = 4000;   // from this many walks on, the test takes long enough to say so
+const LIMIT_MOST = 10000;   // and from this many on it takes ten minutes, which nobody waits for: such a site has no test
+
+// The site with that crowd. scaledTerrain leaves a custom site as it is.
+const crowdTerrain = (t, scale) => t.custom ? { ...t, flows: t.flows.map(f => ({ ...f, rate: f.rate * scale })) } : scaledTerrain(t, scale);
+const crowdPeople = (t, scale) => Math.round(plannedSimVisitors(t, scale) * (t.heads || 2));
+const crowdSizes = t => CROWD_STEPS.filter(s => crowdFits(t, s));
+function stepsBetween(low, high) {
+  const steps = [];
+  for (let p = Math.round(low * 100) + LIMIT_STEP; p < Math.round(high * 100); p += LIMIT_STEP) steps.push(p / 100);
+  return steps;
+}
+// What a design may cost to set the record: the Gold budget of the planned crowd, which the bar shows while building.
+const limitBudget = t => t.custom ? t.budget : medalBudget(t, "gold", 1);
+
+// How many people a design holds. An evening holds when nothing goes wrong in it (breakOf in evening-worker.js).
+// One fixed way for everybody, so the same design always gets the same number: first the sizes of the crowd buttons,
+// upwards from 100% to the first that breaks, then steps of 5% upwards between the last that held and that one, again to
+// the first that breaks. A bigger crowd now and then gets by where a smaller one did not, so halving the distance would
+// give other answers. Evenings run side by side from small to big, and what lies above a break is dropped, so the answer
+// does not depend on which one is ready first.
+//   terrain  a campaign or custom site at 100%      netJson  what saveNetwork gives
+//   from, to the first and the last crowd tried, 1 is 100%    signal   an AbortSignal: stops the test, which then rejects with its reason
+//   onStep   called with { scale, people, running: [{ scale, t }], broke } on every bit of news: the crowd that holds so
+//            far (0 before the first), the evenings being worked out with their clock in seconds, the lowest break so far or null
+// Gives { people, scale, cost, within, topped, broke }. scale and people are 0 when even the first crowd breaks. within: the
+// design is cheap enough for the record (limitBudget). topped: even the biggest crowd this site gets holds.
+// broke: { scale, why, t, x, y } where and when it goes wrong first; breakOf tells what else is in it.
+async function runLimit(terrain, netJson, { from = 1, to = Infinity, onStep, signal } = {}) {
+  signal?.throwIfAborted();
+  const oldW = W, oldH = H, net = loadNetwork(terrain, netJson);
+  W = oldW; H = oldH;
+  if (!net) throw new Error("This design does not fit the site.");
+  const site = placedTerrain(terrain, net.spots), cost = designCost(net), people = s => s && crowdPeople(site, s);
+  let held = 0, broke = null;
+
+  const climb = async scales => {
+    const jobs = new Map(), safe = new Set();   // jobs: worker -> { i, t }
+    let next = 0, last = scales.length, done = 0;   // last: the first that breaks; done: how many hold without a gap
+    const tell = () => onStep?.({ scale: held, people: people(held), broke, running: [...jobs.values()].map(({ i, t }) => ({ scale: scales[i], t })) });
+    const drop = worker => { worker.terminate(); jobs.delete(worker); };
+    try {
+      await new Promise((ready, fail) => {
+        signal?.addEventListener("abort", () => fail(signal.reason), { once: true });
+        const give = worker => {
+          if (next >= last) { drop(worker); return; }
+          const i = next++, t = crowdTerrain(site, scales[i]);
+          jobs.set(worker, { i, t: 0 });
+          worker.postMessage({ action: "test", terrain: t, net, heads: t.heads || 2, labels: t.flows.map((f, k) => k) });
+        };
+        const news = (worker, data) => {
+          const job = jobs.get(worker);
+          if (!job) return;
+          if (data.error) { fail(new Error(data.error)); return; }
+          job.t = data.t;
+          if (data.broke) {
+            last = job.i;
+            broke = { scale: scales[last], ...data.broke };
+            for (const [other, { i }] of jobs) if (i >= last) drop(other);
+          } else if (data.over) {
+            safe.add(job.i);
+            while (safe.has(done)) held = scales[done++];
+            give(worker);
+          }
+          tell();
+          if (!jobs.size) ready();
+        };
+        for (let k = 0; k < Math.min(LIMIT_WORKERS, scales.length); k++) {
+          const worker = new Worker("src/evening-worker.js");
+          worker.onmessage = ({ data }) => news(worker, data);
+          worker.onerror = e => fail(new Error(e.message));
+          give(worker);
+        }
+        tell();
+      });
+    } finally { for (const worker of jobs.keys()) worker.terminate(); }
+  };
+  await climb([from, ...crowdSizes(site).filter(s => s > from && s <= to)]);
+  const between = broke && held ? stepsBetween(held, broke.scale) : [];
+  if (between.length) await climb(between);
+  return { people: people(held), scale: held, cost, within: cost <= limitBudget(terrain), topped: !broke, broke };
+}
+
+// Whether the design holds this one crowd.
+const holdsAt = async (terrain, netJson, scale, { signal } = {}) => !(await runLimit(terrain, netJson, { from: scale, to: scale, signal })).broke;
+
+// The best answer per site: { people, scale, cost, net, at }. Only a design within the Gold budget sets it, because
+// otherwise whoever spends most holds most.
+const bestLimit = id => record(id).limit || null;
+function keepLimit(terrain, netJson, { people, scale, cost, within }) {
+  const best = bestLimit(terrain.id);
+  if (terrain.custom || !within || !scale || (best && (best.scale > scale || (best.scale === scale && best.cost <= cost)))) return false;
+  store.set(`cc2-rec-${terrain.id}`, { ...record(terrain.id), limit: { people, scale, cost, net: netJson, at: Date.now() } });
+  return true;
+}
+
+// ---------- on the screen ----------
+
+// The card #limit has three faces (data-face): "test" while it runs, "number" with the answer, and "break" at the moment and
+// the spot where it goes wrong. It starts from the ticket of a passed evening and leads back to it.
+// limitRun: that evening (event), its mark and crowd (scale), the design (net), how to stop the test, and its result.
+let limitRun = null;
+
+function offerLimit(base, passed) {
+  const best = bestLimit(base.id);
+  $("rlimit").hidden = base.custom || !passed || plannedSimLegs(base) >= LIMIT_MOST;
+  $("rlimitnote").textContent = best ? L(`Your best here: ${fmt(best.people)} people.`) : L("Let the crowd grow until it breaks.");
+}
+function limitFace(face, kicker, title, sub, text, note = "") {
+  $("limit").dataset.face = face; $("limit").dataset.side = "";
+  $("result").hidden = true; $("limit").hidden = false;
+  $("lkick").textContent = kicker; $("ltitle").textContent = title; $("lsub").textContent = sub;
+  $("ltext").textContent = text; $("lnote").textContent = note;
+}
+// Another screen takes over (setMode), or the player stops: a test that still runs ends.
+function closeLimit() { limitRun?.stop.abort(); $("limit").hidden = true; }
+
+async function testLimit() {
+  const t = game.terrain, sizes = crowdSizes(t), most = sizes.at(-1), scales = [1, ...stepsBetween(1, most), most], top = scales.length - 1;
+  game.tested = true; toolsChanged();
+  const run = limitRun = { event: game.ev, mark: game.failMark, net: saveNetwork(game.net), stop: new AbortController(), shown: 0 };
+  $("lsteps").innerHTML = scales.map((s, i) => `<i>${i && i !== top && (s % 1 || top - i < 6) ? "" : `<small>${scaleText(s)}</small>`}</i>`).join("");
+  limitFace("test", L("How many can it hold?"), "", "", "", L("The crowd grows until people faint, cannot get in or do not get home in time. Points do not count here.") + (plannedSimLegs(t) >= LIMIT_LONG ? L(" This is a big site, so it can take a few minutes.") : ""));
+  $("lstop").focus();
+  try {
+    run.result = await runLimit(t, run.net, { signal: run.stop.signal, onStep: step => showStep(run, scales, step) });
+  } catch (error) {
+    if (run.stop.signal.aborted) return;
+    console.error(error);
+    leaveLimit();
+    refuse(L("The test stopped. Reload the page and try again."), true);
+    return;
+  }
+  run.best = bestLimit(t.id);
+  run.kept = keepLimit(t, run.net, run.result);
+  sound.play("win");
+  showNumber();
+  $("limitacts").querySelector("button").focus();
+}
+
+function showStep(run, scales, { scale, running, broke }) {
+  const now = new Map(running.map(r => [r.scale, r.t]));
+  [...$("lsteps").children].forEach((cell, i) => {
+    const s = scales[i];
+    set(cell, "className", broke?.scale === s ? "broke" : s <= scale ? "held" : "");
+    cell.style.setProperty("--p", now.has(s) ? Math.min(1, now.get(s) / run.event.t).toFixed(2) : 0);
+  });
+  const held = scale || 1, tested = running.map(r => r.scale), from = Math.min(...tested), to = Math.max(...tested);
+  if (run.held !== held) { if (run.held) sound.play("tick"); run.held = held; climbTo(run, crowdPeople(game.terrain, held)); }
+  set($("lsub"), "textContent", L(`fine so far, at ${scaleText(held)} crowd`));
+  if (tested.length) set($("ltext"), "textContent", (broke ? L(`It breaks at ${scaleText(broke.scale)}. Now checking `) : L("Now trying "))
+    + (from === to ? scaleText(from) : L(`${scaleText(from)} to ${scaleText(to)}`)) + ".");
+}
+// The number runs up to the next crowd that holds.
+function climbTo(run, people) {
+  const from = run.shown || people, start = performance.now();
+  run.shown = people; run.climb = start;
+  (function step(now) {
+    if (run.climb !== start || $("limit").dataset.face !== "test") return;
+    const k = Math.min(1, Math.max(0, (now - start) / 700));
+    $("ltitle").textContent = fmt(Math.round(from + (people - from) * (1 - (1 - k) ** 3)));
+    if (k < 1) requestAnimationFrame(step);
+  })(start);
+}
+
+// What goes wrong first, in one sentence, and what helps against it.
+const breakPlace = broke => limitRun.event.places.get(broke.place);
+function breakText(broke) {
+  const time = clockText(broke.t / 60), name = breakPlace(broke)?.name;
+  switch (broke.why) {
+    case "field": return L(`At ${time} ${name} is full and people cannot get in.`);
+    case "stuck": return name ? L(`When time runs out at ${time}, ${heads(broke.waiting)} people are still in line at ${name}.`) : L(`When time runs out at ${time}, ${heads(broke.n)} people are still on site.`);
+    case "act": return L(`Too few people reach ${name} by ${time}.`);
+    case "train": return L(`Too few people catch the ${time} train.`);
+    default: return L(`At ${time} people faint ${whereText(broke.x, broke.y)}.`);
+  }
+}
+function breakAdvice(broke) {
+  const { why, cause } = broke, t = game.terrain, place = breakPlace(broke);
+  if (why === "unsafe") return causeText({ ...cause, edge: cause.edge && game.net.edges.get(cause.edge.id), shared: cause.shared?.map(k => flowName(t.flows[k])) }, broke.t);
+  if (why === "field") return toolset().available.includes("screen") ? L("A big screen elsewhere takes part of that crowd.") : L("Only so many people fit in front of a stage.");
+  if (why === "stuck" && place) return queueAdvice(place, limitBudget(t) - limitRun.result.cost);
+  return why === "stuck" ? L("Most of them are here. Give them a wider or a shorter way.") : L("Give them a wider or a shorter way there.");
+}
+
+function showNumber() {
+  const { result: { people, scale, cost, within, topped, broke }, best, kept } = limitRun, t = game.terrain, gold = fmt(limitBudget(t));
+  const mine = best ? L(` Your record is ${fmt(best.people)}.`) : "";
+  const note = !within ? L(`Only a design within the Gold budget of €\u00a0${gold} sets a record. This one is €\u00a0${fmt(cost - limitBudget(t))} over.`) + mine
+    : !best ? L(`This is your first record here, within the Gold budget of €\u00a0${gold}.`)
+    : kept ? best.scale === scale ? L(`Your record had the same number. This design costs €\u00a0${fmt(best.cost - cost)} less.`) : L(`A new record, within the Gold budget of €\u00a0${gold}. It was ${fmt(best.people)}.`)
+    : best.scale === scale ? L("This equals your record here.") : L(`Your record here is ${fmt(best.people)}.`);
+  limitFace("number", topped ? L("Your site holds at least") : L("Your site holds"), L(`${fmt(people)} people`), L(`${scaleText(scale)} crowd · €\u00a0${fmt(cost)}`),
+    topped ? L("Nothing went wrong, and this is the most this site gets.") : L(`With ${fmt(crowdPeople(t, broke.scale))} people it breaks. `) + breakText(broke), note);
+  $("lsee").hidden = topped;
+  $("limitacts").prepend($(topped ? "lbuild" : "lsee"));
+  window.showChallengeActs?.({ ...limitRun.result, net: limitRun.net });   // the challenge adds its button to the card
+}
+
+const brokeMark = () => limitRun.result.broke && { ...limitRun.result.broke, others: [] };
+// Play the evening that failed from shortly before that moment, at its spot. It runs as a lead-up (game.replay): it keeps
+// no attempt, and a few seconds after it goes wrong it stops with the card.
+const BREAK_BEFORE = 60, BREAK_AFTER = 8;
+function watchBreak() {
+  const { event, mark } = limitRun, broke = brokeMark();
+  const cam = limitRun.cam ||= { cx: view.cx, cy: view.cy, zoom: view.zoom, yaw: view.yaw, tilt: view.tilt };
+  game.replay = { event, mark, scale: broke.scale, broke, cam, spot: { ...broke, t: broke.t + BREAK_AFTER } };
+  startEvening();
+  lookAtBreak(broke, 12);
+  seekTo(broke.t - BREAK_BEFORE);
+}
+function lookAtBreak({ x, y }, close) {
+  view.cx = x; view.cy = y;
+  view.zoom = Math.max(view.zoom, close / view.S0);
+  applyCamera();
+}
+function showBreak() {
+  const { broke } = game.replay;
+  game.failMark = broke;
+  setMode("result");
+  limitFace("break", L(`${scaleText(broke.scale)} crowd · ${clockText(broke.t / 60)}`), L("It breaks here"), L(`with ${fmt(crowdPeople(game.terrain, broke.scale))} people`), breakText(broke) + " " + breakAdvice(broke));
+  view3d.api.aim(broke.x, broke.y, 55);
+  placeTicket(broke, $("limit"));
+  $("lfix").focus();
+}
+// From the evening that failed back to the one the player passed, with its mark.
+function restorePassed() {
+  const { event, mark } = limitRun;
+  game.ev = event; game.failMark = mark;
+}
+function leaveLimit() {
+  if ($("limit").dataset.face === "break") { restorePassed(); view3d.api.overview(); showNumber(); return; }
+  closeLimit();
+  offerLimit(game.terrain, true);
+  $("result").hidden = false;
+  $("rlimitb").focus();
+}
+function buildAtBreak() {
+  const broke = brokeMark();
+  restorePassed();
+  stopEvening();
+  if (broke) markBreak(broke);
+}
+function markBreak(broke) { game.failMark = broke; lookAtBreak(broke, 14); }
+
+$("rlimitb").onclick = testLimit;
+$("lstop").onclick = $("lback").onclick = $("lnumber").onclick = leaveLimit;
+$("lsee").onclick = $("lagain").onclick = watchBreak;
+$("lbuild").onclick = $("lfix").onclick = buildAtBreak;

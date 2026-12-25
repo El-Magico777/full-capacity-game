@@ -95,7 +95,7 @@ function startEvening(part = null) {
   sound.play("go");
   game.part = part;
   game.ev = playEvening();
-  playStats.start(game.terrain, game.crowdScale, part);
+  if (!game.replay) playStats.start(game.terrain, game.crowdScale, part);
   game.paused = false; game.acc = 0; game.lull = false; game.reached = 0; game.known = []; game.shownPeak = null;
   $("pause").innerHTML = ICON_PAUSE;
   game.failMark = null;
@@ -108,13 +108,16 @@ function startEvening(part = null) {
 }
 
 function stopEvening() {
+  const broke = game.replay?.broke;
   if (game.replay) restoreAfterReplay();
   rememberPaths(game.ev);
   game.ev = null;
   setMode("build");
+  if (broke) markBreak(broke);
 }
 
 function runToEnd() {
+  if (game.replay?.broke) { seekTo(Infinity); return; }   // the crowd at that moment has to be worked out
   if (game.replay) { finishReplay(); return; }
   setMode("computing");
   requestPlayback("end");
@@ -125,7 +128,7 @@ function runToEnd() {
 // It runs in chunks of 40 ms; the busy card only shows when that takes over 150 ms. A part tried by itself keeps the
 // clock inside that part.
 function seekTo(seconds, jump = 0) {
-  const [from, to] = partSpan(), target = Math.min(to, Math.max(from, seconds)), fresh = !game.seek;
+  const [from, to] = partSpan(), last = game.replay?.broke ? game.replay.spot.t : to, target = Math.min(last, Math.max(from, seconds)), fresh = !game.seek;
   if (fresh) game.seek = { timer: setTimeout(() => { $("busy").hidden = false; }, 150) };
   noteLog();
   syncGhost();   // a lead-up shows none, and starts with a jump

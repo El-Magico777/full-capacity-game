@@ -11,12 +11,14 @@ function closePlayback() {
   playback = null;
   if (!job) return;
   if (job.practice || game.replay) { job.worker.terminate(); return; }
-  job.worker.onerror = () => job.worker.terminate();
-  job.worker.onmessage = ({ data }) => {
-    if (!data.rec && !data.error) return;   // a reply that was still on its way
-    job.worker.terminate();
-    if (data.rec) keepAttempt(Object.assign(data.rec, { key: job.key, net: job.net }));
-  };
+  ghost.kept = new Promise(done => {
+    job.worker.onerror = () => { job.worker.terminate(); done(); };
+    job.worker.onmessage = ({ data }) => {
+      if (!data.rec && !data.error) return;   // a reply that was still on its way
+      job.worker.terminate();
+      done(data.rec && keepAttempt(Object.assign(data.rec, { key: job.key, net: job.net })));
+    };
+  });
   job.worker.postMessage({ action: "record" });
 }
 

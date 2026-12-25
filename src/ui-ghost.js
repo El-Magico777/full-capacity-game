@@ -1,17 +1,20 @@
 "use strict";
 
 // The ghost: an earlier attempt at the same site with the same crowd, to compare this evening with. The game keeps two
-// per site and crowd size, across visits: the last attempt and the best safe one.
+// per site and crowd size, across visits: the last attempt and the best safe one. The first one stays too, for a clip
+// (ui-clip.js). n is the number of an attempt, and 0 when the ones before it were not counted.
 // An attempt is an evening that ran to its end or had an incident; one that is stopped before that, a part tried by
 // itself and the lead-up of a result leave them as they were.
 const ghost = {
   who: store.get("cc2-ghost", "last"),        // the one compared with: "last", "best" or "off"
   walk: store.get("cc2-ghost-walk", false),   // it walks along on the map
   hold: false,                                // it is on the map instead of this evening, which stands still
-  key: null, last: null, best: null, ready: Promise.resolve(),
+  key: null, last: null, best: null, first: null, ready: Promise.resolve(),
+  kept: Promise.resolve(),                    // until the attempt just played is in last
 };
 // A site of the player's own starts anew with every version (siteVersion in site.js), and only the newest one is stored.
-const attemptKey = () => game.terrain.custom ? `${game.terrain.site.id}#${siteVersion(game.terrain.site)}` : `${game.terrain.id}@${game.crowdScale}`;
+// So does a challenge, with the newest one stored: the attempts of the player's own game stay as they are.
+const attemptKey = () => challenge ? `challenge@${game.crowdScale}#${challenge.key}` : game.terrain.custom ? `${game.terrain.site.id}#${siteVersion(game.terrain.site)}` : `${game.terrain.id}@${game.crowdScale}`;
 const attemptSlot = (key, who) => `${key.split("#")[0]}|${who}`;
 // The attempt on show, or null: none yet, switched off, or nothing to compare in a lead-up. Until there is a safe one,
 // "best" shows the last.
@@ -59,8 +62,8 @@ async function writeAttempt(who, rec) {
 function loadGhosts() {
   const key = attemptKey();
   if (key === ghost.key) return;
-  Object.assign(ghost, { key, last: null, best: null });
-  ghost.ready = Promise.all(["last", "best"].map(async who => {
+  Object.assign(ghost, { key, last: null, best: null, first: null });
+  ghost.ready = Promise.all(["last", "best", "first"].map(async who => {
     const rec = await readAttempt(key, who);
     if (ghost.key === key) ghost[who] = rec;
   }));
@@ -70,8 +73,11 @@ async function keepAttempt(rec) {
   if (!rec.whole && !rec.incidents.length) return;
   const mine = () => ghost.key === rec.key;
   if (mine()) await ghost.ready;
-  if (mine()) ghost.last = rec;
+  const before = await readAttempt(rec.key, "last") || mine() && ghost.last, first = await readAttempt(rec.key, "first") || mine() && ghost.first;
+  rec.n = !before ? 1 : before.n ? before.n + 1 : 0;
+  if (mine()) { ghost.last = rec; ghost.first = first || rec; }
   writeAttempt("last", rec);
+  if (!first) writeAttempt("first", rec);
   if (!rec.safe) return;
   // another tab may have stored a better one meanwhile
   const best = await readAttempt(rec.key, "best") || mine() && ghost.best, better = !best || rec.final > best.final;

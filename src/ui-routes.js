@@ -87,9 +87,9 @@ function warmupHint(t, lines, open) {
   return count + " " + (linked === total ? part.next : part.start);
 }
 
-// Budget bar reference ceiling: custom site budget, or Bronze threshold on campaign sites.
+// Budget bar reference ceiling: the budget of a custom site, Gold in a challenge, or Bronze threshold on campaign sites.
 function barCeiling(t = game.terrain) {
-  return t.custom ? budgetOf() : medalBudget(t, "bronze", game.crowdScale);
+  return t.custom ? budgetOf() : challenge ? limitBudget(t) : medalBudget(t, "bronze", game.crowdScale);
 }
 
 // Next medal hint for the top bar: always one short actionable target.
@@ -193,11 +193,12 @@ function renderPanels() {
     const r = base.custom ? siteRecord(base.site) : record(base.id);
     if (t.custom && !t.goal && !t.train) set($("goalv"), "innerHTML", arrivalGoal(t.site) || L("No goal yet <small>· keep everyone safe</small>", "Nog geen doel <small>· hou iedereen veilig</small>"));
     else if (base.custom) set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· passed${t.train ? "" : ` with ${fmt(r.best)}`}</small>`, ` <small>· gehaald${t.train ? "" : ` met ${fmt(r.best)}`}</small>`) : ""));
-    else set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· ${r.medal ? medalOf(r.medal).name : "passed"}${r.crowd > 1 ? ` · ${scaleText(r.crowd)} max` : ""}</small>`) : ""));
+    else set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· ${r.medal ? medalOf(r.medal).name : "passed"}${r.limit ? ` · holds ${fmt(r.limit.people)}` : r.crowd > 1 ? ` · ${scaleText(r.crowd)} max` : ""}</small>`) : ""));
+    if (challenge) showChallengeBar(designCost(game.net));
     set($("undo"), "disabled", !game.undo.length); set($("redo"), "disabled", !game.redo.length);
     set($("clear"), "disabled", game.mode !== "build" || (!game.net.edges.size && !game.net.toilets.length && !Object.keys(game.net.spots).length));
   } else {
-    if (!base.custom && game.crowdScale > 1) set($("lvl"), "textContent", `${L("Site", "Terrein")} ${game.index + 1} · ${scaleText(game.crowdScale)} ${L("crowd")}`);
+    if (!base.custom && walkingCrowd() > 1) set($("lvl"), "textContent", `${L("Site", "Terrein")} ${game.index + 1} · ${scaleText(walkingCrowd())} ${L("crowd")}`);
     set($("pause"), "ariaLabel", game.paused ? L("Resume", "Verder") : L("Pause", "Pauze"));
     if (!$("routes").open) return;
   }

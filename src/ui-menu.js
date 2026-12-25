@@ -23,6 +23,7 @@ const BACKDROP_DRIFT = [6, 4];
 const backdrop = { play: null, from: 0, drift: null };
 
 function openTitle() {
+  setChallenge(null);
   const own = id => {
     const r = record(id), pick = r.passed && r.nets && (r.nets.medal || r.nets.eff || r.nets.best);
     return typeof pick === "string" ? pick : pick?.net || null;
@@ -74,12 +75,13 @@ function renderSites() {
     const m = won && medalOf(r.medal || "passed");
     const st = won
       ? `<span class="smedal m-${m.id}${m.stamp ? " stamp" : ""}"><i class="mdot m-${m.id}"></i>${m.name}</span>`
-        + (r.effCost != null ? `<small>${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p${r.crowd > 1 ? ` · ${scaleText(r.crowd)}` : ""}</small>` : "")
+        + (r.effCost != null ? `<small>${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p${r.crowd > 1 && !r.limit ? ` · ${scaleText(r.crowd)}` : ""}</small>` : "")
       : i === next ? L("Next", "Volgende") : open ? goalText(t) : "";
-    const keys = ["eff", "crowd", "calm", "best"].filter(k => r.nets?.[k]);
+    const keys = ["eff", r.limit ? "limit" : "crowd", "calm", "best"].filter(k => k === "limit" || r.nets?.[k]);
     const labelOf = k => k === "eff" ? `${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p`
       : k === "crowd" ? `${scaleText(r.crowd)} ${L("crowd")}`
       : k === "calm" ? rhoText(r.calm)
+      : k === "limit" ? L(`holds ${fmt(r.limit.people)}`)
       : L(`${fmt(r.best)} pts`);
     const link = k => {
       const label = labelOf(k), title = L(`Open ${RECORD_NAMES[k]} · ${label}`);

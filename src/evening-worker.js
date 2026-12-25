@@ -124,8 +124,40 @@ function frameData(poses, peaks, result) {
   postMessage({ run, state, crowd, peaks, result, tracks, tick, count }, transfer);
 }
 
+// One evening of the test of how many people a design holds (runLimit in ui-limit.js). Only the crowd that counts walks,
+// and it stops at the step where it goes wrong. The page hears how far it is, and ends the worker to stop it.
+function testEvening({ terrain, net, heads, labels }) {
+  W = terrain.w || 160; H = terrain.h || 90;
+  setHeads(heads); flowLabels = labels;
+  const ev = newEvening(terrain, net, 7);
+  ev.lifeless = true;
+  let told = performance.now();
+  while (!ev.done && !ev.failed && !missedField(ev)) {
+    stepEvening(ev);
+    for (const i of ev.incidents) if (!i.cause) i.cause = diagnose(ev, i);
+    if (performance.now() - told > 100) { told = performance.now(); postMessage({ t: ev.t }); }
+  }
+  postMessage({ t: ev.t, over: true, broke: breakOf(ev) });
+}
+// What makes that a design does not hold a crowd, with the moment and the spot, or null when it holds. A site breaks when
+// people faint and no first aid gets there in time, when a field is full, when people are still on site at the end, and when
+// too few are in time for an act or the train. The points do not count.
+//   why  "unsafe" (with rho and cause of the incident; cause.shared holds numbers of flows), "field", "stuck" (n people, of
+//        whom `waiting` at `place` when it is a queue), "act" or "train"
+function breakOf(ev) {
+  const { train } = ev.terrain, field = missedField(ev), act = missedAct(ev);
+  const at = (why, id, more) => { const { x, y } = ev.places.get(id); return { why, t: ev.t, x, y, place: id, ...more }; };
+  if (ev.failed) { const { t, x, y, rho, cause } = ev.failed; return { why: "unsafe", t, x, y, rho, cause }; }
+  if (field) return at("field", field[0]);
+  if (ev.stuck) { const { t, x, y, n, place, waiting } = ev.stuck; return { why: "stuck", t, x, y, n, place, waiting }; }
+  if (act) return at("act", act.flow.to, { t: act.flow.target.at * 60 });
+  if (train && ev.boarded < train.minimum) return at("train", train.gate);
+  return null;
+}
+
 self.onmessage = async ({ data }) => {
   try {
+    if (data.action === "test") { testEvening(data); return; }
     const flow = await flowModule;
     if (data.action === "start") {
       snapshotDirections = flow.snapshotDirections;

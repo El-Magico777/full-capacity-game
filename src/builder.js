@@ -118,6 +118,7 @@ const BUILD_GROUPS = [[L("Places", "Plekken"), ["gate", "stage", "food", "hall"]
 const buildTab = () => BUILD_GROUPS.find(g => g[1].includes(builder.tool));
 
 function openBuilder(site = lastSite()) {
+  setChallenge(null);
   const saved = ownSites().some(s => s.id === site.id);
   if (saved) saveStatus(true);
   else { $("bsave").classList.remove("unsaved"); $("bsave").textContent = L("Edits save in this browser"); }
@@ -1048,5 +1049,5 @@ function openSiteLink() {
     .catch(() => toast(L("This link does not hold a site that can be played.", "In deze link zit geen terrein dat gespeeld kan worden."), true));
   return !!code;
 }
-addEventListener("hashchange", openSiteLink);
-if (!openSiteLink() && new URLSearchParams(location.search).get("bouwer")) openBuilder();
+addEventListener("hashchange", () => openSiteLink() || openChallengeLink());
+if (!openSiteLink() && !openChallengeLink() && new URLSearchParams(location.search).get("bouwer")) openBuilder();

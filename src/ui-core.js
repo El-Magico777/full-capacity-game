@@ -16,8 +16,9 @@ if (LANG === "nl") for (const el of document.querySelectorAll("[data-nl], [data-
 }
 
 const store = {
-  get(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } },
+  aside: null,   // while a challenge is played: where what is kept of its site goes instead, by key (ui-challenge.js)
+  get(key, fallback) { try { const v = localStorage.getItem(this.aside?.[key] || key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(this.aside?.[key] || key, JSON.stringify(value)); return true; } catch { return false; } },
 };
 
 // A plaza is a tool per size, like the widths of a path: its tile shows what that size takes and costs.
@@ -73,11 +74,12 @@ const TOOLSETS = (() => {
 // A custom site brings its own toolset (site.js), with the shelter tent when it has rain. One without it has every tool but the tent.
 const SITE_TOOLSET = { available: TOOL_GROUPS.flatMap(g => g[1]).filter(tool => tool !== "shelter"), added: [] };
 // A bigger crowd than planned outgrows any food court and any field, so from then on every site with one offers what
-// holds its queue, and every site with a stage the big screen.
+// holds its queue, and every site with a stage the big screen. So does a site where the player tested how many it holds
+// (ui-limit.js): the design is back at the planned crowd, but the spot to repair broke at a bigger one.
 const toolset = () => {
   const t = game.terrain, set = t.toolset || (t.custom ? SITE_TOOLSET : TOOLSETS[game.index]);
   if (t.custom) return set;
-  const net = game.net, built = kind => net?.toilets.some(b => b.kind === kind), big = game.crowdScale > 1, more = [];
+  const net = game.net, built = kind => net?.toilets.some(b => b.kind === kind), big = game.crowdScale > 1 || game.tested || !!challenge, more = [];
   if (foodCourts(t).length && (big || net?.pens.length || built("stall"))) more.push("stall", "zigzag");
   if (limitedStage(t) || liveStages(t).length && (big || built("screen"))) more.push("screen");
   if (more.every(k => set.available.includes(k))) return set;
@@ -100,6 +102,9 @@ const game = { terrain: null, index: 0, mode: "intro", tool: "narrow", picked: {
   _net: null,
   get net() { return this._net; },
   set net(net) { this._net = net; if (net && this.terrain) this.terrain = placedTerrain(this.terrain, net.spots); } };
+
+// The challenge being played, or null (ui-challenge.js). It is played apart from the player's own game on its site.
+let challenge = null;
 
 // Campaign sites build freely and award medals by cost per visitor and crowd scale.
 // A higher medal always includes every lower medal. Platinum and Full Capacity require
@@ -133,9 +138,11 @@ function plannedSimLegs(t, scale = 1) {
 // Use canonical ROOM (2) so the HEADS of a custom site never alters campaign visitor counts, caps, or €/visitor medals.
 const plannedVisitors = (t, scale = 1) => Math.round(plannedSimVisitors(t, scale) * ROOM);
 const costPerVisitor = (cost, t, scale = game.crowdScale) => cost / Math.max(1, plannedVisitors(t, scale));
+// The biggest crowd a computer can still work out.
+const crowdFits = (t, s) => s === 1 || (plannedVisitors(t, s) <= 50000 && plannedSimLegs(t, s) <= 25000);
 function crowdScalesFor(t) {
   if (!t || t.custom) return [1];
-  return CROWD_STEPS.filter(s => s === 1 || (plannedVisitors(t, s) <= 50000 && plannedSimLegs(t, s) <= 25000));
+  return CROWD_STEPS.filter(s => crowdFits(t, s));
 }
 function clampCrowdScale(t, scale) {
   const allowed = crowdScalesFor(t);
@@ -200,7 +207,10 @@ function scaledTerrain(t, scale = game.crowdScale) {
   scaledCache = { t, scale, value };
   return value;
 }
-const activeTerrain = () => scaledTerrain(game.terrain, game.crowdScale);
+// The crowd that walks: the one the player chose, or that of the evening being watched (watchBreak in ui-limit.js), which
+// can lie between the sizes of the crowd buttons.
+const walkingCrowd = () => game.replay?.scale || game.crowdScale;
+const activeTerrain = () => scaledTerrain(game.terrain, walkingCrowd());
 function syncHints(prev) {
   if (typeof siteHints === "function" && siteHints() !== prev) {
     game.hints = 0;
@@ -234,8 +244,8 @@ const record = id => store.get(`cc2-rec-${id}`, { best: 0, tries: [], passed: fa
 const boardOf = id => store.get(`cc2-brd-${id}`, []);
 const passedAny = id => record(id).passed;
 const netKey = () => `cc2-net-${game.terrain.id}`;
-const RECORD_NAMES = L({ eff: "lowest €/visitor", crowd: "biggest crowd", calm: "calmest", best: "highest score", cheap: "cheapest" },
-  { eff: "laagste €/bezoeker", crowd: "meeste publiek", calm: "rustigst", best: "hoogste score", cheap: "goedkoopst" });
+const RECORD_NAMES = L({ eff: "lowest €/visitor", crowd: "biggest crowd", calm: "calmest", best: "highest score", cheap: "cheapest", limit: "most people held" },
+  { eff: "laagste €/bezoeker", crowd: "meeste publiek", calm: "rustigst", best: "hoogste score", cheap: "goedkoopst", limit: "most people held" });
 const density = rho => (rho * ROOM).toFixed(1).replace(".", L(".", ",")), rhoText = rho => density(rho) + " p/m²";
 const unlocked = i => i === 0 || passedAny(TERRAINS[i - 1].id) || passedAny(TERRAINS[i].id) ||
   !!store.get("cc2-net-" + TERRAINS[i].id, null);
@@ -272,9 +282,11 @@ function easyDraft(t) {
   return networkCost(net) <= medalBudget(t, "bronze", 1) ? net : null;
 }
 
-// A custom site from the builder is not in TERRAINS: it comes as t, with index -1.
-function openTerrain(i, t = TERRAINS[i]) {
-  game.index = i; game.terrain = t; game.crowdScale = 1;
+// A custom site from the builder is not in TERRAINS: it comes as t, with index -1. With a challenge from a link (ui-challenge.js)
+// the site opens apart from the player's own game on it.
+function openTerrain(i, t = TERRAINS[i], from = null) {
+  setChallenge(from);
+  game.index = i; game.terrain = t; game.crowdScale = 1; game.tested = !t.custom && !!bestLimit(t.id);
   useHeads(t.heads || 2);
   document.body.classList.toggle("custom", !!t.custom);
   const saved = loadNetwork(t, store.get(netKey(), null));
@@ -282,7 +294,7 @@ function openTerrain(i, t = TERRAINS[i]) {
   // the steps of the terrain that was open last come back with it, so undo still works after a reload
   const steps = store.get("cc2-steps", {}), mine = saved && steps.id === t.id;
   game.undo = mine ? steps.undo : []; game.redo = mine ? steps.redo : []; game.ev = null;
-  const draft = !saved && !t.custom && t.easyStart && easyDraft(t);
+  const draft = !saved && !challenge && !t.custom && t.easyStart && easyDraft(t);
   if (draft) { game.undo.push(snapshotState()); game.net = draft; }
   // Fit once the route panel has taken its place in the new mode.
   game.hints = 0; $("hint").hidden = true; game.failMark = null; game.peaks = null; game.weak = null; game.partPoints = [];
@@ -291,11 +303,11 @@ function openTerrain(i, t = TERRAINS[i]) {
   game.tool = t.tools[0];
   game.inspect = !!(saved || (t.given?.length && t.id !== "het-knelpunt"));
   resetRoutes();
-  if (!t.custom) store.set("cc2-terrain", game.terrain.id);
+  if (!t.custom && !challenge) store.set("cc2-terrain", game.terrain.id);
   playStats.open(t);
   $("tname").textContent = game.terrain.name;
   renderCards();
-  setMode(saved ? "build" : "intro");
+  setMode(saved && !challenge ? "build" : "intro");
   if (draft) $("istory").textContent += " " + t.easyStart.note + " " + L(`Undo once to get € ${fmt(networkCost(draft))} back.`);
   wholeView();
 }
@@ -326,6 +338,7 @@ function setMode(mode) {
   $("hud").hidden = mode !== "evening" && mode !== "computing"; $("hud").inert = mode === "computing";
   $("busy").hidden = mode !== "computing";
   $("result").hidden = mode !== "result";
+  closeLimit();
   $("levels").hidden = $("partmenu").hidden = true;
   if (mode === "build") renderParts();
   if (mode !== "build") $("hint").hidden = true;
@@ -340,6 +353,7 @@ function setMode(mode) {
     $("itoolname").parentElement.open = false;
     $("itoolname").textContent = L("Building tip", "Bouwtip");
     $("itooltext").textContent = t.tool.text;
+    showChallenge();
   }
   if (mode === "evening") { renderTimeline(); showBusiest(game.ev); }
   renderPanels();
@@ -355,6 +369,6 @@ function showView() {
   const above = ABOVE.includes(game.mode);
   document.body.classList.toggle("v3", !above);
   document.body.classList.toggle("b3", above);
-  if (!view3d.api) return;
+  if (!view3d.api || !game.terrain) return;
   if (above) view3d.api.showBuild(); else view3d.api.show(game.terrain, game.net);
 }
