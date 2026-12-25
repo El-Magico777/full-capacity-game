@@ -1115,7 +1115,7 @@ canvas.addEventListener("pointermove", e => { if (drag && !above) cameraDrag(dra
 canvas.addEventListener("pointerup", e => {
   // a click without dragging follows whoever is under the pointer
   if (drag && !above && !drag.moved && drag.button === 0) {
-    const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, 2.5);
+    const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, byFinger() ? Math.max(2.5, 24 * at.distanceTo(eye.position) / view.h) : 2.5);
     if (p) follow(p);
   }
   drag = null;

@@ -457,6 +457,8 @@ function renderFlows() {
 // screen and in the evening the card covers the map, so there it starts folded and opens on a click.
 function showRoutes() { $("routes").open = DESKTOP.matches && game.mode !== "evening" && !store.get("cc2-fold", false); }
 const refit = () => { showRoutes(); fitView(); };
+// turning a phone shows the whole site again, the way it fits best now
+UPRIGHT.addEventListener("change", () => { if (game.terrain && (ABOVE.includes(game.mode) || game.mode === "evening")) wholeView(); });
 $("rhead").onclick = e => {
   if (!DESKTOP.matches || game.mode === "evening") return;
   e.preventDefault();

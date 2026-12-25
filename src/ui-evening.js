@@ -12,7 +12,8 @@ function renderTimeline() {
   if (train) line.insertAdjacentHTML("beforeend", `<div class="tick" style="left:${at(train.at)}%"></div>`);
   // shows at the same time get their own thin lane; a name that would run into the one before goes a row lower, and
   // is left out when there is no room there either
-  const lanes = [], nameEnd = [-1, -1], shows = game.terrain.shows;
+  const lanes = [], nameEnd = PHONE.matches ? [] : [-1, -1],   // no room for names on a phone
+    shows = game.terrain.shows;
   const lane = shows.map(s => { let k = lanes.findIndex(end => end <= s.t0); if (k < 0) k = lanes.push(0) - 1; lanes[k] = s.t1; return k; });
   const h = Math.min(3, 6 / lanes.length);
   shows.forEach((s, i) => {
@@ -30,7 +31,8 @@ function renderTimeline() {
   line.insertAdjacentHTML("beforeend", ghostFell(at));
   // the hours of the evening, under the names
   const top = 40 + nameEnd.filter(end => end >= 0).length * 11;
-  for (let m = 0; m <= span(); m += 5) line.insertAdjacentHTML("beforeend", `<span class="hour" style="left:${at(m)}%;top:${top}px${m ? at(m) === 100 ? ";transform:translateX(-100%)" : "" : ";transform:none"}">${clockText(m)}</span>`);
+  const step = line.clientWidth < 460 ? 10 : 5;
+  for (let m = 0; m <= span(); m += step) line.insertAdjacentHTML("beforeend", `<span class="hour" style="left:${at(m)}%;top:${top}px${m ? at(m) === 100 ? ";transform:translateX(-100%)" : "" : ";transform:none"}">${clockText(m)}</span>`);
   line.style.height = top + 11 + "px";
 }
 

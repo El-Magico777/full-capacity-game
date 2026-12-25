@@ -81,6 +81,8 @@ function showMarks() {
     if (v + size > hi) v = at - gap - size;
     return v < lo ? Math.min(at + gap, hi - size) : v;
   };
+  // on a phone a finger covers the point: the card stands still at the top of the map, or at the bottom while the finger is up there
+  if (PHONE.matches) { priceTag.style.transform = `translate(8px, ${t.y < (r.t + innerHeight - r.b) / 2 ? innerHeight - r.b - (UPRIGHT.matches ? 64 : 8) - marked.h : r.t + 8}px)`; return; }
   const left = beside(t.x, marked.w, r.l + 6, innerWidth - r.r - 6, !t.from || t.from[0] <= t.x);
   const top = beside(t.y, marked.h, r.t + 6, innerHeight - r.b - 6, !t.from || t.from[1] <= t.y);
   priceTag.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
@@ -155,7 +157,8 @@ const TINT = { [AMBER]: "rgba(240,180,76,.32)", [RED]: "rgba(232,96,76,.3)", "#f
 // they take their style last.
 function fine(mark, color, dash, ...at) { mark(...at, ink(EDGE, 3.4)); mark(...at, ink(color, 1.4, dash)); }
 function drawSnap(s, color = AMBER) {
-  if (s.node || s.edge || s.access) { markCircle(s.x, s.y, 12, ink(EDGE, 4)); markCircle(s.x, s.y, 12, ink(color, 1.5)); markCircle(s.x, s.y, 3.5, ink(EDGE, 1.5, "", color)); }
+  const r = byFinger() ? 34 : 12;   // wide enough to show round a finger
+  if (s.node || s.edge || s.access) { markCircle(s.x, s.y, r, ink(EDGE, 4)); markCircle(s.x, s.y, r, ink(color, 1.5)); markCircle(s.x, s.y, 3.5, ink(EDGE, 1.5, "", color)); }
   else markCircle(s.x, s.y, 4.5, ink(color, 2, "", "#0c1110"));
 }
 

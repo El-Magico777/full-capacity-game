@@ -37,9 +37,10 @@ void main() {
 // The most that may cost for the pixels of the view. A laptop with a Radeon 610M comes to 46 or more for 1.8 million, and
 // draws the busy moment of Megafestival 8 times a second at high quality, 19 times at medium and 53 times at low.
 const FAST = { high: 12, medium: 30 };
+const PHONE = matchMedia("(pointer: coarse)").matches;   // its battery and heat do not allow high quality for long, whatever the card can do
 export function fitting(renderer) {
   const area = innerWidth * innerHeight / 1e6, sharp = Math.min(devicePixelRatio, 1.5) ** 2, cost = probe(renderer, FAST.high / area / sharp) * area;
-  return cost * sharp < FAST.high ? "high" : cost < FAST.medium ? "medium" : "low";
+  return cost * sharp < FAST.high && !PHONE ? "high" : cost < FAST.medium ? "medium" : "low";
 }
 
 // Calls tooSlow when the view goes on under 26 pictures a second. Half of the pictures count, so a hitch does not, and

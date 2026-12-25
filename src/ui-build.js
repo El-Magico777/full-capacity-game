@@ -123,7 +123,8 @@ const hintSpot = () => game.hints && !$("hint").hidden ? siteHints()[game.hints 
 
 function worldAt(e) { return toW(e.clientX, e.clientY); }
 // How far (metres) a point catches a path end: SNAP, and far off in a view from the side never less than 8 pixels.
-const snapReach = (x, y) => view.top ? SNAP : Math.max(SNAP, 8 / scaleAt(x, y));
+// A finger is less exact than a mouse, so it reaches further (byFinger in ui-touch.js).
+const snapReach = (x, y) => view.top && !byFinger() ? SNAP : Math.max(SNAP, (byFinger() ? 22 : 8) / scaleAt(x, y));
 
 // How far a drag may stray before the path bends with it: a few metres, and never less than a clear move on screen.
 const slack = () => Math.max(3, 16 / view.S);
@@ -139,7 +140,7 @@ const hasDot = p => p.kind !== "stage" || p.built;
 function dragPoint(x, y, kind = game.tool) {
   const s = snapPoint(game.net, x, y, snapReach(x, y));
   if (!s.node && !s.edge && !s.access && kind !== "service") {
-    const reach = Math.max(DOT_REACH, 16 / scaleAt(x, y));
+    const reach = Math.max(DOT_REACH, (byFinger() ? 28 : 16) / scaleAt(x, y));
     const dot = [...game.net.nodes.values()].filter(n => n.place && hasDot(n.place) && dist(n.x, n.y, x, y) < reach).sort((p, q) => dist(p.x, p.y, x, y) - dist(q.x, q.y, x, y))[0];
     if (dot) return { x: dot.x, y: dot.y, node: dot };
   }
@@ -594,7 +595,7 @@ function runNodes(net, run) {
 }
 // The ends of a run that can be dragged, and whether a page point is on the square of one.
 const grips = (net, run) => { const nodes = runNodes(net, run); return [nodes[0], nodes[nodes.length - 1]].filter(n => movable(net, n)); };
-const onGrip = (n, sx, sy) => { const p = toS(n.x, n.y); return !!p && Math.abs(p[0] - sx) < 10 && Math.abs(p[1] - sy) < 10; };
+const onGrip = (n, sx, sy) => { const p = toS(n.x, n.y), r = byFinger() ? 24 : 10; return !!p && Math.abs(p[0] - sx) < r && Math.abs(p[1] - sy) < r; };
 function gripAt(sx, sy) {
   const edge = selected();
   return edge && grips(game.net, runOf(game.net, edge)).find(n => onGrip(n, sx, sy));
@@ -812,7 +813,7 @@ let cameraHeld = null;
 function cameraDrag(drag, e) {
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
   if (!drag.moved) {
-    if (Math.hypot(dx, dy) <= 4) return;
+    if (Math.hypot(dx, dy) <= (byFinger() ? 10 : 4)) return;
     stopMotion();
     Object.assign(drag, { moved: true, lift: nearGround(drag.sy) - drag.sy, vx: 0, vy: 0, at: e.timeStamp });
     cameraHeld = drag;
@@ -886,6 +887,8 @@ stage.addEventListener("pointerdown", e => {
   if (grip) { pickUp(grip); return; }
   // a facility with Move, or the one whose card is open: it goes where the pointer goes
   if (grabObject(e, x, y)) return;
+  // a finger that has nothing to draw or drag here moves the map, and a tap does what a click does (see pointerup)
+  if (byFinger() && !fingerBuilds(x, y)) { game.pan = { sx: e.clientX, sy: e.clientY, moved: false, button: 0 }; stage.setPointerCapture(e.pointerId); return; }
   // Remove: a click removes what is there; a drag marks an area to clear (see pointerup)
   if (game.tool === "erase") { game.drag = { box: true, s0: [e.clientX, e.clientY], s1: [e.clientX, e.clientY], start: [x, y] }; stage.setPointerCapture(e.pointerId); return; }
   if (game.tool === "move") {
@@ -906,6 +909,7 @@ stage.addEventListener("pointerdown", e => {
 stage.addEventListener("pointermove", e => {
   if (game.mode !== "build") return;
   if (game.pan) cameraDrag(game.pan, e);
+  if (game.pan && byFinger()) return;   // a finger that moves the map points at nothing
   // the right button during a drag: never mind
   if (game.drag && e.button === 2 && e.buttons & 2) { game.drag = null; return; }
   game.pointer = [e.clientX, e.clientY];
@@ -942,7 +946,7 @@ stage.addEventListener("pointerup", e => {
   if (pan) {
     game.pan = null;
     if (!pan.moved && pan.button === 2) eraseAt(...worldAt(e));
-    if (!pan.moved && pan.button === 0) inspectAt(...worldAt(e));
+    if (!pan.moved && pan.button === 0) { if (game.inspect) inspectAt(...tapAt(...worldAt(e))); else tapTool(...worldAt(e)); }
     return;
   }
   const d = game.drag;
@@ -975,7 +979,7 @@ stage.addEventListener("pointerup", e => {
     if (plan.ok) edit(() => applyMove(game.net, plan)); else refuse(plan.reason);
     return;
   }
-  if (dist(x, y, d.start[0], d.start[1]) < 1.5) { clickTool(x, y); return; }
+  if (dist(x, y, d.start[0], d.start[1]) < (byFinger() ? Math.max(1.5, 10 / scaleAt(x, y)) : 1.5)) { if (byFinger()) tapTool(x, y); else clickTool(x, y); return; }
   dragTo(d, x, y);
   const p = currentPlan(d);
   if (p.ok) edit(() => commitPath(game.net, game.terrain, d.a, d.b, p, game.tool));

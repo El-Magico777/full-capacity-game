@@ -83,9 +83,11 @@ function showGuide() {
     box.dataset.side = step.side;
     guideShown.w = box.offsetWidth; guideShown.h = box.offsetHeight;
   }
-  const { w, h } = guideShown, gap = 14, dx = (r ? r.width / 2 : 0) + gap, dy = (r ? r.height / 2 : 0) + gap, [x, y] = at, free = room();
-  const left = step.side === "left" ? x - dx - w : step.side === "right" ? x + dx : clamp(x - w / 2, 12, innerWidth - 12 - w);
-  const top = step.side === "top" ? y - dy - h : step.side === "bottom" ? y + dy : y - h / 2;
+  // no room beside anything on a phone
+  if (PHONE.matches && step.side !== "bottom") box.dataset.side = "top";
+  const side = box.dataset.side, { w, h } = guideShown, gap = 14, dx = (r ? r.width / 2 : 0) + gap, dy = (r ? r.height / 2 : 0) + gap, [x, y] = at, free = room();
+  const left = side === "left" ? x - dx - w : side === "right" ? x + dx : clamp(x - w / 2, 12, innerWidth - 12 - w);
+  const top = side === "top" ? y - dy - h : side === "bottom" ? y + dy : y - h / 2;
   // a point of the site can lie outside the picture: the bubble waits at the edge
   const inside = r ? top : clamp(top, free.t + 8, innerHeight - free.b - 8 - h);
   box.style.setProperty("--ax", clamp(x - left, 16, w - 16).toFixed(1) + "px");

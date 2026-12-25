@@ -138,7 +138,7 @@ $("compass").onpointerdown = e => {
   view3d.api.hold(); stopMotion();
   c.setPointerCapture(e.pointerId);
   c.onpointermove = ev => { const a = angle(ev), step = Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a; turned += Math.abs(step); turnBy(step, 0); };
-  c.onpointerup = () => { c.onpointermove = c.onpointerup = null; if (turned < 0.05) fly(() => { view.yaw = 0; applyCamera(); }); };
+  c.onpointerup = () => { c.onpointermove = c.onpointerup = null; if (turned < 0.05) fly(() => { view.yaw = homeYaw(); applyCamera(); }); };
 };
 // the slider is the angle the view looks down at; it lets go of the keys again, so Q, E and WASD keep working
 $("tilt").oninput = e => { view3d.api.hold(); stopMotion(); view.tilt = e.target.value * Math.PI / 180 - curve(); applyCamera(); };

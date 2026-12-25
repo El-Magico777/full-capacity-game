@@ -4,7 +4,13 @@
 // as L(english, dutch), so both stand where the text is used; a text without a Dutch version shows in English there
 // too. Node, which has no localStorage, plays in English.
 const LANG = (() => { try { return JSON.parse(localStorage.getItem("cc2-lang")) === "nl" ? "nl" : "en"; } catch { return "en"; } })();
-const L = (en, nl) => LANG === "nl" && nl !== undefined ? nl : en;
+const L = (en, nl) => LANG === "nl" && nl !== undefined ? nl : TOUCH && typeof en === "string" ? tapWords(en) : en;
+// On a phone or a tablet a finger does what the mouse does: the words say tap, and leave out the keys and the right button.
+const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+function tapWords(text) {
+  return text.replace(/ \((or right-click|[A-Z?]|[A-Z] or [^)]*)\)/g, "").replace(/ ?Ctrl\+Z to undo\./, "").replace(/\bor right-click\b/, "tap what has to go")
+    .replace(/\bClick\b/g, "Tap").replace(/\bclick\b/g, "tap");
+}
 const LOCALE = L("en-US", "nl-NL");
 
 // Every terrain is 160 × 90 metres. A place's (x, y) is where paths connect to it.
@@ -1454,12 +1460,12 @@ const campaignSites = [
     name: L("The shortcut"),
     ground: "city", winter: true,
     story: L("The ice rink and market close together. Skaters head east to the trams. Shoppers head west to the buses. The only through route squeezes both crowds between the ponds."),
-    tool: { name: L("Reroute two crowds"), text: L("You can extend the streets around the ponds. Check which route people actually take. Right-click a path to remove it.") },
+    tool: { name: L("Reroute two crowds"), text: L("You can extend the streets around the ponds. Check which route people actually take. Pick Remove and click a path to take it away.") },
     lesson: { title: L("A longer walk can be quicker", "Een omweg kan sneller zijn"), text: L("Both crowds save a few steps by cutting between the ponds. They lose a minute squeezing past each other. On the outer paths each crowd has room to walk.", "Tussen de vijvers is de route korter, maar beide groepen moeten er langs elkaar heen. Vergelijk die vertraging met de extra looptijd buitenom.") },
     hints: [
       { text: L("Follow the skaters. Where do they first meet the shoppers?"), at: [52, 45] },
       { text: L("Join the northern street to the trams and the southern street to the buses. Both crowds still prefer the shortcut."), at: [136, 8] },
-      { text: L("Right-click the short stretch between the ponds to remove it. Leave both outer paths open."), at: [80, 45] },
+      { text: L("Pick Remove and click the short stretch between the ponds. Leave both outer paths open."), at: [80, 45] },
     ],
     budget: 2900,
     goal: 6350,

@@ -172,7 +172,7 @@
 </aside>
 
 <div id="tools" hidden>
-  <div id="tabrow"><button id="inspect" aria-pressed="false" title="Inspect a place or path without changing it (I)" data-nl-title="Bekijk een plek of pad zonder iets te wijzigen (I)"><span data-nl="Inspecteren">Inspect</span> <kbd>I</kbd></button><div id="tabs" role="tablist"></div><div id="shape" hidden></div></div>
+  <div id="tabrow"><button id="inspect" aria-pressed="false" title="Inspect a place or path without changing it (I)" data-nl-title="Bekijk een plek of pad zonder iets te wijzigen (I)"><span class="wide" data-nl="Inspecteren">Inspect</span><span class="phone">Look</span> <kbd>I</kbd></button><div id="tabs" role="tablist"></div><div id="shape" hidden></div></div>
   <div id="cards"></div>
   <button id="go" class="play" title="Start event (space)" data-nl-title="Speel de avond (spatie)"><svg class="ico" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span data-nl="Speel de avond">Start event</span><kbd data-nl="Spatie">Space</kbd></button>
   <button id="tryp" title="Play one part of the evening by itself. It is practice and does not count." data-nl-title="Oefen een deel van de avond. Je score telt niet mee." hidden><span data-nl="Oefen een deel">Try a part</span> <svg class="ico" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -240,7 +240,7 @@
     <div class="progress"><div class="row"><span id="tprog"></span><span id="tbest"></span></div><div class="bar"><i id="tbar"></i></div></div>
     <p class="fine" data-nl="Je voortgang wordt in deze browser bewaard.">Your progress is saved in this browser.</p>
     <p class="fine" id="tstats" title="Which sites are played and how the evenings end. No name, no IP address, and nothing to recognise you by later." hidden><span id="tstatst"></span> <button id="tstatsb"></button></p>
-    <div class="util"><button id="tsnd" title="Sound on or off (M)" data-nl-title="Geluid aan of uit (M)"></button><input id="tvol" type="range" min="0" max="100" aria-label="Volume" title="Volume"><span id="tlang" role="group" aria-label="Language" data-nl-label="Taal"><button data-lang="en" title="English">EN</button><button data-lang="nl" title="Nederlands">NL</button></span></div>
+    <div class="util"><button id="tfull" class="phone">Full screen</button><button id="tsnd" title="Sound on or off (M)" data-nl-title="Geluid aan of uit (M)"></button><input id="tvol" type="range" min="0" max="100" aria-label="Volume" title="Volume"><span id="tlang" role="group" aria-label="Language" data-nl-label="Taal"><button data-lang="en" title="English">EN</button><button data-lang="nl" title="Nederlands">NL</button></span></div>
   </div>
 </div>
 
@@ -264,6 +264,16 @@
           <dd>The less delay, the more points. Reach the goal and the next site opens. Everyone must be off the site at closing time. Where a last train leaves, the goal is how many visitors catch it.</dd>
           <dt>Medals</dt>
           <dd>Any safe pass at 100% opens the next site. Bronze, Silver and Gold reward lower cost per visitor. Raising the crowd raises the budget for each medal. Platinum requires at least 125% crowd.<span id="howFull" hidden> The Full Capacity stamp requires at least 150%.</span> Earning a higher medal automatically unlocks every lower one.</dd>
+        </dl>
+      </section>
+      <section class="touch">
+        <h3>With your fingers</h3>
+        <dl>
+          <dt>Drag from a white dot</dt><dd>Draw a path. It can also start at another path or at the edge of a field.</dd>
+          <dt>Drag anywhere else</dt><dd>Move the map.</dd>
+          <dt>Two fingers</dt><dd>Move, zoom and turn the map, whatever tool is in hand.</dd>
+          <dt>Tap</dt><dd>Use the tool in hand. With Look you see what is there and change nothing. Pick Remove under Edit to take things away.</dd>
+          <dt>During the event</dt><dd>Drag along the timeline to see any moment. Tap a visitor to walk along.</dd>
         </dl>
       </section>
       <section>
@@ -429,12 +439,8 @@
   <button id="ccopy" class="play"></button>
   <p id="cnote"></p>
 </section>
-<section id="cphone" hidden>
-  <img src="assets/share.jpg" alt="" loading="lazy">
-  <h1>Full Capacity</h1>
-  <p id="cphonet"></p>
-  <p>Open this link on a computer.</p>
-</section>
+<!-- on a phone: what the bars have no room for (ui-touch.js) -->
+<div id="pmenu" hidden><div class="float"><header><b id="pmenuname"></b><span id="pmenugoal"></span><button id="pmenuclose" aria-label="Close"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="pmenurows"></div></div></div>
 <div id="guide" class="float" role="status" hidden><p id="guidet"></p><button id="guideskip">Skip</button></div>
 <div id="toast" class="float" hidden></div>
 
@@ -465,6 +471,7 @@
 <script src="src/challenge.js"></script>
 <script src="src/ui-challenge.js"></script>
 <script src="src/ui-first.js"></script>
+<script src="src/ui-touch.js"></script>
 <script src="src/ui-start.js"></script>
 <script src="src/buildEdit.js"></script>
 <script src="src/site.js"></script>

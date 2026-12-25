@@ -13,12 +13,12 @@ const view = { S: 10, OX: 0, OY: 0, S0: 10, zoom: 1, cx: W / 2, cy: H / 2, yaw: 
 const maxZoom = () => Math.max(4, view.f / 5 / view.S0);
 
 // Zoom 1 fits the terrain in the free area inside the frame; (cx, cy) sits in the middle of that area: under the top
-// bar (two rows on a phone), above the tools, and left of the card with the routes while that is open on a desktop
-// screen, or of the column of the site builder. The same numbers are in the stylesheet.
-const DESKTOP = matchMedia("(min-width: 1280px)"), PHONE = matchMedia("(max-width: 699px)");
+// bar, above the tools, and left of the card with the routes while that is open on a desktop screen, or of the column
+// of the site builder. The same numbers and the same sizes of a phone are in the stylesheet.
+const DESKTOP = matchMedia("(min-width: 1280px)"), PHONE = matchMedia("(max-width: 699px), (max-height: 499px)"), UPRIGHT = matchMedia("(max-width: 699px) and (orientation: portrait)");
 const ROUTE_SPACE = 340 + 36 + 12;   // route card, edge scrolling strip and gap on the map side
 const docked = () => DESKTOP.matches && game.mode !== "evening" && $("routes").open;
-const room = () => ({ l: 0, r: document.body.dataset.mode === "builder" ? 300 : docked() ? ROUTE_SPACE : 0, t: PHONE.matches ? 86 : 52, b: 88 });
+const room = () => ({ l: 0, r: document.body.dataset.mode === "builder" ? 300 : docked() ? ROUTE_SPACE : 0, t: PHONE.matches ? 48 : 52, b: UPRIGHT.matches ? 104 : PHONE.matches ? 60 : 88 });
 const freeW = () => innerWidth - room().l - room().r, freeH = () => innerHeight - room().t - room().b;
 const midX = () => room().l + freeW() / 2;
 const midY = () => room().t + freeH() / 2;
@@ -36,14 +36,19 @@ function curve() {
   return FAR - (FAR - CLOSE) * u * (2 - u);
 }
 
+// The way the view faces by itself: north up, and on a phone held upright a wide site stands on its end, with the east
+// up, so it fills the screen.
+const homeYaw = () => UPRIGHT.matches && W > H ? Math.PI * 3 / 2 : 0;
+
 // Zoom 1: the scale at which the whole terrain fits the free area, seen from the south at FAR. From d metres away
 // the near edge is the widest, and the terrain from far to near edge is as high as the page height says.
 function fitView() {
   // Keep the overview scale stable when the route card folds away for playback.
   const width = game.mode === "evening" && DESKTOP.matches && !store.get("cc2-fold", false) ? innerWidth - ROUTE_SPACE : freeW();
   const f = freeH() / 2 / Math.tan(FOV / 2), cp = Math.cos(FAR), sp = Math.sin(FAR), w = width * 0.94, h = freeH() * 0.94;
-  const fits = d => W * f / (d - H / 2 * cp) <= w && f * sp * (H / 2 / (d - H / 2 * cp) + H / 2 / (d + H / 2 * cp)) <= h;
-  let lo = H, hi = 20 * Math.max(W, H);
+  const [across, deep] = homeYaw() ? [H, W] : [W, H];
+  const fits = d => across * f / (d - deep / 2 * cp) <= w && f * sp * (deep / 2 / (d - deep / 2 * cp) + deep / 2 / (d + deep / 2 * cp)) <= h;
+  let lo = deep, hi = 20 * Math.max(W, H);
   for (let i = 0; i < 40; i++) { const d = (lo + hi) / 2; if (fits(d)) hi = d; else lo = d; }
   view.S0 = f / hi;
   applyCamera();
@@ -167,12 +172,13 @@ function focusView(x, y, distance, pitch) {
   view.tilt = pitch - curve();
   applyCamera();
 }
-// Straight down and north up again, where the camera is now.
-function topView() { view.yaw = 0; view.tilt = Math.PI; applyCamera(); }
-// The whole terrain from the south, in the middle of the free area: the near half shows larger, so the middle moves.
+// Straight down and the way it faces by itself again, where the camera is now.
+function topView() { view.yaw = homeYaw(); view.tilt = Math.PI; applyCamera(); }
+// The whole terrain from its near side, in the middle of the free area: the near half shows larger, so the middle moves.
 function wholeView() {
-  view.zoom = 1; view.cx = W / 2; view.cy = H / 2; view.yaw = 0; view.tilt = 0; fitView();
-  for (let i = 0; i < 3; i++) dragGround(view.PX, (toS(W / 2, 0)[1] + toS(W / 2, H)[1]) / 2, view.PX, view.PY);
+  view.zoom = 1; view.cx = W / 2; view.cy = H / 2; view.yaw = homeYaw(); view.tilt = 0; fitView();
+  const [far, near] = view.yaw ? [[W, H / 2], [0, H / 2]] : [[W / 2, 0], [W / 2, H]];
+  for (let i = 0; i < 3; i++) dragGround(view.PX, (toS(...far)[1] + toS(...near)[1]) / 2, view.PX, view.PY);
 }
 
 // ---------- moving, the same in every mode ----------

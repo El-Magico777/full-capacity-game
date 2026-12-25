@@ -43,11 +43,6 @@ function openChallengeLink() {
     if (c.problem) { if (!game.terrain) openTitle(); toast(c.problem, true, true); return; }
     $("sites").hidden = $("how").hidden = true;
     const t = siteOf(c);
-    if (matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 600) {
-      $("cphonet").textContent = `${L(`${whose(c)} for ${t.name}`)} ${holdsWords(c)} ${askWords(c)}`;
-      $("cphone").hidden = false;
-      return;
-    }
     openTerrain(TERRAINS.indexOf(t), t, { ...c, key: challengeHash(code) });
   });
   return true;
@@ -73,6 +68,7 @@ function showChallenge() {
 // The message with the link in it, ready to paste in a chat. result: { people, scale, cost, net } of a limit test on the
 // open site; tested is the last one.
 let message = null, sending = null, tested = null;
+const SHARES = TOUCH && !!navigator.share;   // a phone has a window of its own to send something with
 const DISCORD_MOST = 2000;
 function sendChallenge(result) {
   sending = { ...result, site: game.terrain.id };
@@ -87,7 +83,7 @@ function writeMessage() {
   const words = (!beat ? "" : s.people > challenge.people ? L(`I beat your ${fmt(challenge.people)}. `) : L(`I hold your ${fmt(challenge.people)} for less money. `))
     + `${L(`My design for ${t.name} in Full Capacity`)} ${holdsWords(s)} ${askWords(s)}`;
   $("cwords").textContent = words;
-  $("ccopy").textContent = L("Copy message and link");
+  $("ccopy").textContent = SHARES ? L("Share") : L("Copy message and link");
   const mine = message = challengeCode({ ...s, name: $("cname").value }).then(code => {
     // always the public address: the one of a copy on this computer works for nobody else
     const text = words + "\n" + document.querySelector('meta[property="og:url"]').content + "#challenge=" + code;
@@ -102,6 +98,7 @@ function writeMessage() {
 $("cname").oninput = () => { store.set("cc2-name", challengeName($("cname").value)); writeMessage(); };
 $("ccopy").onclick = async () => {
   const text = await message;
+  if (SHARES) { navigator.share({ text }).catch(() => {}); return; }   // closing that window is a refusal too
   try { await navigator.clipboard.writeText(text); $("ccopy").textContent = L("Copied"); }
   catch { getSelection().selectAllChildren($("cmessage")); $("ccopy").textContent = L("Press Ctrl+C"); }
 };
