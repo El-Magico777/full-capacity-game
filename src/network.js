@@ -154,6 +154,25 @@ function saveNetwork(net) {
   });
 }
 
+// Cache the free baseline (extra counters and field openings from terrain.given) per terrain so
+// loadNetwork does not re-run newNetwork's path planning and ray-marching only to discard the edges.
+const freeCache = new WeakMap();
+function freeOf(terrain) {
+  let free = freeCache.get(terrain);
+  if (!free) {
+    if (!terrain.given?.length) {
+      free = { extra: {}, openings: {} };
+      for (const p of terrain.places) if (p.field) free.openings[p.id] = 0;
+    } else {
+      const oldW = W, oldH = H;
+      free = newNetwork(terrain).free;
+      W = oldW; H = oldH;
+    }
+    freeCache.set(terrain, free);
+  }
+  return { extra: { ...free.extra }, openings: { ...free.openings } };
+}
+
 // A saved design comes back only when it still fits this site and this game: from storage, a record or an undo step.
 // Anything else (broken text, kinds or places that are gone) gives null, and the caller starts afresh.
 function loadNetwork(terrain, json) {
@@ -164,11 +183,11 @@ function loadNetwork(terrain, json) {
   if (!record(spots) || !Object.entries(spots).every(([id, s]) => (terrain.unplaced || terrain).places.some(p => p.id === id && p.movable) &&
       record(s) && Number.isFinite(s.x) && Number.isFinite(s.y) && [0, 1, 2, 3].includes(s.turn))) return null;
   terrain = placedTerrain(terrain, spots);
-  const net = newNetwork(terrain);
+  W = terrain.w || 160; H = terrain.h || 90;
   const point = p => record(p) && Number.isFinite(p.x) && Number.isFinite(p.y), known = (table, key) => typeof key === "string" && Object.hasOwn(table, key);
   if (!record(data) || ![data.nodes, data.edges, data.toilets, data.posts, data.pens].every(Array.isArray) || !Number.isSafeInteger(data.next) ||
       !record(data.extra) || !data.posts.every(point)) return null;
-  const fixed = [...net.nodes.values()].filter(n => n.place && !n.place.built), places = new Set(fixed.map(n => n.id)), nodes = new Set(places), edges = new Set();
+  const places = new Set(terrain.places.map(p => p.id)), nodes = new Set(places), edges = new Set();
   const fields = new Set([...places, ...data.toilets.filter(t => t?.kind === "screen").map(t => t.id)]);
   for (const n of data.nodes) {
     if (!point(n) || typeof n.id !== "string" || nodes.has(n.id) || (n.access !== undefined && !fields.has(n.access)) ||
@@ -183,13 +202,12 @@ function loadNetwork(terrain, json) {
   }
   if (!data.pens.every(q => point(q) && typeof q.id === "string" && nodes.has(q.place) && [q.ux, q.uy, q.len].every(Number.isFinite) && Math.abs(Math.hypot(q.ux, q.uy) - 1) < 0.01 &&
       q.len >= PEN_LEN[0] - 0.01 && q.len <= PEN_LEN[1] + 0.01 && Number.isInteger(q.rows) && q.rows >= 1 && q.rows <= PEN_ROWS && Math.abs(q.side) === 1)) return null;
-  net.edges.clear();
-  for (const n of [...net.nodes.values()]) if (!n.place || n.place.built) net.nodes.delete(n.id);
-  net.toilets = data.toilets; net.extra = data.extra; net.pens = data.pens; net.posts = data.posts;
+  const net = { nodes: new Map(), edges: new Map(), next: data.next, toilets: data.toilets, extra: data.extra, pens: data.pens, posts: data.posts,
+    spots: terrain.spotKey ? JSON.parse(terrain.spotKey) : {}, free: freeOf(terrain) };
+  for (const p of terrain.places) net.nodes.set(p.id, { id: p.id, x: p.x, y: p.y, place: p });
   for (const { id, x, y, access, plaza, dose } of data.nodes) net.nodes.set(id, { id, x, y, access, plaza, dose });
   for (const t of net.toilets) { if (t.kind === "stall") t.serve = stallServe(terrain); net.nodes.get(t.id).place = toiletPlace(t); }
   for (const e of data.edges) net.edges.set(e.id, { oneway: null, divided: false, sign: false, ...e });
-  net.next = data.next;
   return net;
 }
 
@@ -1090,14 +1108,84 @@ function costToTargets(net, targets, costOf) {
   return d;
 }
 
+// Lightweight read-only graph index for unweighted reachability and undirected component queries
+// on a fixed network snapshot (built once per looseFacilities pass or cached per game.gen in build mode).
+function buildConnectivity(net) {
+  const access = new Map(), rev = new Map(), reachTo = new Map();
+  let undir = null, deg = null;
+  const push = (map, k, v) => { let a = map.get(k); if (!a) map.set(k, a = []); a.push(v); };
+  for (const n of net.nodes.values()) {
+    push(access, n.id, n.id);
+    if (n.access) push(access, n.access, n.id);
+  }
+  for (const e of net.edges.values()) {
+    if (e.kind === "service") continue;
+    if (!e.oneway || e.oneway === e.a) push(rev, e.b, e.a);
+    if (!e.oneway || e.oneway === e.b) push(rev, e.a, e.b);
+  }
+  function ensureUndir() {
+    if (undir) return;
+    undir = new Map(); deg = new Map();
+    for (const e of net.edges.values()) {
+      deg.set(e.a, (deg.get(e.a) || 0) + 1);
+      deg.set(e.b, (deg.get(e.b) || 0) + 1);
+      if (e.kind === "service") continue;
+      push(undir, e.a, e.b);
+      push(undir, e.b, e.a);
+    }
+  }
+  function reachSet(toIds) {
+    const key = toIds.length === 1 ? toIds[0] : toIds.join("\0");
+    let seen = reachTo.get(key);
+    if (seen) return seen;
+    seen = new Set();
+    const todo = [];
+    for (let i = 0; i < toIds.length; i++) {
+      const list = access.get(toIds[i]);
+      if (list) for (let j = 0; j < list.length; j++) {
+        const nid = list[j];
+        if (!seen.has(nid)) { seen.add(nid); todo.push(nid); }
+      }
+    }
+    while (todo.length) {
+      const u = todo.pop(), prev = rev.get(u);
+      if (prev) for (let i = 0; i < prev.length; i++) {
+        const v = prev[i];
+        if (!seen.has(v)) { seen.add(v); todo.push(v); }
+      }
+    }
+    reachTo.set(key, seen);
+    return seen;
+  }
+  function canReach(fromIds, toIds, via) {
+    if (via) return canReach(fromIds, [via]) && canReach([via], toIds);
+    const seen = reachSet(toIds);
+    for (let i = 0; i < fromIds.length; i++) {
+      const list = access.get(fromIds[i]);
+      if (list) for (let j = 0; j < list.length; j++) if (seen.has(list[j])) return true;
+    }
+    return false;
+  }
+  function over(starts) {
+    ensureUndir();
+    const seen = new Set(starts), todo = [...seen];
+    while (todo.length) {
+      const u = todo.pop(), next = undir.get(u);
+      if (next) for (let i = 0; i < next.length; i++) {
+        const v = next[i];
+        if (!seen.has(v)) { seen.add(v); todo.push(v); }
+      }
+    }
+    return seen;
+  }
+  const hasEdge = id => { ensureUndir(); return (deg.get(id) || 0) > 0; };
+  const accessOf = id => access.get(id) || [];
+  return { access, hasEdge, canReach, over, accessOf };
+}
+
 // Every node the paths join to the given nodes, whichever way they run; emergency routes do not count.
 function reachOver(net, starts) {
-  const seen = new Set(starts), todo = [...seen];
-  while (todo.length) {
-    const u = todo.pop();
-    for (const e of edgesAt(net, u)) { const v = e.a === u ? e.b : e.a; if (e.kind !== "service" && !seen.has(v)) { seen.add(v); todo.push(v); } }
-  }
-  return seen;
+  return buildConnectivity(net).over(starts);
 }
 // Where a short straight path joins one of the nodes `from` (node ids) to the paths among `nodes` (a set of node
 // ids): { from: [x, y], to: [x, y], d }, the nearest such path that can be built, or else the nearest of all with
@@ -1130,9 +1218,10 @@ function nearestJoin(terrain, net, nodes, from) {
 // Whether people bound for a food court can use a stall instead: a flow to the court can walk there, and from there they
 // can reach everywhere the people of the court go afterwards, and a way home.
 // The same holds for a screen: whoever watches there can go where the audience of the stage goes afterwards.
-function stallServes(terrain, net, id, court) {
-  return terrain.flows.some(f => f.to === court.id && connected(net, [f.via || f.from], [id])) &&
-    nextFrom(terrain, net, court).every(to => connected(net, [id], [to])) && connected(net, [id], departureGates(terrain, court.id));
+function stallServes(terrain, net, id, court, graph = null) {
+  const reach = graph ? (a, b) => graph.canReach(a, b) : (a, b) => connected(net, a, b);
+  return terrain.flows.some(f => f.to === court.id && reach([f.via || f.from], [id])) &&
+    nextFrom(terrain, net, court).every(to => reach([id], [to])) && reach([id], departureGates(terrain, court.id));
 }
 // The places the people of a food court or stage walk on to.
 const nextFrom = (terrain, net, court) => terrain.flows.filter(f => f.from === court.id && net.nodes.has(f.to)).map(f => f.via || f.to);
@@ -1148,8 +1237,9 @@ const screenStage = (terrain, place) => terrain.places.filter(p => p.kind === "s
 // join: { from, to } | null (where a short path would connect it) }. reason: none (no route on this site asks for
 // it), bare (no path at its white dot), apart (its paths join no route), there or back (one-way paths block that
 // way), onward (no path to a place its people walk on to, next: that place), far (a post with no path near), pen (no path beside the pen leads to its place).
-function looseFacilities(terrain, net) {
+function looseFacilities(terrain, net, graph = null) {
   const out = [], reached = new Map();
+  graph ||= buildConnectivity(net);
   const courts = foodCourts(terrain);
   for (const kind of ["toilet", "shelter", "stall", "screen"]) {
     for (const t of net.toilets) {
@@ -1158,47 +1248,53 @@ function looseFacilities(terrain, net) {
       const hosts = kind === "stall" ? courts : kind === "screen" ? [screenStage(terrain, t)].filter(Boolean) : null, key = kind + (hosts || []).map(p => p.id);
       if (!reached.has(key)) {
         const origins = [...new Set(hosts ? terrain.flows.filter(f => hosts.some(c => c.id === f.to)).map(f => f.via || f.from) : terrain.flows.filter(f => f.to === "@" + kind).map(f => f.from))];
-        reached.set(key, [origins, reachOver(net, origins.flatMap(id => accessNodes(net, id)))]);
+        reached.set(key, [origins, graph.over(origins.flatMap(id => graph.accessOf(id)))]);
       }
-      const [origins, area] = reached.get(key), own = accessNodes(net, t.id);
-      if (hosts ? hosts.some(c => stallServes(terrain, net, t.id, c)) : origins.some(o => connected(net, [o], [t.id]) && connected(net, [t.id], [o]))) continue;
+      const [origins, area] = reached.get(key), own = graph.accessOf(t.id);
+      if (hosts ? hosts.some(c => stallServes(terrain, net, t.id, c, graph)) : origins.some(o => graph.canReach([o], [t.id]) && graph.canReach([t.id], [o]))) continue;
       let reason, join = null, next;
-      const about = reachOver(net, own), cut = (hosts || []).map(c => nextFrom(terrain, net, c).find(id => !accessNodes(net, id).some(n => about.has(n))));
+      const about = graph.over(own), cut = (hosts || []).map(c => nextFrom(terrain, net, c).find(id => !graph.accessOf(id).some(n => about.has(n))));
       if (!origins.length) reason = "none";
       else if (own.some(id => area.has(id)) && cut.length && cut.every(Boolean)) {
         reason = "onward"; next = net.nodes.get(cut[0]).place;
-        join = nearestJoin(terrain, net, reachOver(net, accessNodes(net, cut[0])), [...about]);
+        join = nearestJoin(terrain, net, graph.over(graph.accessOf(cut[0])), [...about]);
       }
-      else if (own.some(id => area.has(id))) reason = origins.some(o => connected(net, [o], [t.id])) ? "back" : "there";
+      else if (own.some(id => area.has(id))) reason = origins.some(o => graph.canReach([o], [t.id])) ? "back" : "there";
       else {
-        reason = own.some(id => edgesAt(net, id).length) ? "apart" : "bare";
+        reason = own.some(id => graph.hasEdge(id)) ? "apart" : "bare";
         join = nearestJoin(terrain, net, area, [...about]);
         if (!join) { const p = origins.map(id => net.nodes.get(id)).sort((p, q) => dist(p.x, p.y, t.x, t.y) - dist(q.x, q.y, t.x, t.y))[0]; join = { from: [t.x, t.y], to: [p.x, p.y] }; }
       }
       out.push({ id: t.id, kind, reason, at: [t.x, t.y], join, next });
     }
   }
-  for (const q of net.pens) if (!penLink(net, q)) out.push({ id: q.id, kind: "pen", reason: "pen", at: penAt(q, q.len / 2, q.rows * PEN_ROW / 2), join: null });
-  const placed = reachOver(net, terrain.places.flatMap(p => accessNodes(net, p.id)));
-  for (const q of net.posts) {
-    const link = edgeAt(net, q.x, q.y, POST_LINK);
-    if (link && (link.edge.kind === "service" || placed.has(link.edge.a))) continue;
-    // a post is not joined by a path of its own: the line shows the path it should stand by
-    let join = null;
-    for (const e of net.edges.values()) {
-      if (e.kind === "service" || !placed.has(e.a)) continue;
-      const [c, d] = edgeEnds(net, e), p = projectOnSegment(q.x, q.y, c.x, c.y, d.x, d.y);
-      if (!join || p.d < join.d) join = { from: [q.x, q.y], to: [p.x, p.y], d: p.d };
+  if (net.pens.length) {
+    const penCosts = new Map();
+    for (const q of net.pens) {
+      let cost = penCosts.get(q.place);
+      if (!cost) penCosts.set(q.place, cost = costToTargets(net, [q.place]));
+      if (!penLink(net, q, cost)) out.push({ id: q.id, kind: "pen", reason: "pen", at: penAt(q, q.len / 2, q.rows * PEN_ROW / 2), join: null });
     }
-    out.push({ id: q, kind: "ehbo", reason: link ? "apart" : "far", at: [q.x, q.y], join });
+  }
+  if (net.posts.length) {
+    const placed = graph.over(terrain.places.flatMap(p => graph.accessOf(p.id)));
+    for (const q of net.posts) {
+      const link = edgeAt(net, q.x, q.y, POST_LINK);
+      if (link && (link.edge.kind === "service" || placed.has(link.edge.a))) continue;
+      // a post is not joined by a path of its own: the line shows the path it should stand by
+      let join = null;
+      for (const e of net.edges.values()) {
+        if (e.kind === "service" || !placed.has(e.a)) continue;
+        const [c, d] = edgeEnds(net, e), p = projectOnSegment(q.x, q.y, c.x, c.y, d.x, d.y);
+        if (!join || p.d < join.d) join = { from: [q.x, q.y], to: [p.x, p.y], d: p.d };
+      }
+      out.push({ id: q, kind: "ehbo", reason: link ? "apart" : "far", at: [q.x, q.y], join });
+    }
   }
   return out;
 }
 
 // Can people get from place `from` to (any of) the places in `to`?
 function connected(net, fromIds, toIds, via) {
-  if (via) return connected(net, fromIds, [via]) && connected(net, [via], toIds);
-  const targets = toIds.flatMap(id => accessNodes(net, id));
-  const d = costToTargets(net, targets);
-  return fromIds.some(id => accessNodes(net, id).some(n => d.has(n)));
+  return buildConnectivity(net).canReach(fromIds, toIds, via);
 }

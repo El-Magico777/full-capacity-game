@@ -243,7 +243,7 @@ function routeFocus() {
       detail.push(L(`${svc.servers} ${noun} · ${perHour(Math.floor(svc.servers * 60 / svc.time))}`));
       const pens = game.net.pens.filter(q => q.place === p.id);
       if (pens.length) detail.push(L(`${pens.length === 1 ? "queue pen" : pens.length + " queue pens"} for ${heads(pens.reduce((s, q) => s + penSize(q), 0))}`));
-      const stalls = foodCourts(game.terrain).includes(p) ? game.net.toilets.filter(t => t.kind === "stall" && stallServes(game.terrain, game.net, t.id, p)) : [];
+      const stalls = foodCourts(game.terrain).includes(p) ? game.net.toilets.filter(t => t.kind === "stall" && stallServes(game.terrain, game.net, t.id, p, routeGraphNow().graph)) : [];
       if (stalls.length) detail.push(L(`${stalls.length === 1 ? "food stall" : stalls.length + " food stalls"} · ${perHour(Math.floor(stalls.reduce((s, t) => { const o = serviceOf(game.net, game.net.nodes.get(t.id).place); return s + o.servers * 60 / o.time; }, 0)))} more`));
     }
     if (p.kind === "food" && !svc) detail.push(L("Open area. No staffed counters.", "Open terrein zonder bemande balies."));
@@ -365,12 +365,13 @@ function listFlowArcs(activePhase) {
     grouped.get(k).waves.push(f);
   }
   for (const group of grouped.values()) group.rate = peakRate(group.waves, activePhase);
+  const graph = routeGraphNow().graph;
   for (const group of grouped.values()) {
     const f = group.f, targets = f.to === "@toilet" || f.to === "@shelter" ? null : [f.to];
     group.geom = flowArcPoints(f, directions.has(f.to + ">" + f.from));
     group.linked = isConnected(f);
     // with a gate on the way, the walk to the gate can have its path while the rest has none
-    group.legs = f.via && targets ? [connected(game.net, [f.from], [f.via]), connected(game.net, [f.via], targets)] : [group.linked];
+    group.legs = f.via && targets ? [graph.canReach([f.from], [f.via]), graph.canReach([f.via], targets)] : [group.linked];
   }
   // What still needs a path lies on top. Then the biggest routes first: where labels would cover each other, the
   // smaller ones give way (placeLabels).
@@ -492,14 +493,21 @@ function selectRoute(row) {
 // A facility is shared by all fields that can walk there and back. Count each block once.
 // The panel shows demand, not a promise that everyone will arrive in time.
 function reachableFacilities(f) {
-  return game.net.toilets.filter(t => (t.kind || "toilet") === f.to.slice(1) &&
-    connected(game.net, [f.from], [t.id]) && connected(game.net, [t.id], [f.from]));
+  const cache = routeGraphNow(), key = f.from + ">" + f.to;
+  let list = cache.facilities.get(key);
+  if (!list) {
+    const kind = f.to.slice(1), graph = cache.graph;
+    list = game.net.toilets.filter(t => (t.kind || "toilet") === kind &&
+      graph.canReach([f.from], [t.id]) && graph.canReach([t.id], [f.from]));
+    cache.facilities.set(key, list);
+  }
+  return list;
 }
 // ---------- Facilities that add nothing yet ----------
 // looseFacilities (network.js) for the design as it stands, worked out once per change.
 let looseCache = { gen: -1, net: null, list: [] };
 function looseNow() {
-  if (looseCache.gen !== game.gen || looseCache.net !== game.net) looseCache = { gen: game.gen, net: game.net, list: looseFacilities(game.terrain, game.net) };
+  if (looseCache.gen !== game.gen || looseCache.net !== game.net) looseCache = { gen: game.gen, net: game.net, list: looseFacilities(game.terrain, game.net, routeGraphNow().graph) };
   return looseCache.list;
 }
 // For diagnosis: the toilet blocks, food stalls, big screens and shelter tents (records of game.net.toilets) that no route can use.

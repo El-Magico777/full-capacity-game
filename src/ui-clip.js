@@ -8,17 +8,28 @@ const CLIP = { w: 1080, h: 1920, fps: 30, seconds: 15, pace: 3, outcome: 4, bitr
 const CLIP_RUN = 30;   // pictures of one half drawn in a row: going to the other design is a lot of work
 const clip = { config: null, job: 0, url: "", studio: Promise.resolve() };   // job: the clip being made, or 0; studio: until the game has its view back
 
-// H.264 plays on every phone and in every app. The first of these that this browser can make.
-const clipSettings = (async () => {
-  if (!window.VideoEncoder || new URLSearchParams(location.search).get("look") === "classic") return null;
-  await new Promise(done => document.addEventListener("firstpicture", done, { once: true }));   // asking takes a while, which the start needs
-  for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
-    const config = { codec, width: CLIP.w, height: CLIP.h, bitrate: CLIP.bitrate, framerate: CLIP.fps, latencyMode: "quality", avc: { format: "avc" } };
-    if ((await VideoEncoder.isConfigSupported(config).catch(() => null))?.supported) return config;
-  }
-  return null;
-})();
-clipSettings.then(config => { clip.config = config; $("rclip").hidden = $("lclip").hidden = !config; });
+// H.264 plays on every phone and in every app. Probe only when a result or limit screen opens (or openClip runs),
+// because VideoEncoder.isConfigSupported takes hundreds of milliseconds right after startup.
+let clipProbe = null;
+function probeClip() {
+  if (clipProbe) return clipProbe;
+  clipProbe = (async () => {
+    if (!window.VideoEncoder || new URLSearchParams(location.search).get("look") === "classic") return null;
+    for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
+      const config = { codec, width: CLIP.w, height: CLIP.h, bitrate: CLIP.bitrate, framerate: CLIP.fps, latencyMode: "quality", avc: { format: "avc" } };
+      if ((await VideoEncoder.isConfigSupported(config).catch(() => null))?.supported) return config;
+    }
+    return null;
+  })();
+  clipProbe.then(config => { clip.config = config; $("rclip").hidden = $("lclip").hidden = !config; });
+  return clipProbe;
+}
+{
+  const watch = new MutationObserver(() => {
+    if (!$("result").hidden || !$("limit").hidden) { watch.disconnect(); probeClip(); }
+  });
+  for (const id of ["result", "limit"]) watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+}
 
 // ---------- what the clip shows ----------
 // The visitors within r metres of a spot who are on their way and hardly get on at that moment, and all on their way there.
@@ -104,7 +115,7 @@ function clipCamera(halves, spot, h) {
     const from = { ...aim, x: aim.x - (2.5 * s + 3 * c) * k, z: aim.z + (2.5 * c - 3 * s) * k, dist, pitch, yaw };
     cameras.push({ from, seen: -(dist > 25) * 0.2 - (pitch - 0.6) * 0.6 - Math.abs(Math.sin(from.yaw - Math.PI / 2)) * 0.05 });
   }
-  for (const solid of [false, true]) {
+  for (const solid of [null, new Map()]) {
     // one attempt after the other: going to the other design is a lot of work
     for (const { rec, at } of crowds) {
       const some = solid ? at.filter((p, i) => i % 3 === 0) : at, ways = solid ? [0, 1] : [0.5];
@@ -186,6 +197,7 @@ async function makeClip(film, canvas, stopped, shown) {
 // ---------- the window over the game ----------
 // The game stands still under it (frame in ui-frame.js) and does not hear the keys.
 async function openClip() {
+  if (!clip.config) await probeClip();
   if (!clip.config || clip.job) return;
   const job = clip.job = performance.now(), stopped = () => clip.job !== job, video = $("clipvideo"), canvas = $("clipcanvas");
   await ghost.kept; await ghost.ready; await clip.studio;

@@ -2,6 +2,7 @@
 // pictures are baked by art/real/ into two atlases: the colour, and the direction of the surface (x and y in the
 // picture's own axes) with its occlusion and its outline. The lights of the evening shade them like any other surface.
 import * as THREE from "../../vendor/three.module.min.js";
+import { fetchOk } from "../view3d/glb.js";
 import { TURN, picture } from "./files.js";
 
 function atlas(name, when, srgb) {
@@ -134,7 +135,7 @@ function shadowMaterial(head, at, maps, key) {
 export const peopleShadow = () => shadowMaterial(PEOPLE_HEAD, "personAt", peopleMaps, "impostor-people-shadow");
 
 // ---------- the trees ----------
-export const TREES = await (await fetch("assets/real/trees.json")).json();
+export const TREES = await fetchOk("assets/real/trees.json", { kind: "json" });
 const treeMaps = { uColor: atlas("trees_color", TURN.site, true), uData: atlas("trees_data", TURN.site) };
 // iA: x, z, how many times larger than the model, its turn; iB: which tree, its shade, and which colour its leaves have
 const TREE_HEAD = FACE + `

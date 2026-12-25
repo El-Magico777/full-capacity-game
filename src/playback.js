@@ -67,6 +67,7 @@ function trailHistory(ev) {
     trailRuns.set(ev, { id: nextTrailRun++, frames: Array.from({ length: TRAIL / TRAIL_STEP }, () => ({ used: 0 })),
       tick: -1, count: 0 });
   }
+  if (typeof syncTrails === "function") syncTrails(ev);
   return trailRuns.get(ev);
 }
 

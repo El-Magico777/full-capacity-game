@@ -72,20 +72,23 @@ function elevation(p, x = p.x, y = p.y) {
 // groups. Returns their x and y in turn, for the visitor drawn at x, y at this time of the evening.
 // Their state is an object of its own on p.twin: a visitor has some fifty fields, and every read of one is slow here.
 // Once the twins stand where they belong and the visitor stays put, nothing is worked out again.
-const twin = p => p.twin || (p.twin = { at: NaN, key: -1, x: 0, y: 0, hd: 0, still: false, off: new Float64Array(0), xy: null, posed: NaN, face: 0, walk: 0, steps: false });
+const twin = p => p.twin || (p.twin = { at: NaN, key: -1, x: 0, y: 0, hd: 0, still: false, off: new Float64Array(0), xy: null, side: null, colors: null, posed: NaN, face: 0, walk: 0, steps: false });
 // Place i beside someone with seed c: metres back, and to their right.
 const BACK = [0.16, 0.16, 0.5, 0.66, 0.66], BESIDE = [1, -1, 0, 1, -1];
 const backOf = (c, i) => BACK[i % 5] + (c * 41 % 1) * 0.12, besideOf = (c, i) => BESIDE[i % 5] * (c * 97 % 1 < 0.5 ? 0.38 : -0.38);
 // How someone holds themselves at this time, eased from how they did: their heading, and how much they walk. Whoever
 // hardly moves stands, instead of stopping halfway a step, shifts their weight and looks about now and then.
+// Nearly everyone was drawn at the same moment before this one, so the two easings are worked out once for all.
+let easedFor = NaN, easeTurn = 0, easeWalk = 0;
 function poseOf(p, hd, walk, time) {
   const s = twin(p), dt = time - s.posed;
   s.posed = time;
   if (dt >= 0 && dt < 3) {
     let turn = hd - s.face;
     turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
-    s.face += turn * (1 - Math.exp(-dt * 10));
-    s.walk += (walk - s.walk) * (1 - Math.exp(-dt * 5));
+    if (dt !== easedFor) { easedFor = dt; easeTurn = 1 - Math.exp(-dt * 10); easeWalk = 1 - Math.exp(-dt * 5); }
+    s.face += turn * easeTurn;
+    s.walk += (walk - s.walk) * easeWalk;
   } else { s.face = hd; s.walk = walk; s.steps = walk > 0.15; }
   if (s.walk > 0.22) s.steps = true; else if (s.walk < 0.1) s.steps = false;
   return s;
@@ -100,16 +103,17 @@ function twinsOf(p, x, y, time, hd = p.hd) {
   let dt = time - s.at;
   s.at = time;
   if (s.key !== key || s.off.length !== TWINS * 2) {
-    if (s.off.length !== TWINS * 2) { s.off = new Float64Array(TWINS * 2); s.xy = new Float64Array(TWINS * 2); dt = NaN; }
+    if (s.off.length !== TWINS * 2) { s.off = new Float64Array(TWINS * 2); s.xy = new Float64Array(TWINS * 2); s.side = new Float64Array(TWINS * 2); s.colors = new Float64Array(TWINS); dt = NaN; }
     // round the visitor like the seeds of a sunflower: each a golden angle on and a little further out
     const near = 0.5 + p.c * 41 % 1 * 0.9, off = s.off;
     if (stands) for (let i = 0; i < TWINS; i++) { const a = p.c * 97 % 1 * 2 * Math.PI + i * 2.4, r = near * Math.sqrt(i + 1); off[i * 2] = Math.cos(a) * r; off[i * 2 + 1] = Math.sin(a) * r; }
+    for (let i = 0; i < TWINS; i++) { s.side[i * 2] = backOf(p.c, i); s.side[i * 2 + 1] = besideOf(p.c, i); s.colors[i] = twinColor(p.c, i); }
     s.key = key; s.still = false;
   } else if (s.still && s.x === x && s.y === y && (stands || Math.abs(s.hd - hd) < 0.02)) return s.xy;
   const k = dt >= 0 && dt < 3 ? 1 - Math.exp(-dt * (2.5 + p.c * 1.5)) : 1, off = s.off, tw = s.xy;   // k 1: new here, or the evening jumped
   if (!stands) {
     const u = Math.cos(hd), v = Math.sin(hd);
-    for (let i = 0; i < TWINS; i++) { const b = backOf(p.c, i), r = besideOf(p.c, i); off[i * 2] = -u * b - v * r; off[i * 2 + 1] = -v * b + u * r; }
+    for (let i = 0; i < TWINS; i++) { const b = s.side[i * 2], r = s.side[i * 2 + 1]; off[i * 2] = -u * b - v * r; off[i * 2 + 1] = -v * b + u * r; }
   }
   let rest = 0;
   for (let i = 0; i < TWINS; i++) {
@@ -171,7 +175,7 @@ function approaching(time, queues) {
 const twinColor = (c, i) => (c * 3.7 + 0.31) * (i + 1) % 1;
 const activeShows = (minute = ev.t / 60) => terrain.shows.filter(s => minute >= s.t0 && minute < s.t1);
 const hasShow = (p, shows) => shows.some(s => !s.color || s.color === p.color);
-let staticEv = null, staticVer = -1, staticTwins = -1;
+let staticEv = null, staticVer = -1, staticTwins = -1, staticCount = 0, staticLast = null;   // who stands in the buffer: how many, and the last of them
 // what is there of this evening while an earlier attempt is on the map
 const NOBODY = { people: [], standing: [], serving: [], extras: [], aid: [], medics: [], queues: new Map() };
 const covered = (x, y) => site.covers.some(c => x > c.x0 && x < c.x1 && y > c.y0 && y < c.y1);
@@ -223,10 +227,18 @@ function attemptCrowd() {
   });
   if (moves) moves.t = t;
 }
+// What the crowd in the buffers of figures was placed for. On pause and behind the ticket neither the crowd nor the camera
+// moves for many frames in a row. Every message of the worker brings new queues, so those tell a jump to the same moment.
+let placedFor = [];
+canvas.addEventListener("webglcontextrestored", () => { placedFor = []; });   // the video card lost the map of the crowd
 function placePeople(fraction, shows, extra) {
+  eye.updateMatrixWorld();
+  const shot = extra.spot?.shot, now = [ev, ev.t, ev.queues, fraction, extra.crowd, shot, held?.rec, held?.t, extra.ghost?.rec, extra.ghost?.t, !!extra.trails, site, TWINS,
+    ...eye.projectionMatrix.elements, ...eye.matrixWorld.elements];
+  if (!held?.moves && now.length === placedFor.length && now.every((v, i) => v === placedFor[i])) return;
+  placedFor = now;
   figures.begin(eye);
   down.length = upset.length = 0;
-  const shot = extra.spot?.shot;
   if (shot || !extra.crowd) { if (shot) still(shot); figures.end(); return; }
   const crowd = held ? NOBODY : ev;
   const time = ev.t - (1 - fraction) * STEP, beat = time * 1.7, live = new Set();
@@ -260,11 +272,11 @@ function placePeople(fraction, shows, extra) {
     const up = fist(p, isAngry), pose = poseOf(p, hd, walk, time), rests = pose.steps ? 0 : 1 - Math.min(1, pose.walk * 5);
     hd = pose.face; walk = pose.steps ? Math.max(0.13, pose.walk) : Math.min(0.06, pose.walk);
     const reveal = cityLines && !p.level && p.state === "walk";
-    figures.add(x, y, h, hd + rests * glance(p.c, time), p.c, walked, up ? 0 : walk, up, under, true, reveal);
-    const tw = twinsOf(p, x, y, time, hd);
+    figures.add(x, y, h, rests ? hd + rests * glance(p.c, time) : hd, p.c, walked, up ? 0 : walk, up, under, true, reveal);
+    const tw = twinsOf(p, x, y, time, hd), { colors } = pose;
     for (let k = 0; k < TWINS; k++) {
-      const tx = tw[k * 2], ty = tw[k * 2 + 1];
-      figures.add(tx, ty, lift && !p.level ? elevation(p, tx, ty) : h, hd + rests * glance(twinColor(p.c, k), time), twinColor(p.c, k), walked + 0.4 * (k + 1), walk, 0, under, true, reveal);
+      const tx = tw[k * 2], ty = tw[k * 2 + 1], c = colors[k];
+      figures.add(tx, ty, lift && !p.level ? elevation(p, tx, ty) : h, rests ? hd + rests * glance(c, time) : hd, c, walked + 0.4 * (k + 1), walk, 0, under, true, reveal);
     }
   };
   // Someone who stands, and who stand with them.
@@ -279,10 +291,12 @@ function placePeople(fraction, shows, extra) {
   if (held) attemptCrowd(); else if (extra.ghost) ghosts(extra.ghost);
   approaching(time, crowd.queues);
   if (crowd.standing.length) {
-    const ver = ev.standingVersion ?? ev.standing.length;
-    const dirty = ev !== staticEv || ver !== staticVer || TWINS !== staticTwins;
-    figures.useStaticStanding(dirty, put => { for (const p of ev.standing) standing(p, put); });
-    if (dirty) { staticEv = ev; staticVer = ver; staticTwins = TWINS; }
+    const list = ev.standing, ver = ev.standingVersion ?? list.length, same = ev === staticEv && TWINS === staticTwins;
+    // with only arrivals since the last time (packPeople in playback.js tells them the same way), just those are added
+    const from = same && list.length - staticCount === ver - staticVer && list[staticCount - 1] === staticLast ? staticCount : 0;
+    const dirty = !same || ver !== staticVer;
+    figures.useStaticStanding(dirty, from * (TWINS + 1), put => { for (let i = from; i < list.length; i++) standing(list[i], put); });
+    if (dirty) { staticEv = ev; staticVer = ver; staticTwins = TWINS; staticCount = list.length; staticLast = list.at(-1); }
   }
   for (const p of crowd.serving) if (ev.places.get(p.q).kind !== "toilet" || dist(p.x, p.y, p.tx, p.ty) > 0.3) moving(p);
   for (const p of crowd.people) {
@@ -754,6 +768,24 @@ const trailLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.
 trailLines.frustumCulled = false; trailLines.renderOrder = 9; overlays.add(trailLines);
 const trailColors = new Map();
 let trailRoom = 0, trailsAt = -1, lastHistory;
+// The lines of one interval. Every interval comes from the worker as an object of its own (displayFrame in
+// ui-playback.js) and does not change after that, so its lines are worked out once and copied for the 20 seconds it shows.
+const trailParts = new WeakMap();
+function trailPart(frame) {
+  let part = trailParts.get(frame);
+  if (part) return part;
+  const { data, used } = frame, P = new Float32Array(used * 6), K = new Float32Array(used * 6), lift = bridges.length || site.pitches.length;
+  for (let i = 0, o = 0; i < used * 5; i += 5, o += 6) {
+    const x = data[i], y = data[i + 1], x2 = data[i + 2], y2 = data[i + 3], route = data[i + 4];
+    if (!trailColors.has(route)) trailColors.set(route, new THREE.Color().setHSL(route * 67 % 360 / 360, 0.95, 0.56));
+    const c = trailColors.get(route);
+    P[o] = x; P[o + 1] = lift ? groundAt(x, y) + 0.3 : 0.3; P[o + 2] = y;
+    P[o + 3] = x2; P[o + 4] = lift ? groundAt(x2, y2) + 0.3 : 0.3; P[o + 5] = y2;
+    K[o] = K[o + 3] = c.r; K[o + 1] = K[o + 4] = c.g; K[o + 2] = K[o + 5] = c.b;
+  }
+  trailParts.set(frame, part = { P, K });
+  return part;
+}
 function walkingLines(history, paused) {
   dimmer.visible = trailLines.visible = !!history;
   if (!history) { lastHistory = null; return; }
@@ -770,18 +802,15 @@ function walkingLines(history, paused) {
     trailLines.geometry.dispose(); trailLines.geometry = new THREE.BufferGeometry();
     for (const name of ["position", "color"]) trailLines.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(trailRoom * 6), 3).setUsage(THREE.DynamicDrawUsage));
   }
-  const pos = trailLines.geometry.attributes.position, col = trailLines.geometry.attributes.color, P = pos.array, K = col.array, lift = bridges.length || site.pitches.length;
+  const pos = trailLines.geometry.attributes.position, col = trailLines.geometry.attributes.color;
   let o = 0;
-  for (const { data, used } of recentTrails(history)) for (let i = 0; i < used * 5; i += 5) {
-    const x = data[i], y = data[i + 1], x2 = data[i + 2], y2 = data[i + 3], route = data[i + 4];
-    if (!trailColors.has(route)) trailColors.set(route, new THREE.Color().setHSL(route * 67 % 360 / 360, 0.95, 0.56));
-    const c = trailColors.get(route);
-    P[o] = x; P[o + 1] = lift ? groundAt(x, y) + 0.3 : 0.3; P[o + 2] = y;
-    P[o + 3] = x2; P[o + 4] = lift ? groundAt(x2, y2) + 0.3 : 0.3; P[o + 5] = y2;
-    K[o] = K[o + 3] = c.r; K[o + 1] = K[o + 4] = c.g; K[o + 2] = K[o + 5] = c.b; o += 6;
+  for (const frame of recentTrails(history)) {
+    if (!frame.used) continue;
+    const part = trailPart(frame);
+    pos.array.set(part.P, o); col.array.set(part.K, o); o += part.P.length;
   }
   trailLines.geometry.setDrawRange(0, o / 3);
-  pos.needsUpdate = col.needsUpdate = true;
+  for (const a of [pos, col]) { a.addUpdateRange(0, o); a.needsUpdate = true; }
 }
 
 // Keep the event itself visible, not just its number. This covers pressure
@@ -1472,16 +1501,55 @@ function studioCamera({ w, h, x, z, dist: far, yaw, pitch }) {
   orbitPlace(); camera.updateMatrixWorld();
 }
 // How many of these points [x, z] a camera like that of shoot sees, over the paths of rec: well inside the picture and not
-// behind a tree, and with solid, which takes long, not behind anything else either.
+// behind a tree, and with solid, which takes longer, not behind anything else either. solid: an empty Map that the calls
+// about one crowd share, for what stands near it by attempt.
 const sight = new THREE.Raycaster();
+// What a line of sight inside a box can hit, in cells of 8 m that a line passes by when it does not come near. The site is
+// merged into a few large meshes, so without this every line is held against every triangle of it.
+function solidsNear(box) {
+  const cells = new Map(), at = new THREE.Matrix4(), v = new THREE.Vector3(), ball = new THREE.Sphere(), { min, max } = box;
+  const gather = (g, side, matrix) => {
+    const { index, attributes: { position: p } } = g, n = index ? index.count : p.count, P = new Float32Array(p.count * 3), off = new Uint8Array(p.count);
+    // the sides of the box each point is beyond: a triangle with all three beyond one side is not in it
+    for (let i = 0; i < p.count; i++) {
+      const { x, y, z } = v.fromBufferAttribute(p, i).applyMatrix4(matrix);
+      P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+      off[i] = (x < min.x) | (x > max.x) << 1 | (y < min.y) << 2 | (y > max.y) << 3 | (z < min.z) << 4 | (z > max.z) << 5;
+    }
+    const mirrored = matrix.determinant() < 0;
+    for (let i = 0; i < n; i += 3) {
+      const corners = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2], [a, b, c] = corners;
+      if (off[a] & off[b] & off[c]) continue;
+      if (mirrored) corners.reverse();
+      const key = [side, Math.floor((P[a * 3] + P[b * 3] + P[c * 3]) / 24), Math.floor((P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 24)].join();
+      if (!cells.has(key)) cells.set(key, { side, points: [] });
+      for (const k of corners) cells.get(key).points.push(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
+    }
+  };
+  for (const root of [base.root, laid.network.root]) {
+    root.updateMatrixWorld(true);   // an attempt that was only just built has not been drawn yet
+    root.traverse(o => {
+      if (!o.isMesh || !o.visible || o.userData.impostor || !o.layers.test(sight.layers)) return;
+      if (!o.isInstancedMesh) { gather(o.geometry, o.material.side, o.matrixWorld); return; }
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, at); at.premultiply(o.matrixWorld);
+        if (box.intersectsSphere(ball.copy(o.geometry.boundingSphere).applyMatrix4(at))) gather(o.geometry, o.material.side, at);
+      }
+    });
+  }
+  return [...cells.values()].map(({ side, points }) => new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)), new THREE.MeshBasicMaterial({ side })));
+}
 function studioSees(rec, points, from, solid) {
   visit(rec); lay(attemptSite(rec)); studioCamera(from);
+  // every camera and visitor of a clip stands within 60 m of the first camera's aim, and looks at chest height
+  if (solid && !solid.has(rec)) solid.set(rec, solidsNear(new THREE.Box3(new THREE.Vector3(from.x - 60, 1, from.z - 60), new THREE.Vector3(from.x + 60, 60, from.z + 60))));
   return points.filter(([x, z]) => {
     const at = new THREE.Vector3(x, groundAt(x, z) + 1.2, z), on = at.clone().project(camera);
     if (on.z > 1 || Math.abs(on.x) > 0.9 || Math.abs(on.y) > 0.85 || near.behindTree(camera.position, at)) return false;
     if (!solid) return true;
     sight.far = camera.position.distanceTo(at) - 1; sight.set(camera.position, at.sub(camera.position).normalize());
-    return !sight.intersectObjects([base.root, laid.network.root], true).some(hit => hit.object.visible && !hit.object.userData.impostor);
+    return !sight.intersectObjects(solid.get(rec), false).length;
   }).length;
 }
 // The picture of one moment: rec, its time t, moves (what attemptCrowd keeps of it from one picture to the next), the
@@ -1536,7 +1604,7 @@ export default {
     showMode();
     look.movingShadows = false;
     dynamic.visible = drops.visible = marker.visible = overlays.visible = false; groundMarks.visible = true;
-    figures.begin(overhead); figures.end();
+    placedFor = []; figures.begin(overhead); figures.end();
   },
   // map: the camera while building (view in camera.js); gen changes with every change to the network, so the site is
   // checked for changes then. Draws only when the camera or the site changed; the labels follow every frame.

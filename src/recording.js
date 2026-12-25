@@ -13,6 +13,8 @@ function newRecorder() {
   // The evening being watched, and the visitors met in it. Going back starts the same evening again: everyone turns
   // up in the same order, so the numbers still fit and nothing is recorded twice.
   let seen = null, run = 0, met = 0, known = 0, end = 0, log = [], incidents = [];
+  let latest = 0;   // the second noted last: before end after going back
+  let standVer = -1, standLen = 0, standGen = 0, standingActive = [];
   // per visitor: the last position kept (t, x, y), the latest one seen (t, x, y), the speeds between which every
   // position in between still fits (x from, to; y from, to), the flags, the heading and the number of the kept position
   let S = new Float64Array(REC_COLS * 2048);
@@ -46,24 +48,91 @@ function newRecorder() {
     }
     S[o + 3] = t; S[o + 4] = x; S[o + 5] = y; S[o + 10] = f; S[o + 11] = p.hd;
   }
+  // Whoever stands now was in sight until now. After going back this moment lies before what is recorded already, and
+  // they may have left since, so then there is nothing to add.
+  function flushStanding() {
+    if (latest < end) return;
+    for (let i = 0; i < standingActive.length; i++) {
+      const p = standingActive[i];
+      if (p._recStanding === run) {
+        const o = p._rec * REC_COLS;
+        if (S[o + 3] < end) S[o + 3] = end;
+      }
+    }
+  }
+  function visit(p, t, fresh, isStand) {
+    if (p._recRun !== run) { p._recRun = run; p._rec = met++; }
+    if (!fresh) {
+      if (isStand) p._recStanding = run;
+      else if (p._recStanding === run) p._recStanding = 0;
+      return;
+    }
+    const o = p._rec * REC_COLS;
+    if (p._rec === known) {
+      known++; seeds.push(p.c);
+      if (o + REC_COLS > S.length) S = wider(S);
+      S[o + 12] = -1;
+      const f = p.level | (p.state === "stand" ? REC_STAND : 0) | (p.down ? REC_DOWN : 0);
+      keep(o, t, p.x, p.y, f, p.hd);
+      S[o + 3] = t; S[o + 4] = p.x; S[o + 5] = p.y; S[o + 10] = f; S[o + 11] = p.hd;
+    } else {
+      // Immobile standing visitors are skipped while in ev.standing; extend their standing span through t - 1 on departure.
+      if (!isStand && p._recStanding === run) {
+        if (S[o + 3] < t - 1) S[o + 3] = t - 1;
+        p._recStanding = 0;
+      }
+      see(o, t, p);
+    }
+    if (isStand) p._recStanding = run;
+  }
   // Call on every whole second of the evening.
   function note(ev) {
-    if (ev !== seen) { seen = ev; run = ++recordRuns; met = 0; }
-    const t = Math.round(ev.t), fresh = t > end;
-    for (const list of [ev.people, ev.standing, ev.serving]) for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      if (p._recRun !== run) { p._recRun = run; p._rec = met++; }
-      if (!fresh) continue;
-      const o = p._rec * REC_COLS;
-      if (p._rec === known) {
-        known++; seeds.push(p.c);
-        if (o + REC_COLS > S.length) S = wider(S);
-        S[o + 12] = -1;
-        const f = p.level | (p.state === "stand" ? REC_STAND : 0) | (p.down ? REC_DOWN : 0);
-        keep(o, t, p.x, p.y, f, p.hd);
-        S[o + 3] = t; S[o + 4] = p.x; S[o + 5] = p.y; S[o + 10] = f; S[o + 11] = p.hd;
-      } else see(o, t, p);
+    if (ev !== seen) {
+      if (seen !== null) flushStanding();
+      seen = ev; run = ++recordRuns; met = 0;
+      standVer = -1; standLen = 0; standGen = 0; standingActive = [];
     }
+    const t = Math.round(ev.t), fresh = t > end;
+    latest = t;
+    const people = ev.people;
+    for (let i = 0; i < people.length; i++) visit(people[i], t, fresh, false);
+    // Standing visitors never move while in ev.standing, so record them once on arrival
+    // and extend their last-seen timestamp on departure or take().
+    const standing = ev.standing, sVer = ev.standingVersion;
+    if (sVer !== standVer) {
+      const delta = standing.length - standLen;
+      if (standVer >= 0 && delta >= 0 && delta === sVer - standVer) {
+        for (let i = standLen; i < standing.length; i++) {
+          const p = standing[i];
+          visit(p, t, fresh, true);
+          standingActive.push(p);
+        }
+      } else {
+        const gen = ++standGen;
+        for (let i = 0; i < standing.length; i++) {
+          const p = standing[i];
+          p._recStandGen = gen;
+          if (p._recStanding !== run) { visit(p, t, fresh, true); standingActive.push(p); }
+        }
+        let w = 0;
+        for (let i = 0; i < standingActive.length; i++) {
+          const p = standingActive[i];
+          if (p._recStandGen === gen) { standingActive[w++] = p; continue; }
+          if (p._recStanding === run) {
+            if (fresh) {
+              const o = p._rec * REC_COLS;
+              if (S[o + 3] < t - 1) S[o + 3] = t - 1;
+            }
+            p._recStanding = 0;
+          }
+        }
+        standingActive.length = w;
+      }
+      standVer = sVer;
+      standLen = standing.length;
+    }
+    const serving = ev.serving;
+    for (let i = 0; i < serving.length; i++) visit(serving[i], t, fresh, false);
     if (!fresh) return;
     end = t;
     if (ev.log.length > log.length) log = ev.log.slice();
@@ -76,15 +145,22 @@ function newRecorder() {
     rho.push(top / 4); hx.push(x); hy.push(y);
   }
   // Where visitor o goes out of sight on the road after leaving by a gate, as in walkOut (crowd.js), or null.
-  function wayOut(o, c) {
+  function wayOut(o, c, gates) {
     if (S[o + 3] >= end || S[o + 10] & REC_DOWN) return null;
-    const x = S[o + 4], y = S[o + 5], gate = [...seen.places.values()].find(p => p.kind === "gate" && dist(p.x, p.y, x, y) < 12);
+    const x = S[o + 4], y = S[o + 5];
+    let gate = null;
+    for (let i = 0; i < gates.length; i++) {
+      const p = gates[i];
+      if (dist(p.x, p.y, x, y) < 12) { gate = p; break; }
+    }
     return gate ? roadEnd(gate, x, y, c * 8) : null;
   }
   // The recording so far: at[i] to at[i + 1] are the kept positions of visitor i.
   function take() {
+    flushStanding();
     const ev = seen, at = new Uint32Array(known + 1), last = i => S[i * REC_COLS + 3] > S[i * REC_COLS] ? 1 : 0;
-    const outs = seeds.map((c, i) => wayOut(i * REC_COLS, c));
+    const gates = ev ? [...ev.places.values()].filter(p => p.kind === "gate") : [];
+    const outs = seeds.map((c, i) => wayOut(i * REC_COLS, c, gates));
     for (let i = 0; i < known; i++) {
       let n = last(i) + (outs[i] ? 1 : 0);
       for (let k = S[i * REC_COLS + 12]; k >= 0; k = before[k]) n++;
@@ -110,23 +186,53 @@ function newRecorder() {
 
 // Everyone in a recording at a moment: show(i, x, y, heading, flags, speed) per visitor in sight, i being the same
 // visitor from one moment to the next. Moments mostly follow each other, so each visitor's place in the recording is
-// remembered between calls.
+// remembered between calls. Coarse 30 s active-visitor buckets prune unborn and already-gone visitors in O(active).
+const REC_BUCKET = 30, REC_HEADING = 2 * Math.PI / 256;
 const recordPlaces = new WeakMap();
-function recordedCrowd(rec, time, show) {
-  const { at, t, x, y, f, h } = rec, n = at.length - 1;
-  let place = recordPlaces.get(rec);
-  if (!place) recordPlaces.set(rec, place = at.slice(0, n));
+function buildRecordIndex(rec) {
+  const { at, t } = rec, n = at.length - 1;
+  let maxT = 0;
+  for (let i = 0; i < n; i++) { const tb = t[at[i + 1] - 1]; if (tb > maxT) maxT = tb; }
+  const nb = Math.floor(maxT / REC_BUCKET) + 1;
+  const counts = new Int32Array(nb);
   for (let i = 0; i < n; i++) {
-    const a = at[i], b = at[i + 1] - 1;
-    if (time < t[a] || time > t[b]) continue;
+    const b0 = Math.floor(t[at[i]] / REC_BUCKET), b1 = Math.floor(t[at[i + 1] - 1] / REC_BUCKET);
+    for (let b = b0; b <= b1; b++) counts[b]++;
+  }
+  const buckets = new Array(nb), fill = new Int32Array(nb);
+  for (let b = 0; b < nb; b++) buckets[b] = new Int32Array(counts[b]);
+  for (let i = 0; i < n; i++) {
+    const b0 = Math.floor(t[at[i]] / REC_BUCKET), b1 = Math.floor(t[at[i + 1] - 1] / REC_BUCKET);
+    for (let b = b0; b <= b1; b++) buckets[b][fill[b]++] = i;
+  }
+  return { place: at.slice(0, n), buckets };
+}
+function recordedCrowd(rec, time, show) {
+  const { at, t, x, y, f, h } = rec;
+  let idx = recordPlaces.get(rec);
+  if (!idx) recordPlaces.set(rec, idx = buildRecordIndex(rec));
+  const bi = Math.floor(time / REC_BUCKET);
+  if (bi < 0 || bi >= idx.buckets.length) return;
+  const place = idx.place, list = idx.buckets[bi];
+  for (let j = 0; j < list.length; j++) {
+    const i = list[j], a = at[i], b = at[i + 1] - 1;
+    if (time < t[a]) break;
+    if (time > t[b]) continue;
     let k = place[i];
     if (t[k] > time) k = a;
     while (k < b && t[k + 1] <= time) k++;
     place[i] = k;
     if (f[k] & REC_AWAY) continue;
-    const e = k < b ? k + 1 : k, dt = t[e] - t[k], u = dt ? (time - t[k]) / dt : 0, dx = (x[e] - x[k]) / REC_GRID, dy = (y[e] - y[k]) / REC_GRID;
-    const speed = dt ? Math.hypot(dx, dy) / dt : 0;
-    show(i, x[k] / REC_GRID + dx * u, y[k] / REC_GRID + dy * u, speed > 0.05 ? Math.atan2(dy, dx) : h[k] / 256 * 2 * Math.PI, f[k], speed);
+    const e = k < b ? k + 1 : k;
+    const xk = x[k], yk = y[k], xe = x[e], ye = y[e];
+    if (xe === xk && ye === yk) {
+      show(i, xk / REC_GRID, yk / REC_GRID, h[k] * REC_HEADING, f[k], 0);
+    } else {
+      const dt = t[e] - t[k], u = dt ? (time - t[k]) / dt : 0;
+      const dx = (xe - xk) / REC_GRID, dy = (ye - yk) / REC_GRID;
+      const speed = dt ? Math.sqrt(dx * dx + dy * dy) / dt : 0;
+      show(i, xk / REC_GRID + dx * u, yk / REC_GRID + dy * u, speed > 0.05 ? Math.atan2(dy, dx) : h[k] * REC_HEADING, f[k], speed);
+    }
   }
 }
 // What the top bar and the density meter showed then: points (or visitors on board), and the busiest spot with its

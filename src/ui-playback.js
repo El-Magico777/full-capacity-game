@@ -35,7 +35,7 @@ function playEvening() {
   freshSpots(ev);
   const worker = new Worker("src/evening-worker.js");
   const edges = [...net.edges.values()];
-  const job = playback = { ev, worker, run: 1, pending: [], frames: [], buffers: [], since: 0, fraction: 1,
+  const job = playback = { ev, worker, run: 1, pending: [], frames: [], buffers: [], since: 0, fraction: 1, trailsSynced: false,
     nodes: [...net.nodes.keys()], edges, people: [], key: ghost.key, net: saveNetwork(net), practice: game.part !== null,
     paths: edges.map(e => isBridge(e.kind) ? { span: crossingSpan(net, e) } : null) };
   const failed = message => {
@@ -49,6 +49,10 @@ function playEvening() {
   worker.onmessage = ({ data }) => {
     if (playback !== job) return;
     if (data.error) { failed(data.error); return; }
+    if (data.trailsOnly) {
+      if (data.run === job.run) applyTracks(job.ev, data);
+      return;
+    }
     const request = job.pending.shift();
     if (job.queued) {
       // A seek or the result supersedes all outstanding work. Only the last
@@ -76,10 +80,27 @@ function playEvening() {
 }
 
 function sendPlayback(job, request) {
+  const showTrails = !!trails.on;
+  if (!showTrails) job.trailsSynced = false;
+  request = { ...request, trails: showTrails };
   job.pending.push(request);
   const poses = job.buffers.pop();
   if (poses) job.worker.postMessage({ ...request, poses }, [poses.buffer]);
   else job.worker.postMessage(request);
+}
+
+function syncTrails(ev) {
+  const job = playback;
+  if (!job || job.ev !== ev || !trails.on || job.trailsSynced) return;
+  job.trailsSynced = true;
+  job.worker.postMessage({ action: "trails" });
+}
+
+function applyTracks(ev, data) {
+  if (!data.tracks) return;
+  const h = trailHistory(ev);
+  h.tick = data.tick; h.count = data.count;
+  for (const frame of data.tracks) h.frames[frame.slot] = frame;
 }
 
 function requestPlayback(action) {
@@ -96,6 +117,7 @@ function displayFrame(job, data) {
   if (job.run !== data.run) {
     job.run = data.run;
     job.people = [];
+    job.trailsSynced = false;
     ev.incidents = [];
     trailRuns.delete(ev);
   }
@@ -110,9 +132,12 @@ function displayFrame(job, data) {
     ev.access = new Map([...ev.places.keys()].map(id => [id, accessNodes(ev.net, id)]));
     for (const { cause } of [ev.peak, ...ev.incidents]) if (cause?.edge) cause.edge = ev.net.edges.get(cause.edge.id);
   }
-  const h = trailHistory(ev);
-  h.tick = tick; h.count = count;
-  for (const frame of tracks) h.frames[frame.slot] = frame;
+  if (tracks) {
+    job.trailsSynced = true;
+    applyTracks(ev, data);
+  } else {
+    job.trailsSynced = false;
+  }
   unpackPeople(ev, job, crowd);
   job.buffers.push(crowd.poses);
 }

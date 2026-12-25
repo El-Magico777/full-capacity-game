@@ -3,7 +3,7 @@
 // with part of their leaves. art/real/near_people.py, near_tree.py and near_pack.py make the files, which load after the
 // start; until then the pictures do it all.
 import * as THREE from "../../vendor/three.module.min.js";
-import { unpacked } from "../view3d/glb.js";
+import { fetchOk, unpacked } from "../view3d/glb.js";
 import { TURN, later, pixels } from "./files.js";
 import { NEAR, SWAY, FADE_CUT, DRESS, FOLIAGE, LEAVES, FIGURE_STENCIL, PEOPLE, TREES, peopleMaps } from "./impostor.js";
 
@@ -79,8 +79,10 @@ async function layers(name, w, h, wide, place) {
   // the colours and the outlines as two pictures: a canvas forgets the colour of what is see-through
   const read = async (file, w) => {
     const image = await pixels(`assets/real/${file}.webp`);
-    const c = new OffscreenCanvas(w, image.height).getContext("2d", { willReadFrequently: true }); c.drawImage(image, 0, 0);
-    return { data: c.getImageData(0, 0, w, image.height).data, h: image.height };
+    try {
+      const c = new OffscreenCanvas(w, image.height).getContext("2d", { willReadFrequently: true }); c.drawImage(image, 0, 0);
+      return { data: c.getImageData(0, 0, w, image.height).data, h: image.height };
+    } finally { image.close?.(); }
   };
   const [color, alpha] = await Promise.all([read(name, w), read(name + "_alpha", wide)]), out = new Uint8Array(color.data.buffer);
   place(out, alpha.data);
@@ -98,7 +100,10 @@ function split(file, at, count, stride, parts) {
   }
   return g;
 }
-const load = name => Promise.all([fetch(`assets/real/near_${name}.json`).then(r => r.json()), unpacked(`assets/real/near_${name}.bin.gz`)]);
+const load = name => Promise.all([
+  fetchOk(`assets/real/near_${name}.json`, { retries: 1, timeout: 10000, kind: "json", retryTimeout: false }),
+  unpacked(`assets/real/near_${name}.bin.gz`, { retries: 1, timeout: 10000, retryTimeout: false }),
+]);
 
 export function createNear(scene, look, figures) {
   let forests = [], people = null, trees = null, reach = REACH.people, treeReach = REACH.trees;
@@ -163,6 +168,7 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
     });
   }
   let asked = false;
+  const ask = () => { if (!asked) { asked = true; later(TURN.near, loadPeople); later(TURN.near, loadTrees); } };
   const f = Math.fround, turn = f(97.1), eye = new THREE.Vector3();
   function setNear(near, on, end, shared) { near.value.set(on ? end * shared : 1e-4, on ? end : 2e-4, 1e5); }
   function placePeople(camera) {
@@ -184,7 +190,7 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
   return {
     // the trees of the site that is on the map
     plant(...roots) { forests = []; for (const root of roots) root?.traverse(o => { if (o.userData.forest) forests.push(o.userData.forest); }); },
-    get ready() { return !!people && !!trees; },
+    get ready() { ask(); return !!people && !!trees; },
     // Whether a tree stands between two points: its crown as a ball.
     behindTree(a, b) {
       const line = b.clone().sub(a), far = line.length();
@@ -197,9 +203,9 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
     // sharp: how many pixels a metre is for a parallel camera
     // clip: models as far as the eye goes, without the pictures taking over from them bit by bit
     update(camera, on, sharp, clip = false) {
-      if (on && !asked) { asked = true; later(TURN.near, loadPeople); later(TURN.near, loadTrees); }
       camera.getWorldPosition(eye);
       const flat = camera.isOrthographicCamera, close = on && (flat ? sharp > 45 : eye.y < 60);
+      if (on && (close || clip)) ask();
       if (clip) reach = treeReach = 90; else if (reach > REACH.people) { reach = REACH.people; treeReach = REACH.trees; }
       setNear(NEAR.people, people && close, reach, SHARED.people); setNear(NEAR.trees, trees && close, treeReach, SHARED.trees);
       if (people) {

@@ -1,6 +1,7 @@
 // Photographed ground, walls and roofs (Poly Haven, CC0) in two texture arrays: colour with roughness, and the slope of the surface with
 // its occlusion and how light a grain is, which stands for how high it lies.
 import * as THREE from "../../vendor/three.module.min.js";
+import { renderer } from "./renderer.js";
 import { TURN, later, pixels } from "./files.js";
 
 const LAYERS = ["leafy_grass", "forrest_ground_01", "park_dirt", "brown_mud_03", "gravel_floor_02", "red_brick", "painted_plaster_wall", "white_sandstone_blocks_02",
@@ -30,34 +31,104 @@ vec4 groundColor(float layer, vec2 p, float metres) {
 }
 vec4 groundNormal(float layer, vec2 p, float metres) { return texture(uGroundNormal, vec3(p / metres, layer)); }
 `;
+const PACK_VS = "varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+const COLOR_FS = "uniform sampler2D uDiff, uArm; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(uDiff, vUv).rgb, texture2D(uArm, vUv).g); }";
+const NORMAL_FS = "uniform sampler2D uDiff, uNor, uArm; varying vec2 vUv; void main() { vec3 d = texture2D(uDiff, vUv).rgb; gl_FragColor = vec4(texture2D(uNor, vUv).rg, texture2D(uArm, vUv).r, dot(d, vec3(77.0, 150.0, 29.0) / 256.0)); }";
+
 let made = null;
 export function groundTextures() {
   if (made) return made;
-  const array = size => {
-    const t = new THREE.DataArrayTexture(new Uint8Array(size * size * 4 * LAYERS.length).fill(128), size, size, LAYERS.length);
+  // Until the first scan is in, one grey pixel per layer gives the same picture with negligible memory.
+  const stub = () => {
+    const t = new THREE.DataArrayTexture(new Uint8Array(4 * LAYERS.length).fill(128), 1, 1, LAYERS.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-    t.onUpdate = () => { t.userData.sent = true; };
     return t;
   };
-  // Both arrays together are 140 MB. Until the first scan is in, one grey pixel per material gives the same picture.
-  const uGroundColor = { value: array(1) }, uGroundNormal = { value: array(1) };
-  const scan = async name => {
-    const image = await pixels(`assets/real/${name}.webp`);
-    const c = new OffscreenCanvas(SIZE, SIZE).getContext("2d", { willReadFrequently: true }); c.drawImage(image, 0, 0, SIZE, SIZE);
-    return c.getImageData(0, 0, SIZE, SIZE).data;
-  };
-  const fetched = new Set();
-  const load = async layer => {
-    const name = LAYERS[layer], [diff, nor, arm] = await Promise.all(["diff", "nor", "arm"].map(k => scan(name + "_" + k)));
-    if (uGroundColor.value.image.width < SIZE) for (const u of [uGroundColor, uGroundNormal]) { u.value.dispose(); u.value = array(SIZE); }
-    const color = uGroundColor.value, normal = uGroundNormal.value, C = color.image.data, N = normal.image.data, o = layer * SIZE * SIZE * 4;
-    for (let i = 0; i < SIZE * SIZE * 4; i += 4) {
-      C[o + i] = diff[i]; C[o + i + 1] = diff[i + 1]; C[o + i + 2] = diff[i + 2]; C[o + i + 3] = arm[i + 1];
-      N[o + i] = nor[i]; N[o + i + 1] = nor[i + 1]; N[o + i + 2] = arm[i]; N[o + i + 3] = (diff[i] * 77 + diff[i + 1] * 150 + diff[i + 2] * 29) >> 8;
+  const uGroundColor = { value: stub() }, uGroundNormal = { value: stub() };
+  let colorRT = null, normalRT = null, packCam = null, colorScene = null, normalScene = null, colorMat = null, normalMat = null;
+  let contextGen = 0;
+  const savedColor = new THREE.Color(), grey = new THREE.Color().setRGB(128 / 255, 128 / 255, 128 / 255, THREE.LinearSRGBColorSpace);
+
+  // Allocate the 2D array render targets on the GPU only when the first scan arrives:
+  // zero permanent JS Uint8Array copies (saves 140 MB) and no CPU getImageData/packing loop.
+  function ensureTargets() {
+    if (colorRT) return;
+    const makeRT = () => {
+      const rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, LAYERS.length, { depthBuffer: false, stencilBuffer: false });
+      const t = rt.texture;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8;
+      return rt;
+    };
+    colorRT = makeRT(); normalRT = makeRT();
+    if (!packCam) {
+      const quad = new THREE.PlaneGeometry(2, 2), opts = { depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending };
+      colorMat = new THREE.ShaderMaterial({ ...opts, uniforms: { uDiff: { value: null }, uArm: { value: null } }, vertexShader: PACK_VS, fragmentShader: COLOR_FS });
+      normalMat = new THREE.ShaderMaterial({ ...opts, uniforms: { uDiff: { value: null }, uNor: { value: null }, uArm: { value: null } }, vertexShader: PACK_VS, fragmentShader: NORMAL_FS });
+      packCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      colorScene = new THREE.Scene(); colorScene.add(new THREE.Mesh(quad, colorMat));
+      normalScene = new THREE.Scene(); normalScene.add(new THREE.Mesh(quad, normalMat));
     }
-    // the first time the whole array has to go to the video card, after that only what is new
-    for (const t of [color, normal]) { if (t.userData.sent) t.addLayerUpdate(layer); t.needsUpdate = true; }
+    // Fill every layer with neutral grey (128) so scans not yet loaded match the stub.
+    const prevTarget = renderer.getRenderTarget(), prevFace = renderer.getActiveCubeFace(), prevMip = renderer.getActiveMipmapLevel();
+    const prevAlpha = renderer.getClearAlpha();
+    renderer.getClearColor(savedColor);
+    renderer.setClearColor(grey, 128 / 255);
+    for (const rt of [colorRT, normalRT]) {
+      for (let l = 0; l < LAYERS.length; l++) { renderer.setRenderTarget(rt, l); renderer.clearColor(); }
+    }
+    renderer.setClearColor(savedColor, prevAlpha);
+    renderer.setRenderTarget(prevTarget, prevFace, prevMip);
+    uGroundColor.value.dispose(); uGroundColor.value = colorRT.texture;
+    uGroundNormal.value.dispose(); uGroundNormal.value = normalRT.texture;
+  }
+  const wrap = img => {
+    const t = new THREE.Texture(img);
+    t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
+    return t;
   };
+  const fetched = new Set(), started = new Set();
+  const load = async (layer, gen = contextGen) => {
+    started.add(layer);
+    const name = LAYERS[layer];
+    const imgs = await Promise.all(["diff", "nor", "arm"].map(k => pixels(`assets/real/${name}_${k}.webp`)));
+    if (gen !== contextGen || renderer.getContext().isContextLost()) {
+      for (const img of imgs) img.close?.();
+      return;
+    }
+    const texs = imgs.map(wrap);
+    try {
+      ensureTargets();
+      colorMat.uniforms.uDiff.value = normalMat.uniforms.uDiff.value = texs[0];
+      normalMat.uniforms.uNor.value = texs[1];
+      colorMat.uniforms.uArm.value = normalMat.uniforms.uArm.value = texs[2];
+      const prevTarget = renderer.getRenderTarget(), prevFace = renderer.getActiveCubeFace(), prevMip = renderer.getActiveMipmapLevel();
+      const prevAuto = renderer.autoClear, prevShadow = renderer.shadowMap.enabled, prevNeed = renderer.shadowMap.needsUpdate;
+      renderer.autoClear = false;
+      renderer.shadowMap.enabled = false;
+      renderer.setRenderTarget(colorRT, layer); renderer.render(colorScene, packCam);
+      renderer.setRenderTarget(normalRT, layer); renderer.render(normalScene, packCam);
+      renderer.autoClear = prevAuto;
+      renderer.shadowMap.enabled = prevShadow;
+      renderer.shadowMap.needsUpdate = prevNeed;
+      renderer.setRenderTarget(prevTarget, prevFace, prevMip);
+    } finally {
+      if (colorMat) colorMat.uniforms.uDiff.value = colorMat.uniforms.uArm.value = null;
+      if (normalMat) normalMat.uniforms.uDiff.value = normalMat.uniforms.uNor.value = normalMat.uniforms.uArm.value = null;
+      for (const t of texs) t.dispose();
+      for (const img of imgs) img.close?.();
+    }
+  };
+  // GPU render targets lose their contents on WebGL context loss. Recreate them and re-pack every loaded layer.
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    const gen = ++contextGen;
+    if (colorRT) {
+      colorRT.dispose(); normalRT.dispose();
+      colorRT = normalRT = null;
+      uGroundColor.value = stub();
+      uGroundNormal.value = stub();
+    }
+    for (const layer of started) later(TURN.ground, () => load(layer, gen));
+  });
   const need = layer => { if (!fetched.has(layer)) { fetched.add(layer); later(TURN.ground, () => load(layer)); } };
   for (let layer = 0; layer < EVERYWHERE; layer++) need(layer);
   return made = { uGroundColor, uGroundNormal, need };

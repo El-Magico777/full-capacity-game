@@ -6,9 +6,11 @@ const sound = (() => {
   const LOOPS = { park: 0.24, evening: 0.29, crowd: 0.23, audience: 0.21, packed: 0.29, music: 0.30, canopy: 0.36, headliner: 0.39,
     terrace: 0.23, atrium: 0.14, market: 0.14, rain: 0.41 };
   const SINGLE = { cheer: 0.26, arrival: 0.22, whistle: 0.26, linecheck: 0.11, siren: 0.4, place: 0.22, erase: 0.2, deny: 0.2, tick: 0.12, go: 0.2, win: 0.2, fail: 0.2 };
+  const UI_CUES = ["place", "erase", "deny", "tick", "go", "win", "fail"];
   const FADE = 3;   // seconds two passes of a loop overlap
   const BEAT = 60 / 124;
   const buffers = {}, layers = {}, acts = ["canopy", "headliner"], checked = new WeakSet();
+  const pending = new Set(), retryAfter = {};
   const announcements = new Set(), encore = new WeakMap();
   let seeking = false, seekCheck = null;
   let epoch = null, act = null, band, stagePan, crowdPan, whistleAt = 0;
@@ -21,8 +23,31 @@ const sound = (() => {
   // 60 is the mix as made; the slider is heard as even steps
   const master = () => muted() ? 0 : (volume() / 60) ** 2;
 
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", () => { for (const k in retryAfter) delete retryAfter[k]; });
+  }
+
+  function ensure(name) {
+    if (!ac || muted() || buffers[name] || pending.has(name)) return;
+    if (!(name in LOOPS) && !(name in SINGLE)) return;
+    if (retryAfter[name] && performance.now() < retryAfter[name]) return;
+    pending.add(name);
+    fetch(`sounds/${name}.mp3`).then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.arrayBuffer();
+    }).then(data => ac.decodeAudioData(data)).then(b => {
+      buffers[name] = b;
+      if (layers[name]) startLoop(name, b);
+      if (name === "music") startPulse(b);
+    }, () => {
+      pending.delete(name);
+      retryAfter[name] = performance.now() + 10000;
+    });
+  }
+
   // Browsers only allow sound after the player has done something: the first click or key starts it.
   function unlock() {
+    if (muted()) return;
     if (ac) { if (ac.state === "suspended") ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -90,13 +115,10 @@ const sound = (() => {
       const crowd = name === "crowd" || name === "audience" || name === "packed" || name === "terrace" || name === "atrium";
       layers[name].connect(stage ? band : crowd ? voices : name === "rain" ? rainBand : world);
     }
-    for (const name of [...Object.keys(LOOPS), ...Object.keys(SINGLE)]) {
-      fetch(`sounds/${name}.mp3`).then(r => r.arrayBuffer()).then(data => ac.decodeAudioData(data)).then(b => {
-        buffers[name] = b;
-        if (layers[name]) startLoop(name, b);
-        if (name === "music") startPulse(b);
-      }, () => {});
-    }
+    // Standalone tools (sound-regression, tools/geluid) run without game and expect all beds ready on unlock.
+    // In the game, load only the tiny UI cues upfront and fetch ambient/venue/music files on demand.
+    const eager = typeof game === "undefined" ? [...Object.keys(LOOPS), ...Object.keys(SINGLE)] : UI_CUES;
+    for (const name of eager) ensure(name);
   }
 
   // Bake the three-second overlap into the tail once. The last sample then leads to the
@@ -228,7 +250,8 @@ const sound = (() => {
   }
 
   function once(name, level = 1) {
-    if (!ac || ac.state !== "running" || !buffers[name]) return;
+    if (!ac || ac.state !== "running") return;
+    if (!buffers[name]) { ensure(name); return; }
     const src = ac.createBufferSource(), gain = ac.createGain();
     src.buffer = buffers[name]; gain.gain.value = SINGLE[name] * level;
     const venue = ["siren", "cheer", "arrival", "whistle", "linecheck"].includes(name);
@@ -338,6 +361,7 @@ const sound = (() => {
   }
 
   function perform(song, now) {
+    if (song) ensure(song);
     // The existing drum loop remains a fallback on a slow or failed audio download.
     const chosen = !song ? null : buffers[song] ? song : buffers.music ? "music" : null;
     if (act === chosen) return;
@@ -379,14 +403,31 @@ const sound = (() => {
   // The farther the camera is from the crowd, the less individual voices carry.
   function scene({ people = 0, close = 0, rain: wet = false, siren = false, stage = 0, building = false, urban = false, level = 1,
     venue = "outdoors", pressure = 0, danger = 0, silent = false } = {}) {
-    if (!ac || ac.state !== "running") return;
+    if (!ac || ac.state !== "running" || muted()) return;
     const live = typeof game !== "undefined" && game.mode === "evening";
     if (live && (game.paused || game.seek)) return hold(true);
     if (live && game.ev) danger = dangerAt(game.ev);
     const now = ac.currentTime;
     hold(false);
+    if (live && game.terrain) {
+      const t = game.terrain;
+      ensure("music"); ensure("packed"); ensure("siren");
+      if (t.rain) ensure("rain");
+      if (t.shows?.length) {
+        ensure("cheer"); ensure("arrival");
+        if (t.places.some(p => p.pitch)) ensure("whistle");
+        if (t.places.some(p => p.kind === "stage" && !p.pitch)) {
+          ensure("canopy");
+          if (t.shows.length > 1) ensure("headliner");
+          if (venue !== "hall" && !t.winter && !["protest", "stadsloop", "dorpsfeest"].includes(t.id)) ensure("linecheck");
+        }
+      }
+    }
     warn(danger, now, wet);
-    const fade = (name, share, slow) => set(layers[name].gain, LOOPS[name] * share, slow);
+    const fade = (name, share, slow) => {
+      if (share > 0.001) ensure(name);
+      set(layers[name].gain, LOOPS[name] * share, slow);
+    };
     fade("park", building && !urban ? 1 : 0, 2);
     const indoor = venue === "hall", stadium = venue === "stadium", winter = venue === "winter";
     const local = live && game.ev && game.terrain && typeof view3d !== "undefined" && view3d.api?.cam;
@@ -414,11 +455,14 @@ const sound = (() => {
     // would repeat several times during a single song.
     // In front of a stage, hear people around you as well as the PA ahead.
     const chatter = crowd * (winter ? 0.8 : 1) * (1 - 0.35 * pressure) * (1 + 0.32 * stage);
-    fade("crowd", buffers.audience ? 0 : chatter, silent ? 0.04 : 0.7);
+    if (chatter > 0.001) ensure("audience");
+    set(layers.crowd.gain, LOOPS.crowd * (buffers.audience ? 0 : chatter), silent ? 0.04 : 0.7);
     // Bring a few individuals out of the crowd only within earshot of a live stage.
     // Yield to warnings even if the bottleneck is on the other side of the site.
-    const detail = local && buffers.audience && buffers.crowd && !silent && !danger && !wet && !siren && !match && !indoor && !winter
+    const closeDetail = local && !silent && !danger && !wet && !siren && !match && !indoor && !winter
       ? Math.max(0, Math.min(1, (close - 0.44) * 2, (stage - 0.35) * 2, 1 - 2.6 * pressure)) : 0;
+    if (closeDetail > 0.025) ensure("crowd");
+    const detail = buffers.audience && buffers.crowd ? closeDetail : 0;
     overhear(0.78 * LOOPS.crowd * chatter * detail, now);
     fade("audience", buffers.audience ? chatter * (1 - 0.13 * detail) : 0, silent ? 0.04 : 0.7);
     fade("packed", level * pressure + crowd * (winter ? 0.36 : stadium ? 0.22 : 0), silent ? 0.035 : pressure ? 0.32 : 0.55);
@@ -461,6 +505,7 @@ const sound = (() => {
 
   function setMuted(mute) {
     store.set("cc2-mute", mute);
+    if (!mute && !ac) unlock();
     if (ac) set(out.gain, master(), 0.05);
   }
 

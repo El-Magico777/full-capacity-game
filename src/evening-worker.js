@@ -54,7 +54,7 @@ function restart(terrain, net, seed) {
   ev = newEvening(terrain, net, seed);
   ev.marks = [];
   run++;
-  cache = { next: 0, count: 0, version: 0, tick: -1,
+  cache = { next: 0, count: 0, version: 0, tick: -1, trails: false,
     nodes: new Map([...net.nodes.keys()].map((id, i) => [id, i])),
     edges: new Map([...net.edges.values()].map((e, i) => [e, i])) };
 }
@@ -79,7 +79,20 @@ function stepOn(track, peaks) {
   }
 }
 
-function frameData(poses, peaks, result) {
+function packTracks(full) {
+  const history = trailHistory(ev), { frames, tick, count } = history;
+  const tracks = [];
+  const sendAll = full || !cache.trails;
+  for (let i = sendAll ? 0 : cache.tick + 1; i <= tick && tracks.length < frames.length; i++) {
+    const slot = i % frames.length, { data, used } = frames[slot];
+    tracks.push({ slot, used, data: used ? data.slice(0, used * 5) : null });
+  }
+  cache.tick = tick;
+  cache.trails = true;
+  return { tracks, tick, count };
+}
+
+function frameData(poses, peaks, result, sendTrails) {
   const full = !peaks, crowd = packPeople(ev, cache, poses, full);
   const { t, done, sentHome, marks, boarded, penalty, log, logMax, hot, cells, edgeUse, held, audiences } = ev;
   const state = { t, done, sentHome, marks, boarded, penalty, log, logMax, edgeUse, held, audiences };
@@ -110,18 +123,18 @@ function frameData(poses, peaks, result) {
   state.aid = ev.aid.map(position);
   state.medics = ev.medics.map(position);
 
-  // The worker retains the ring for seeks. A normal frame carries only the
-  // newly measured trail segments, even when the layer is currently hidden.
-  const history = trailHistory(ev), { frames, tick, count } = history;
-  const tracks = [];
-  for (let i = full ? 0 : cache.tick + 1; i <= tick && tracks.length < frames.length; i++) {
-    const slot = i % frames.length, { data, used } = frames[slot];
-    tracks.push({ slot, used, data: used ? data.slice(0, used * 5) : null });
-  }
-  cache.tick = tick;
+  // The worker retains the 20 s ring buffer even while trails are hidden, but skips
+  // slicing and transferring trail segments until the player turns walking lines on.
   const transfer = [crowd.poses.buffer];
-  for (const f of tracks) if (f.data) transfer.push(f.data.buffer);
-  postMessage({ run, state, crowd, peaks, result, tracks, tick, count }, transfer);
+  if (sendTrails) {
+    const { tracks, tick, count } = packTracks(full);
+    for (const f of tracks) if (f.data) transfer.push(f.data.buffer);
+    postMessage({ run, state, crowd, peaks, result, tracks, tick, count }, transfer);
+  } else {
+    cache.trails = false;
+    cache.tick = -1;
+    postMessage({ run, state, crowd, peaks, result }, transfer);
+  }
 }
 
 // One evening of the test of how many people a design holds (runLimit in ui-limit.js). Only the crowd that counts walks,
@@ -175,6 +188,15 @@ self.onmessage = async ({ data }) => {
       postMessage({ rec }, Object.values(rec).filter(ArrayBuffer.isView).map(a => a.buffer));
       return;
     }
+    // Send the buffered 20 s ring immediately when walking lines are turned on mid-evening (including while paused).
+    if (data.action === "trails") {
+      if (!ev) return;
+      const { tracks, tick, count } = packTracks(true);
+      const transfer = [];
+      for (const f of tracks) if (f.data) transfer.push(f.data.buffer);
+      postMessage({ trailsOnly: true, run, tracks, tick, count }, transfer);
+      return;
+    }
     const { action, target, jump, until, poses } = data;
     const live = action === "play", ending = action === "end";
     // An already scheduled second play request can reach the same boundary.
@@ -205,7 +227,7 @@ self.onmessage = async ({ data }) => {
         return;
       }
     }
-    frameData(poses, peaks, ev.done || ev.t >= until);
+    frameData(poses, peaks, ev.done || ev.t >= until, !!data.trails);
   } catch (error) {
     postMessage({ error: error.message });
   }

@@ -917,6 +917,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     const target = (res, type) => new THREE.WebGLRenderTarget(W >= D ? res : Math.max(1, Math.round(res * W / D)), D >= W ? res : Math.max(1, Math.round(res * D / W)), { type, depthBuffer: false });
     lightMap = target(Q.lightMap, THREE.HalfFloatType); groundMap = target(Q.ground, THREE.UnsignedByteType);
     densityMap?.dispose(); densityMap = target(1024, THREE.HalfFloatType); litUniforms.uDensity.value = densityMap.texture;
+    if (density) density.userData.due = true;
     litUniforms.uLookMap.value = lightMap.texture; litUniforms.uLookGround.value = groundMap.texture; 
     groundDrawn = false;
   }
@@ -1103,7 +1104,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     sky.position.copy(camera.position); sky.scale.setScalar(camera.far * 0.9);
     if (!groundDrawn) drawGround();
     if (shadowsDue && night > 0) { shadowsDue = false; lamps.bakeShadows(scene, lightCam, Q.post ? 4096 : 2048); }
-    if (density) drawMap(densityMap, density, true);
+    if (density?.userData.due) { density.userData.due = false; drawMap(densityMap, density, true); }
     const animated = stages.some(s => s.shown > 0.001);
     const lk = animated ? "" : lightsGen + ":" + night.toFixed(3);
     if (!lk || lk !== lightsKey) {

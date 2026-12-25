@@ -39,6 +39,7 @@ void main() {
 }`,
     fragmentShader: "uniform sampler2D uData; varying vec2 vAtlas; varying float vShade; void main() { gl_FragColor = vec4(vec3(1.0 - vShade * smoothstep(0.2, 0.7, texture2D(uData, vAtlas).a)), 1.0); }" });
   const buckets = [], density = new THREE.Scene();
+  density.userData.due = true;   // whether the crowd changed since its map was drawn (look.js)
   const flatMaterial = (color, opacity, depthTest) => {
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest, side: THREE.DoubleSide, uniforms: { ...peopleMaps, uTint: { value: new THREE.Vector4(...new THREE.Color(color).toArray(), opacity) } },
       vertexShader: PEOPLE_HEAD + "\nvoid main() { gl_Position = projectionMatrix * viewMatrix * vec4(personAt(position), 1.0); }",
@@ -68,10 +69,11 @@ void main() {
       const o = b.n++ * 4, A = b.a, B = b.b;
       A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = hd; B[o] = phase; B[o + 1] = walk; B[o + 2] = cheer; B[o + 3] = seed;
     };
-    b.send = () => {
+    // from: the figures before it are on the video card already
+    b.send = (from = 0) => {
       for (const m of b.meshes) m.visible = b.n > 0;
       g.instanceCount = b.n;
-      for (const name of ["iA", "iB"]) { const at = g.attributes[name]; at.clearUpdateRanges(); at.addUpdateRange(0, b.n * 4); at.needsUpdate = b.n > 0; }
+      for (const name of ["iA", "iB"]) { const at = g.attributes[name]; if (!from) at.clearUpdateRanges(); at.addUpdateRange(from * 4, (b.n - from) * 4); at.needsUpdate = b.n > 0; }
     };
     return b;
   }
@@ -85,7 +87,7 @@ void main() {
     fragmentShader: "uniform sampler2D uColor, uData; varying vec2 vAtlas; varying float vSeed, vHigh;" + DRESS + "\nvoid main() { if (texture2D(uData, vAtlas).a < 0.4) discard; gl_FragColor = vec4(0.61 * dress(texture2D(uColor, vAtlas).rgb, vSeed, vHigh) + vec3(0.048, 0.055, 0.066), 0.81); }" }), 9.5);
   buckets.push(moving, still);
   const drawn = [0, 0, 0, 0], planes = new Float64Array(24), frustum = new THREE.Frustum(), vp = new THREE.Matrix4();
-  let stillOn = false, stillDirty = false;
+  let stillOn = false, stillDirty = false, stillFrom = 0;
   const visible = (x, y, z, r = 1.2) => {
     for (let i = 0; i < 24; i += 4) if (planes[i] * x + planes[i + 1] * (y + 0.9) + planes[i + 2] * z + planes[i + 3] < -r) return false;
     return true;
@@ -100,11 +102,12 @@ void main() {
       frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       frustum.planes.forEach((p, i) => { planes.set([p.normal.x, p.normal.y, p.normal.z, p.constant], i * 4); });
     },
-    // who stands costs the same from any distance: all of them are sent once, and again when someone comes or goes
-    useStaticStanding(dirty, fill) {
+    // who stands costs the same from any distance: all of them are sent once, and again when someone goes; from: how many of
+    // them stay as they are, when others only came
+    useStaticStanding(dirty, from, fill) {
       stillOn = true;
       if (!dirty) return;
-      still.n = 0; stillDirty = true;
+      still.n = stillFrom = Math.min(from, still.n); stillDirty = true;
       // about one in nine holds up an arm
       fill((x, z, y, hd, seed) => still.put(x, y, z, hd + (seed * 17.3 % 1 - 0.5) * 0.9, 0, 0, seed * 7.3 % 1 < 0.13 ? 1 : 0, seed));
     },
@@ -120,9 +123,10 @@ void main() {
       (below ? ghostUnder : ghost).put(x, y, z, heading, cycle - Math.floor(cycle), walk, 0, seed);
     },
     end() {
+      density.userData.due = true;
       for (const b of [moving, under, behind, ghost, ghostUnder]) b.send();
       if (!stillOn) for (const m of still.meshes) m.visible = false;
-      else if (stillDirty) { stillDirty = false; still.send(); }
+      else if (stillDirty) { stillDirty = false; still.send(stillFrom); }
       else for (const m of still.meshes) m.visible = still.n > 0;
     },
   };

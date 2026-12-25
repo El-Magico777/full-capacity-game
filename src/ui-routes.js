@@ -2,11 +2,31 @@
 
 // The top bar and the routes card.
 
+// Shared reachability cache for the current build network, invalidated whenever game.gen or game.net changes.
+let routeGraphCache = { gen: -1, net: null, graph: null, routes: null, facilities: null };
+function routeGraphNow() {
+  if (routeGraphCache.gen !== game.gen || routeGraphCache.net !== game.net) {
+    routeGraphCache = { gen: game.gen, net: game.net, graph: buildConnectivity(game.net), routes: new Map(), facilities: new Map() };
+  }
+  return routeGraphCache;
+}
+
 // A toilet route only counts once people can get there and back.
-const routeConnected = (net, f) => f.to === "@toilet" || f.to === "@shelter"
-  ? net.toilets.some(t => (t.kind || "toilet") === f.to.slice(1) && connected(net, [f.from], [t.id]) && connected(net, [t.id], [f.from]))
-  : connected(net, [f.from], [f.to], f.via);
-const isConnected = f => routeConnected(game.net, f);
+function routeConnected(net, f, graph = null) {
+  const reach = graph ? (a, b, v) => graph.canReach(a, b, v) : (a, b, v) => connected(net, a, b, v);
+  return f.to === "@toilet" || f.to === "@shelter"
+    ? net.toilets.some(t => (t.kind || "toilet") === f.to.slice(1) && reach([f.from], [t.id]) && reach([t.id], [f.from]))
+    : reach([f.from], [f.to], f.via);
+}
+function isConnected(f) {
+  const cache = routeGraphNow(), key = routeKey(f);
+  let ok = cache.routes.get(key);
+  if (ok === undefined) {
+    ok = routeConnected(game.net, f, cache.graph);
+    cache.routes.set(key, ok);
+  }
+  return ok;
+}
 function showFlowGap(f, label) {
   if (f.via && !connected(game.net, [f.from], [f.via])) showGap([f.from], f.via, label);
   else showGap([f.via || f.from], f.to, label);
