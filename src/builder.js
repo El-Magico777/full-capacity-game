@@ -16,14 +16,44 @@ const CHECK_TEXT = {
 
 // ---------- Keeping and sharing ----------
 // A crowd's flows follow from the site as the game makes them now, not as they were saved.
-const ownSites = () => store.get("cc2-sites", []).map(s => s.crowd ? { ...s, flows: crowdFlows(s) } : s);
+const rawSites = () => store.get("cc2-sites", []);
+const storedSite = s => s.crowd ? { ...s, flows: [] } : s;
+let ownCache = { raw: null, sites: [] };
+function ownSites() {
+  const raw = store.get("cc2-sites", null);
+  if (!raw) return [];
+  if (ownCache.raw !== raw) {
+    ownCache = { raw, sites: raw.map(s => s.crowd ? { ...s, flows: crowdFlows(s) } : s) };
+  }
+  return ownCache.sites.slice();
+}
+const SITE_SAVE_DEBOUNCE = 400;
+let siteSaveTimer = 0, siteSavePending = null;
 function saveSite(site) {
-  const saved = store.set("cc2-sites", [...ownSites().filter(s => s.id !== site.id), { ...site, at: Date.now() }]);
+  if (siteSavePending && siteSavePending.id === site.id) { clearTimeout(siteSaveTimer); siteSaveTimer = 0; siteSavePending = null; }
+  const list = rawSites().filter(s => s.id !== site.id).map(storedSite);
+  list.push(storedSite({ ...site, at: Date.now() }));
+  const saved = store.set("cc2-sites", list);
   if (saved) store.set("cc2-site", site.id);
   if (builder.site === site) saveStatus(saved);
   if (!saved) refuse(L("Not saved in this browser. Download a site file to keep a copy."), true);
   return saved;
 }
+function deferSiteSave(site) {
+  siteSavePending = site;
+  if (builder.site === site) { $("bsave").classList.remove("unsaved"); $("bsave").textContent = L("Saving…"); }
+  clearTimeout(siteSaveTimer);
+  siteSaveTimer = setTimeout(flushSiteSave, SITE_SAVE_DEBOUNCE);
+}
+function flushSiteSave() {
+  if (!siteSavePending) return;
+  const site = siteSavePending;
+  clearTimeout(siteSaveTimer); siteSaveTimer = 0; siteSavePending = null;
+  saveSite(site);
+}
+addEventListener("pagehide", flushSiteSave);
+addEventListener("beforeunload", flushSiteSave);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSiteSave(); });
 function saveStatus(saved) {
   $("bsave").textContent = saved ? L("Saved in this browser") : L("Not saved");
   $("bsave").classList.toggle("unsaved", !saved);
@@ -39,7 +69,7 @@ const siteLink = async site => `${location.origin}${location.pathname}#site=${aw
 const siteRecordKey = site => `cc2-siterec-${siteVersion(site)}`;
 const siteRecord = site => store.get(siteRecordKey(site), { best: 0, passed: false, tries: 0 });
 function keepEvening(site, { score, cost, rho, passed, valid, net }) {
-  const r = siteRecord(site), fresh = [], had = r.passed;
+  const prev = siteRecord(site), r = { ...prev, nets: prev.nets ? { ...prev.nets } : undefined }, fresh = [], had = r.passed;
   r.tries++;
   if (passed) {
     if (!r.passed || score > r.best) { r.best = score; fresh.push("best"); }
@@ -118,8 +148,10 @@ const BUILD_GROUPS = [[L("Places", "Plekken"), ["gate", "stage", "food", "hall"]
 const buildTab = () => BUILD_GROUPS.find(g => g[1].includes(builder.tool));
 
 function openBuilder(site = lastSite()) {
+  flushSiteSave();
   setChallenge(null);
-  const saved = ownSites().some(s => s.id === site.id);
+  site = structuredClone(site);
+  const saved = rawSites().some(s => s.id === site.id);
   if (saved) saveStatus(true);
   else { $("bsave").classList.remove("unsaved"); $("bsave").textContent = L("Edits save in this browser"); }
   showSiteSection("flows");
@@ -149,21 +181,22 @@ function siteEdit(fn, { ground = "", held = false, keepGoal = false } = {}) {
   const before = JSON.stringify(builder.site);
   fn(builder.site);
   if (builder.site.crowd) builder.site.flows = crowdFlows(builder.site);
-  if (JSON.stringify(builder.site) === before) return;
+  const after = JSON.stringify(builder.site);
+  if (after === before) return;
   $("bsharebox").hidden = true;
   delete builder.site.about;   // an example that is changed is a site of its own: what it said of itself no longer holds
   if (!builder.held) { builder.undo.push(before); builder.redo = []; }
   builder.held = held;
   if (!keepGoal && builder.site.par) delete builder.site.par;
   if (!keepGoal && builder.site.goal) { builder.site.goal = null; toast(L("The site changed, so its goal is gone. Play it again to set a new one.", "Het terrein is veranderd, dus het doel is weg. Speel het opnieuw om een nieuw doel te zetten."), true); }
-  if (!held) sound.play(JSON.stringify(builder.site).length < before.length ? "erase" : "place");
-  saveSite(builder.site);
-  if (held) { game.terrain = siteTerrain(builder.site); renderSiteNumbers(); }
-  else refreshSite(ground);
+  if (!held) sound.play(after.length < before.length ? "erase" : "place");
+  if (held) { deferSiteSave(builder.site); game.terrain = siteTerrain(builder.site); renderSiteNumbers(); }
+  else { saveSite(builder.site); refreshSite(ground); }
 }
 
 function siteUndo(from, to) {
   if (!from.length) return;
+  if (siteSavePending) { clearTimeout(siteSaveTimer); siteSaveTimer = 0; siteSavePending = null; }
   $("bsharebox").hidden = true;
   to.push(JSON.stringify(builder.site));
   builder.site = JSON.parse(from.pop()); builder.sel = null; builder.held = false;
@@ -530,6 +563,7 @@ $("bside").addEventListener("input", e => {
 $("bside").addEventListener("change", e => {
   const el = e.target, k = el.dataset.k, row = el.closest(".bflow");
   builder.held = false;
+  flushSiteSave();
   if (row && (k === "from" || k === "to")) {
     siteEdit(s => {
       const f = s.flows[+row.dataset.i];
@@ -619,11 +653,11 @@ $("badd").onclick = () => {
   $("bflows").lastElementChild.scrollIntoView({ block: "nearest" });
 };
 $("bbudget").oninput = () => siteEdit(s => { s.budget = Math.max(0, Math.round(+$("bbudget").value || 0)); }, { held: true, keepGoal: true });
-$("bbudget").onchange = () => { builder.held = false; };
+$("bbudget").onchange = () => { builder.held = false; flushSiteSave(); };
 $("bfree").onchange = () => siteEdit(s => { s.budget = $("bfree").checked ? null : siteBudget(s.size); }, { keepGoal: true });
 $("bnogoal").onclick = () => siteEdit(s => { s.goal = null; }, { keepGoal: true });
 $("bname").oninput = () => siteEdit(s => { s.name = cleanName($("bname").value) || L("My site", "Mijn terrein"); }, { held: true, keepGoal: true });
-$("bname").onchange = () => { builder.held = false; };
+$("bname").onchange = () => { builder.held = false; flushSiteSave(); };
 $("bsizes").onclick = e => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -852,11 +886,13 @@ function drawBuilder() {
 // ---------- Playing, keeping and sharing ----------
 // Play a site: from the builder as its maker, or from a link.
 function playSite(site, own) {
+  flushSiteSave();
+  site = structuredClone(site);
   const block = siteProblems(site).find(p => p.block);
   if (block) { refuse(block.text, true); if (block.at) builder.ring = { at: block.at, until: performance.now() + 3500 }; return false; }
   // An older link may still carry a local map's ID. Never edit, set goals or play on
   // top of that local copy. Records are keyed by version, not by this storage ID.
-  if (!own && ownSites().some(s => s.id === site.id)) site = { ...site, id: newId() };
+  if (!own && rawSites().some(s => s.id === site.id)) site = { ...site, id: newId() };
   if (own) saveSite(site);
   const t = siteTerrain(site);
   t.incoming = !own;
@@ -942,6 +978,7 @@ function renderMySites() {
     `<div class="myrow" data-ex="${i}">${sitePreview(e)}<span><b>${e.name}</b><small>${e.about}</small><small class="mapmeta">${peopleText(siteCrowd(e))} · € ${fmt(e.budget)} · ${siteTarget(e)}</small></span><button data-a="copy">${L("Edit a copy")}</button><button data-a="play">${L("Play", "Speel")}</button></div>`).join(""));
 }
 $("bsites").onclick = () => {
+  flushSiteSave();
   $("bsharebox").hidden = true;
   renderMySites();
   $("mysites").hidden = !$("mysites").hidden;
@@ -978,13 +1015,15 @@ $("mylist").onclick = e => {
   }
   // deleting asks once more on the button itself
   else if (b.dataset.sure) {
-    store.set("cc2-sites", ownSites().filter(s => s.id !== id));
+    if (siteSavePending && siteSavePending.id === id) { clearTimeout(siteSaveTimer); siteSaveTimer = 0; siteSavePending = null; }
+    store.set("cc2-sites", rawSites().filter(s => s.id !== id).map(storedSite));
     if (builder.site.id === id) openBuilder(lastSite()); else renderMySites();
     $("mysites").hidden = false; renderMySites();
   } else { b.dataset.sure = "1"; b.textContent = L("Sure?", "Zeker?"); }
 };
 
 $("bshare").onclick = async () => {
+  flushSiteSave();
   const block = siteProblems(builder.site).find(p => p.block);
   if (block) { refuse(L(`Fix this first: ${block.text}`, `Los dit eerst op: ${block.text}`), true); return; }
   $("mysites").hidden = true;

@@ -25,8 +25,9 @@ const backdrop = { play: null, from: 0, drift: null };
 function openTitle() {
   setChallenge(null);
   const own = id => {
-    const r = record(id), pick = r.passed && r.nets && (r.nets.medal || r.nets.eff || r.nets.best);
-    return typeof pick === "string" ? pick : pick?.net || null;
+    const r = record(id);
+    if (!r.passed || !r.nets) return null;
+    return (recordNet(r, "medal") || recordNet(r, "eff") || recordNet(r, "best"))?.net || null;
   };
   const can = BACKDROPS.filter(b => b.given || own(b.id)), last = store.get("cc2-backdrop", "");
   const pick = can.length > 1 ? can.filter(b => b.id !== last) : can, b = last ? pick[Math.floor(Math.random() * pick.length)] : can[0];   // a first visit gets the one that is there soonest
@@ -44,14 +45,16 @@ function openTitle() {
 }
 
 function renderTitle() {
-  const passed = TERRAINS.filter(t => passedAny(t.id)).length;
+  const recs = TERRAINS.map(t => record(t.id));
+  const passed = recs.filter(r => r.passed).length;
   const last = TERRAINS.findIndex(t => t.id === store.get("cc2-terrain", ""));
+  const openAt = i => i === 0 || recs[i - 1].passed || recs[i].passed || !!store.get("cc2-net-" + TERRAINS[i].id, null);
   // go on where the player was, or with the first terrain after it that is not passed yet
-  let next = last >= 0 && unlocked(last) ? last : 0;
-  while (passedAny(TERRAINS[next].id) && TERRAINS[next + 1]) next++;
+  let next = last >= 0 && openAt(last) ? last : 0;
+  while (recs[next].passed && TERRAINS[next + 1]) next++;
   // Saved results can predate the current campaign order.
-  if (passedAny(TERRAINS[next].id) && passed < TERRAINS.length) next = TERRAINS.findIndex(t => !passedAny(t.id));
-  const counts = id => TERRAINS.filter(x => medalRank(record(x.id).medal) >= medalRank(id)).length;
+  if (recs[next].passed && passed < TERRAINS.length) next = recs.findIndex(r => !r.passed);
+  const counts = id => recs.filter(r => medalRank(r.medal) >= medalRank(id)).length;
   const golds = counts("gold"), plats = counts("platinum"), fulls = counts("full");
   const medals = [golds && `${golds} ${L("Gold")}`, plats && `${plats} ${L("Platinum")}`, fulls && `${fulls} ${L("Full Capacity")}`].filter(Boolean).join(" · ");
   $("tprog").textContent = L(`${passed} of ${TERRAINS.length} sites passed`, `${passed} van ${TERRAINS.length} terreinen gehaald`);
@@ -67,11 +70,12 @@ const SITE_COLUMNS = CHAPTERS.map(c => [c.title]);
 
 function renderSites() {
   const recs = TERRAINS.map(t => record(t.id));
-  const next = TERRAINS.findIndex((t, i) => unlocked(i) && !recs[i].passed);
+  const openList = TERRAINS.map((t, i) => i === 0 || recs[i - 1].passed || recs[i].passed || !!store.get("cc2-net-" + t.id, null));
+  const next = TERRAINS.findIndex((t, i) => openList[i] && !recs[i].passed);
   const passed = recs.filter(r => r.passed).length;
   const atLeast = id => recs.filter(r => medalRank(r.medal) >= medalRank(id)).length;
   const site = (t, i) => {
-    const open = unlocked(i), r = recs[i], won = r.passed, state = won ? "won" : i === next ? "next" : open ? "open" : "locked";
+    const open = openList[i], r = recs[i], won = r.passed, state = won ? "won" : i === next ? "next" : open ? "open" : "locked";
     const m = won && medalOf(r.medal || "passed");
     const st = won
       ? `<span class="smedal m-${m.id}${m.stamp ? " stamp" : ""}"><i class="mdot m-${m.id}"></i>${m.name}</span>`

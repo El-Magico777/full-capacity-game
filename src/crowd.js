@@ -1535,6 +1535,8 @@ function walkDist(ev, x, y, tx, ty) {
 function roundPitch(ev, p, tx, ty) {
   for (const place of ev.pitches) {
     const s = place.stage, m = 1.5, inside = (x, y) => x > s.x0 - m && x < s.x1 + m && y > s.y0 - m && y < s.y1 + m;
+    // wholly to one side of it, as most people are
+    if (Math.max(p.x, tx) < s.x0 - m || Math.min(p.x, tx) > s.x1 + m || Math.max(p.y, ty) < s.y0 - m || Math.min(p.y, ty) > s.y1 + m) { p.around = null; continue; }
     const clear = (ax, ay, bx, by) => { for (let k = 1; k < 12; k++) if (inside(ax + (bx - ax) * k / 12, ay + (by - ay) * k / 12)) return false; return true; };
     if (clear(p.x, p.y, tx, ty)) { p.around = null; continue; }
     if (!p.around) {
@@ -1613,7 +1615,7 @@ const ownSide = p => p.edge.divided && p.edge.shift ? (p.node === p.edge.a ? p.e
 // any path once people come towards them.
 function laneOf(ev, p) {
   const f = p.edge.divided || p.meet > ev.t ? 0.55 + p.f / 3 : p.f;
-  return f * KINDS[p.edge.kind].w / 2 + ownSide(p) * (1 - f);
+  return f * p.path.w / 2 + ownSide(p) * (1 - f);
 }
 
 function ordinaryLeg(ev, table, u, previous, adaptive = false) {
@@ -1936,6 +1938,16 @@ function stepEvening(ev) {
   }
 }
 
+// Math.hypot(x, y) to the last bit as V8 works it out, at a seventh of the time. The square root of the sum of the
+// squares would be simpler, but it rounds differently, and that moves every score.
+function hypot(x, y) {
+  x = Math.abs(x); y = Math.abs(y);
+  const most = x > y ? x : y;
+  if (!most) return 0;
+  x /= most; y /= most;
+  return Math.sqrt(x * x + y * y) * most;
+}
+
 // One step for everyone in a list who is on their feet: towards the next point of their way, their spot or their
 // place in a queue, at the speed the crowd allows.
 function walk(ev, list) {
@@ -2013,7 +2025,7 @@ function walk(ev, list) {
     }
     if (ev.pitches.length && p.state !== "queue") [tx, ty] = roundPitch(ev, p, tx, ty);
     // social force: steer towards the target at the speed the crowd ahead allows, pushed by the people around you
-    const ex = tx - p.x, ey = ty - p.y, d = Math.hypot(ex, ey) || 1;
+    const ex = tx - p.x, ey = ty - p.y, d = hypot(ex, ey) || 1;
     // the crowd around them does not make anyone faster than the crowd ahead allows
     const queue = p.state === "queue";
     let v = queue ? movesUp(ev, p, d) ? p.entering ? Math.min(p.v0, 2 * d) : Math.min(p.qi > p.qk ? 1.1 : 0.8, d) : 0 : p.v0 * pace(p.rho);
@@ -2031,7 +2043,7 @@ function walk(ev, list) {
     const back = queue ? 0 : Math.min(0, p.vx * p.hx + p.vy * p.hy);
     p.vx -= back * p.hx; p.vy -= back * p.hy;
     if (queue && !v && p.vx * p.vx + p.vy * p.vy < 1e-4) p.vx = p.vy = 0;
-    const s = Math.hypot(p.vx, p.vy), top = queue ? p.v0 * 1.3 : v * 1.1;
+    const s = hypot(p.vx, p.vy), top = queue ? p.v0 * 1.3 : v * 1.1;
     if (s > top) { p.vx *= top / s; p.vy *= top / s; }
     p.x += p.vx * dt; p.y += p.vy * dt;
     p.stride += Math.min(s, top) * dt;
@@ -2283,7 +2295,7 @@ function extraSettled(ev, p) {
 }
 
 // How far someone who was so many metres beside the ground they walk on may still be beside it after this step.
-const stillBeside = (p, was) => was && Math.max(0, was - EASE_MIN - EASE * Math.hypot(p.x - p.prevX, p.y - p.prevY));
+const stillBeside = (p, was) => was && Math.max(0, was - EASE_MIN - EASE * hypot(p.x - p.prevX, p.y - p.prevY));
 
 // Past the end of your path, at a junction or in a gate: stay on one of the paths that meet there, or between the
 // sides of the gate, so a crowd on a junction backs up along the paths instead of spreading over the grass.
@@ -2365,8 +2377,8 @@ function densityAhead(ev, p) {
   const own = p.extra ? 0 : 1;
   let rho = -1, open = !!p.ring;
   if (p.state === "walk" && p.edge && !p.ring) {
-    const { a, b, l, dx, dy, squares, lanes } = p.path, s = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l;
-    const fromA = p.node === p.edge.a, divided = p.edge.divided, w = KINDS[p.edge.kind].w;
+    const { a, b, l, dx, dy, w, squares, lanes } = p.path, s = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l;
+    const fromA = p.node === p.edge.a, divided = p.edge.divided;
     if (s >= 0 && s <= l) {
       // the pieces from half a metre behind them to 2.5 m ahead, counted from end a of the path
       const mine = lanes[fromA ? 0 : 1], theirs = lanes[fromA ? 1 : 0], at = Math.min(mine.length - 1, Math.floor(fromA ? s : l - s));
@@ -2397,11 +2409,15 @@ function densityAhead(ev, p) {
     if (!(q[y + x] || q[y + xx] || q[yy + x] || q[yy + xx])) return rho;
   }
   let n = 0, still = 0, area = 0;
-  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(GH - 1, Math.floor(y0 + 3)); y++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(GW - 1, Math.floor(x0 + 3)); x++) {
-    const k = base + y * GW + x, part = (Math.min(x + 1, x0 + 3) - Math.max(x, x0)) * (Math.min(y + 1, y0 + 3) - Math.max(y, y0));
-    area += part * ev.paved[k]; n += part * N[k]; still += part * Q[k];
-    // not themselves
-    if (x === px && y === py) { if (p.state === "queue" || p.down) still -= part * own; else n -= part * own; }
+  const { paved } = ev, x1 = x0 + 3, y1 = y0 + 3, left = Math.max(0, Math.floor(x0)), right = Math.min(GW - 1, Math.floor(x1)), low = Math.min(GH - 1, Math.floor(y1));
+  for (let y = Math.max(0, Math.floor(y0)); y <= low; y++) {
+    const deep = Math.min(y + 1, y1) - Math.max(y, y0);
+    for (let x = left; x <= right; x++) {
+      const k = base + y * GW + x, part = (Math.min(x + 1, x1) - Math.max(x, x0)) * deep;
+      area += part * paved[k]; n += part * N[k]; still += part * Q[k];
+      // not themselves
+      if (x === px && y === py) { if (p.state === "queue" || p.down) still -= part * own; else n -= part * own; }
+    }
   }
   area = Math.max(3, area);
   if (rho < 0 || open) rho = Math.max(rho, n / area);

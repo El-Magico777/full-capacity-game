@@ -1235,6 +1235,7 @@ body.challenge #result :is(#rmedal, #rcheck, #rlimit, #rtries, #rpar) { display:
   #cam, body[data-mode="build"]:has(#tryp:not([hidden])) #cam { bottom: calc(var(--dock) + 66px); }
   body[data-mode="evening"] #cam { bottom: calc(var(--dock) + 8px); }
   #pcard { bottom: calc(var(--dock) + 64px); }
+  body:has(#guide:not([hidden])) #pcard { bottom: calc(var(--dock) + 134px); }   /* above the bubble at the start button */
   #toast { top: calc(var(--top) + 60px); max-width: calc(100vw - 16px); }
   #hud { display: grid; grid-template: 44px auto / auto 1fr auto auto; align-content: center; gap: 6px 8px; }
   #hud #end { grid-area: 1 / 3; }

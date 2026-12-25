@@ -2,11 +2,28 @@
 
 // Building: the tool cards, hints, undo, the mouse on the map and the card of a path.
 
+// Undo/redo history can reach ~1 MB on large curved networks; debounce its persistence and flush on navigation or mode change.
+const STEPS_DEBOUNCE = 600;
+let stepsTimer = 0, stepsDirty = false;
+function flushSteps() {
+  if (!stepsDirty) return;
+  clearTimeout(stepsTimer); stepsTimer = 0; stepsDirty = false;
+  if (!game.terrain || store.get(netKey(), null) === null) return;
+  for (const cap of [40, 20, 10, 5]) {
+    if (store.set("cc2-steps", { id: game.terrain.id, undo: game.undo.slice(-cap), redo: game.redo.slice(-cap) })) break;
+  }
+}
+addEventListener("pagehide", flushSteps);
+addEventListener("beforeunload", flushSteps);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSteps(); });
+
 function changed() {
   game.gap = routeView.path = null;
   matchPreviousPaths();
   store.set(netKey(), saveNetwork(game.net));
-  store.set("cc2-steps", { id: game.terrain.id, undo: game.undo.slice(-40), redo: game.redo.slice(-40) });
+  stepsDirty = true;
+  clearTimeout(stepsTimer);
+  stepsTimer = setTimeout(flushSteps, STEPS_DEBOUNCE);
   game.gen++;   // the 3D site looks at the network again
   game.pend = null;
   renderPanels();

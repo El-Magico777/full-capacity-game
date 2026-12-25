@@ -163,6 +163,33 @@ function causeText(cause, at) {
   }
 }
 
+// The orders in which the ticket shows the best runs, and how many it shows. Only runs that one of them shows are kept.
+const BOARD_SHOWN = 5, BOARD_ORDERS = {
+  eff: (a, b) => (a.eff ?? a.cost) - (b.eff ?? b.cost) || (b.scale || 1) - (a.scale || 1) || b.score - a.score,
+  crowd: (a, b) => (b.scale || 1) - (a.scale || 1) || (a.eff ?? a.cost) - (b.eff ?? b.cost),
+  score: (a, b) => b.score - a.score,
+  calm: (a, b) => a.rho - b.rho,
+};
+const bestRuns = (board, order) => [...board].sort(BOARD_ORDERS[order]).slice(0, BOARD_SHOWN);
+function shownRuns(board) {
+  const shown = new Set(Object.keys(BOARD_ORDERS).flatMap(order => bestRuns(board, order)));
+  return board.filter(b => shown.has(b));
+}
+
+// Deduplicate identical network JSON strings inside r.nets so records sharing a design store it once.
+function dedupRecordNets(r) {
+  if (!r.nets) return;
+  const seen = new Map(), next = {};
+  for (const k of Object.keys(r.nets)) {
+    const resolved = recordNet(r, k);
+    if (!resolved) continue;
+    const owner = seen.get(resolved.net);
+    if (owner) next[k] = { ref: owner, scale: resolved.scale };
+    else { seen.set(resolved.net, k); next[k] = { net: resolved.net, scale: resolved.scale }; }
+  }
+  r.nets = next;
+}
+
 // Offer one clear next challenge after a passing campaign run: push the crowd higher with the same layout.
 function offerReplay(base, passed, spent, scale, earned) {
   const row = $("rcheck"), action = $("rtest"), note = $("rchecknote");
@@ -204,7 +231,7 @@ function showResult() {
   const valid = !ev.failed && !ev.stuck && !actMiss && !fieldMiss;
   const passed = eveningPassed(ev);
   sound.play(passed ? "win" : "fail");
-  const r = record(base.id), spent = designCost(game.net), rho = ev.peak.rho;
+  const r = { ...record(base.id) }, spent = designCost(game.net), rho = ev.peak.rho;
   const visitors = base.custom ? 0 : plannedVisitors(base, scale);
   const simVis = base.custom ? 1 : Math.max(1, plannedSimVisitors(base, scale));
   const eff = spent / simVis, epv = base.custom ? 0 : costPerVisitor(spent, base, scale);
@@ -222,19 +249,21 @@ function showResult() {
   if (!base.custom) {
     compareRoutes(ev, r);
     r.tries = [...r.tries, { score, cost: spent, scale, eff, rho, passed, medal: earned?.id || null, fail, boarded: train ? ev.boarded : undefined }].slice(-12);
-    // The site's best safe runs: up to thirty unique (design, scale) pairs.
+    // The site's best safe runs: unique (design, scale) pairs.
     const board = boardOf(base.id);
+    const netJson = valid ? saveNetwork(game.net) : null;
     if (valid) {
-      const netJson = saveNetwork(game.net);
       const entry = { score, cost: spent, scale, eff, rho, medal: earned?.id || null, net: netJson };
       const same = board.find(b => b.net === netJson && (b.scale || 1) === scale);
-      if (!same) { board.push(entry); board.sort((a, b) => a.eff - b.eff || b.scale - a.scale || b.score - a.score); board.splice(30); }
-      store.set(`cc2-brd-${base.id}`, board);
+      if (!same) store.set(`cc2-brd-${base.id}`, shownRuns([...board, entry]));
     }
     // Unified records per site: lowest €/visitor, biggest safe crowd, calmest, and highest score.
     if (passed) {
-      const saved = { net: saveNetwork(game.net), scale };
-      r.nets = r.nets || {};
+      const saved = { net: netJson, scale };
+      // Expand any deduplicated references before mutating so overwritten keys never leave dangling refs.
+      const nets = {};
+      if (r.nets) for (const k of Object.keys(r.nets)) { const got = recordNet(r, k); if (got) nets[k] = got; }
+      r.nets = nets;
       if (newMedal) { r.medal = earned.id; r.nets.medal = saved; }
       if (!(r.eff <= eff)) { r.eff = eff; r.effCost = spent; r.effScale = scale; fresh.push("eff"); }
       if (!r.crowd || scale > r.crowd || (scale === r.crowd && eff < (r.crowdEff ?? Infinity))) {
@@ -243,6 +272,7 @@ function showResult() {
       if (!(r.calm <= rho)) { r.calm = rho; fresh.push("calm"); }
       if (!r.passed || score > r.best) { r.best = score; fresh.push("best"); }
       for (const k of fresh) r.nets[k] = saved;
+      dedupRecordNets(r);
     } else if (!r.passed && valid) r.best = Math.max(r.best, Math.round(score / scale));
     r.passed = r.passed || passed;
     store.set(`cc2-rec-${base.id}`, r);
@@ -675,7 +705,7 @@ function renderSpark(ev) {
 
 // A record opens the layout (and crowd scale) that set it, as one step you can undo: from the ticket or from the terrain list.
 function openRecord(k) {
-  const saved = k === "limit" ? bestLimit(game.terrain.id).net : record(game.terrain.id).nets?.[k];
+  const saved = k === "limit" ? bestLimit(game.terrain.id).net : recordNet(record(game.terrain.id), k);
   const json = typeof saved === "string" ? saved : saved?.net;
   const scale = typeof saved === "object" && saved?.scale ? saved.scale : 1;
   openDesign(json, L(`The design of your "${RECORD_NAMES[k]}" record is back. You can undo this.`, `Het ontwerp van je record "${RECORD_NAMES[k]}" ligt er weer. Ongedaan maken kan.`), scale);
@@ -715,13 +745,7 @@ function renderTries(tries, t) {
 // The site's best safe evenings on the ticket, sorted by €/visitor, crowd, score or calm; each reopens its design and scale.
 let boardSort = "eff", boardView = [];
 function renderBoard() {
-  const by = {
-    eff: (a, b) => (a.eff ?? a.cost) - (b.eff ?? b.cost),
-    crowd: (a, b) => (b.scale || 1) - (a.scale || 1) || (a.eff ?? a.cost) - (b.eff ?? b.cost),
-    score: (a, b) => b.score - a.score,
-    calm: (a, b) => a.rho - b.rho,
-  }[boardSort];
-  boardView = [...boardOf(game.terrain.id)].sort(by).slice(0, 5);
+  boardView = bestRuns(boardOf(game.terrain.id), boardSort);
   const sorts = [["eff", "€/p"], ["crowd", "%"], ["score", "score"], ["calm", L("calm", "rust")]].map(([k, label]) => `<button data-s="${k}" class="${k === boardSort ? "on" : ""}">${label}</button>`).join("");
   $("rboard").innerHTML = boardView.length
     ? `<div class="kicker">${L("Best runs", "Beste avonden")} <span class="sorts">${sorts}</span></div>` + boardView.map((b, i) => {

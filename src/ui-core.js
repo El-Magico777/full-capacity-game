@@ -15,11 +15,95 @@ if (LANG === "nl") for (const el of document.querySelectorAll("[data-nl], [data-
   if (el.dataset.nlLabel) el.setAttribute("aria-label", el.dataset.nlLabel);
 }
 
-const store = {
-  aside: null,   // while a challenge is played: where what is kept of its site goes instead, by key (ui-challenge.js)
-  get(key, fallback) { try { const v = localStorage.getItem(this.aside?.[key] || key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem(this.aside?.[key] || key, JSON.stringify(value)); return true; } catch { return false; } },
-};
+const store = (() => {
+  const MISSING = Symbol("missing");
+  const cache = new Map();
+  let cacheLen = -1;
+  const sync = () => {
+    try {
+      const len = localStorage.length;
+      if (len !== cacheLen) { cache.clear(); cacheLen = len; }
+    } catch { cache.clear(); cacheLen = -1; }
+  };
+  if (typeof addEventListener === "function") {
+    addEventListener("storage", () => { cache.clear(); cacheLen = -1; });
+  }
+  const isQuotaError = e => !!e && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22 || e.code === 1014);
+  const isExpendable = k => k === "cc2-steps" || k.startsWith("cc2-brd-");
+  const removeKey = k => {
+    try { localStorage.removeItem(k); cache.delete(k); cacheLen = localStorage.length; } catch {}
+  };
+  const writeRaw = (k, raw) => {
+    localStorage.setItem(k, raw);
+    cacheLen = localStorage.length;
+  };
+  const tryEvictAndWrite = (key, realKey, raw) => {
+    // Never evict anything to save expendable history (undo steps or run boards).
+    if (isExpendable(key) || isExpendable(realKey)) return false;
+    // 1. Evict undo/redo history first (largest single expendable key).
+    if (localStorage.getItem("cc2-steps") !== null) {
+      removeKey("cc2-steps");
+      try { writeRaw(realKey, raw); return true; } catch (e) { if (!isQuotaError(e)) return false; }
+    }
+    // 2. Trim or evict run boards (cc2-brd-*): other sites first (largest first), current site last.
+    let curBrd = "";
+    try { if (game.terrain) curBrd = `cc2-brd-${game.terrain.id}`; } catch {}
+    const boards = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("cc2-brd-") && k !== realKey) {
+        boards.push({ k, size: (localStorage.getItem(k) || "").length, current: k === curBrd });
+      }
+    }
+    boards.sort((a, b) => (a.current - b.current) || (b.size - a.size));
+    // First trim large boards down to their top 3 entries; if still short of space, remove them.
+    for (const b of boards) {
+      try {
+        const arr = JSON.parse(localStorage.getItem(b.k) || "null");
+        if (Array.isArray(arr) && arr.length > 3) {
+          writeRaw(b.k, JSON.stringify(arr.slice(0, 3)));
+          cache.delete(b.k);
+          try { writeRaw(realKey, raw); return true; } catch (e) { if (!isQuotaError(e)) return false; }
+        }
+      } catch {}
+    }
+    for (const b of boards) {
+      removeKey(b.k);
+      try { writeRaw(realKey, raw); return true; } catch (e) { if (!isQuotaError(e)) return false; }
+    }
+    return false;
+  };
+  return {
+    aside: null,   // while a challenge is played: where what is kept of its site goes instead, by key (ui-challenge.js)
+    get(key, fallback) {
+      try {
+        sync();
+        const realKey = this.aside?.[key] || key;
+        if (cache.has(realKey)) {
+          const hit = cache.get(realKey);
+          return hit === MISSING ? fallback : hit;
+        }
+        const v = localStorage.getItem(realKey);
+        if (!v) { cache.set(realKey, MISSING); return fallback; }
+        const parsed = JSON.parse(v);
+        cache.set(realKey, parsed);
+        return parsed;
+      } catch { return fallback; }
+    },
+    set(key, value) {
+      try {
+        sync();
+        const realKey = this.aside?.[key] || key, raw = JSON.stringify(value);
+        try { writeRaw(realKey, raw); }
+        catch (e) { if (!isQuotaError(e) || !tryEvictAndWrite(key, realKey, raw)) return false; }
+        // Cache immutable primitives directly; invalidate objects/arrays so caller mutations never alias the cache.
+        if (value === null || typeof value !== "object") cache.set(realKey, value);
+        else cache.delete(realKey);
+        return true;
+      } catch { return false; }
+    },
+  };
+})();
 
 // A plaza is a tool per size, like the widths of a path: its tile shows what that size takes and costs.
 const plazaTool = (size, name) => ({ name, size, sub: `${perHour(PLAZAS[size].cap)} · € ${fmt(PLAZAS[size].price)}`, kind: "node",
@@ -241,6 +325,17 @@ function parseSnapshot(entry) {
 // Campaign sites have no hard budget ceiling; custom sites keep the budget their maker set.
 const budgetOf = () => game.terrain.custom ? game.terrain.budget : Infinity;
 const record = id => store.get(`cc2-rec-${id}`, { best: 0, tries: [], passed: false, medal: null });
+// Resolve a saved record network (supports legacy strings, { net, scale }, and deduplicated { ref, scale } entries).
+function recordNet(r, k) {
+  const entry = r?.nets?.[k];
+  if (!entry) return null;
+  if (typeof entry === "string") return { net: entry, scale: 1 };
+  if (entry.ref) {
+    const target = r.nets?.[entry.ref], net = typeof target === "string" ? target : target?.net;
+    return net ? { net, scale: entry.scale || 1 } : null;
+  }
+  return entry.net ? { net: entry.net, scale: entry.scale || 1 } : null;
+}
 const boardOf = id => store.get(`cc2-brd-${id}`, []);
 const passedAny = id => record(id).passed;
 const netKey = () => `cc2-net-${game.terrain.id}`;
@@ -293,7 +388,7 @@ function openTerrain(i, t = TERRAINS[i], from = null) {
   game.net = saved || newNetwork(t);
   // the steps of the terrain that was open last come back with it, so undo still works after a reload
   const steps = store.get("cc2-steps", {}), mine = saved && steps.id === t.id;
-  game.undo = mine ? steps.undo : []; game.redo = mine ? steps.redo : []; game.ev = null;
+  game.undo = mine ? [...steps.undo] : []; game.redo = mine ? [...steps.redo] : []; game.ev = null;
   const draft = !saved && !challenge && !t.custom && t.easyStart && easyDraft(t);
   if (draft) { game.undo.push(snapshotState()); game.net = draft; }
   openFirst(saved);
@@ -319,6 +414,7 @@ function openTerrain(i, t = TERRAINS[i], from = null) {
 const set = (obj, key, value) => { if (obj[key] !== value) obj[key] = value; };
 
 function setMode(mode) {
+  if (game.mode === "build" && mode !== "build") flushSteps();
   const betweenParts = mode === "result" && game.part !== null && !game.ev.done;
   if (mode !== "evening" && mode !== "computing" && !betweenParts) closePlayback();
   resetRoutes();

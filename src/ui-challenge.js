@@ -23,6 +23,7 @@ const askWords = c => isFull(c) ? L("Can you do it for less?") : L("Can you hold
 
 // Called whenever a site, the builder or the title screen opens: with the challenge that is played there, or null.
 function setChallenge(c) {
+  flushSteps();   // the steps not kept yet belong to the site and the challenge that are open now
   if (challenge && !c && location.hash.startsWith("#challenge=")) history.replaceState(null, "", location.pathname + location.search);
   challenge = c;
   store.aside = c && Object.fromEntries([`net-${c.site}`, `rec-${c.site}`, `brd-${c.site}`, "steps"].map(k => ["cc2-" + k, `cc2-challenge-${c.key}-${k.slice(0, 3)}`]));
