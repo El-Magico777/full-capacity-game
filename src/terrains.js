@@ -16,15 +16,23 @@ const LOCALE = L("en-US", "nl-NL");
 // station, fort, stand, finish, huts, or rail for tracks. Also for the 3D view only: winter (snow on the squares and
 // roofs); decor, what stands only to look at (see buildGround in src/view3d/site.js); and the look of a place: a
 // stage's (stable, choir), a food court's (chalet, beer, fries, bagdrop) or a hall's (see PAVILIONS in props.js), or
-// a stage's ground ("sand").
+// a stage's ground ("sand"). The ground is grass, or city, beach or harbour.
+// scenery gives one site its own place, also for the 3D view only:
+//   grass, patch: what grows there and what grows in patches on it, each [colour, how much of it shows]; rows: how deep
+//   the rows of a mown field show; leaves: three colours for the trees; trees: the share of the usual trees [inside,
+//   outside the fence]; orchard: trees in rows; bales: how many bales of straw, never on what the player builds
+//   woods, fields: the share of each in the country round it; crops or bulbs: the colours of those fields
+//   sights: what stands outside the fence (SIGHTS in props.js); basin: the water of a harbour; quiet: the share of the
+//   fence without the crew's vans; roof: the colour of the stage roof; cloud: how grey the sky is, 0 to 1
 const EVENING_MINUTES = 20;
 
 const campaignSites = [
   {
     id: "het-knelpunt",
     startHour: 14,
+    scenery: { leaves: ["#f3b6cb", "#fbe3ea", "#e58fb0"], orchard: true, trees: [0.3, 0.75], quiet: 0.6, roof: "#e9e2d2" },
     name: L("The bottleneck", "Het knelpunt"),
-    story: L("Connect South entrance and the picnic area. After the opening act, the picnic crowd heads to the stage. Both gates must handle the rush home.", "Sluit Ingang zuid en het picknickveld aan. Na het voorprogramma loopt het publiek van het picknickveld naar het podium. Bij vertrek moeten beide ingangen de drukte aankunnen."),
+    story: L("The orchard is in bloom. Connect South entrance and the picnic area. After the opening act, the picnic crowd heads to the stage. Both gates must handle the rush home.", "De boomgaard staat in bloei. Sluit Ingang zuid en het picknickveld aan. Na het voorprogramma loopt het publiek van het picknickveld naar het podium. Bij vertrek moeten beide ingangen de drukte aankunnen."),
     tool: { name: L("Build and widen", "Bouwen en verbreden"), text: L("Choose Path. Drag from a white dot to the existing path to join it. Choose Wide path and click a stretch to widen it. Save money for the part both crowds share.", "Kies Pad. Sleep van een witte stip naar het bestaande pad om ze te verbinden. Kies Breed pad en klik op een stuk pad om het te verbreden. Houd geld over voor het deel dat beide groepen gebruiken.") },
     lesson: { title: L("Find the bottleneck", "Zoek het knelpunt"), text: L("A site is as strong as its narrowest stretch. Where busy routes meet, one path must carry everyone at once. Widen that stretch, or give one crowd its own way around it. Widening any other stretch changes nothing.", "De smalste plek bepaalt hoeveel mensen erdoor kunnen. Waar drukke routes samenkomen kan één pad alle bezoekers tegelijk krijgen. Geef juist daar ruimte of verdeel de stroom.") },
     hints: [
@@ -63,6 +71,7 @@ const campaignSites = [
   {
     id: "eerste-avond",
     startHour: 19,
+    scenery: { grass: ["#b5b768", 0.7], patch: ["#dba75a", 0.6], leaves: ["#d08a35", "#d9ad45", "#a87a42"], woods: 0.8, fields: 0, trees: [0.8, 1.6] },
     lesson: { title: L("Keep the walkway clear", "Hou de looproute vrij"), text: L("A food queue can also hold up people walking to the stage. Give the queue its own path, or serve more people at once.", "Een rij voor eten kan ook bezoekers ophouden die naar het podium lopen. Geef de rij een eigen pad of help meer mensen tegelijk.") },
     hints: [
       { text: L("Before the main act, look where the fries queue stands. Can people still get past it to the stage?", "Kijk voor de hoofdact waar de frietrij staat. Kunnen mensen er nog langs naar het podium?"), at: [72, 66] },
@@ -70,7 +79,7 @@ const campaignSites = [
       { text: L("Connect the fries stand to the bend with a slanted side path. Click the stand once with Extra counter to shorten the queue.", "Sluit de frietkraam met een schuin zijpad aan op de bocht. Klik met Extra balie één keer op de kraam om de rij korter te maken."), at: [72, 66] },
     ],
     name: L("First evening", "Eerste avond"),
-    story: L("Fans enter from the west. Some head straight to Meadow stage. Others stop for fries first. Keep the queue clear of the route to the show."),
+    story: L("An autumn evening in the woods. Fans enter from the west. Some head straight to Meadow stage. Others stop for fries first. Keep the queue clear of the route to the show."),
     tool: { name: L("Path and extra counter", "Pad en extra balie"), text: L("Drag from West entrance to the edge of the audience field at Meadow stage. Connect the fries stand too. Extra counter lets the stand serve more people at once.") },
     budget: 7500,
     goal: 8250,
@@ -98,9 +107,11 @@ const campaignSites = [
   },
   {
     id: "vol-veld",
-    startHour: 13,
+    startHour: 16,
+    scenery: { grass: ["#ffeab0", 1], patch: ["#f7d98c", 0.6], rows: 0.25, bales: 60, trees: [0.12, 0.3], woods: 0.06, fields: 0.7, crops: ["#c9a24a", "#b08c42", "#7f8a3e"], quiet: 0.7, roof: "#8a5a3c",
+      sights: [{ kind: "barn", x0: 18, y0: -34, x1: 52, y1: -18 }, { kind: "barn", x0: 58, y0: -32, x1: 78, y1: -20 }, { kind: "silo", x0: 9, y0: -27, x1: 15, y1: -21 }, { kind: "silo", x0: 2, y0: -27, x1: 8, y1: -21 }] },
     name: L("Full field", "Vol veld"),
-    story: L("Fans arrive in two waves for the opening act and the headliner. Everyone leaves together. End paths on the field edge to open the fence. The first opening is free. Each extra opening costs €1,500."),
+    story: L("The wheat is in, so the farm has room for a concert. Fans arrive in two waves for the opening act and the headliner. Everyone leaves together. End paths on the field edge to open the fence. The first opening is free. Each extra opening costs €1,500."),
     tool: { name: L("Meadow entrances", "Ingangen van de weide"), text: L("Spread openings around the field. A wide path needs enough room at the fence for people to get through.") },
     lesson: { title: L("A full field needs more than one entrance", "Een vol veld heeft meer dan één ingang"), text: L("A meadow with thousands of people does not fill or empty through one opening. Openings on different sides spread the crowd, so it gets packed nowhere. Also give the busiest opening a path that can carry it.", "Een weide met duizenden mensen loopt niet vol of leeg door één opening. Openingen aan verschillende kanten verdelen het publiek, en dan dringt het nergens. Geef de drukste opening ook een pad dat het aankan.") },
     hints: [
@@ -137,14 +148,16 @@ const campaignSites = [
   {
     id: "de-rij",
     startHour: 11,
+    ground: "harbour",
+    scenery: { cloud: 0.55, basin: { x0: -10, y0: -200, x1: 170, y1: -14 }, roof: "#5f7f8c", sights: [{ kind: "ship", x0: 6, y0: -33, x1: 118, y1: -16 }, { kind: "crane", x0: 34, y0: -13, x1: 46, y1: -6 }, { kind: "crane", x0: 88, y0: -13, x1: 100, y1: -6 }] },
     lesson: { title: L("A queue on the walkway blocks everyone", "Een rij op de looproute blokkeert iedereen"), text: L("A queue on a busy path slows everyone walking past. An extra counter shortens the queue, but it still stands on the path. Barriers beside the stand, or a long side path of its own, take the queue off the route.", "Een rij op een druk pad vertraagt ook voorbijgangers. Een extra balie maakt de rij korter, maar haalt haar niet van het pad. Dat kan met hekken naast de kraam of een eigen zijpad.") },
     hints: [
-      { text: L("Look where the food court queue stands while visitors walk to the meadow.", "Kijk waar de rij van het eetplein staat als bezoekers naar de weide lopen."), at: [69, 35] },
-      { text: L("Place toilets just northwest of the Meadow stage entrance. Lay a straight path from West entrance to Meadow stage."), at: [107, 33] },
+      { text: L("Look where the food court queue stands while visitors walk to the stage.", "Kijk waar de rij van het eetplein staat als bezoekers naar het podium lopen."), at: [69, 35] },
+      { text: L("Place toilets just northwest of the Quay stage entrance. Lay a straight path from West entrance to Quay stage."), at: [107, 33] },
       { text: L("Connect the food court and the toilets to the main path with straight side paths. Drag a Queue pen beside that side path, so the queue stays off the main path. Add one extra counter so everyone is served in time."), at: [69, 35] },
     ],
     name: L("The queue", "De rij"),
-    story: L("The food court cooks to order at three slow counters. The lunch crowd comes first, and its queue lasts most of the afternoon. From 11:36 everyone bound for Meadow stage has to get past it. At the break before the main act, fans rush to the toilets while diners and late arrivals head to the field."),
+    story: L("A food festival on the quay. The food court cooks to order at three slow counters. The lunch crowd comes first, and its queue lasts most of the afternoon. From 11:36 everyone bound for Quay stage has to get past it. At the break before the main act, fans rush to the toilets while diners and late arrivals head to the stage."),
     tool: { name: L("Toilets and queue pen"), text: L("Place a toilet block and connect it. Drag a Queue pen beside the path to a food court or toilets, and people wait in there instead of on the path. Drag it longer or deeper to hold more people.") },
     budget: 11000,
     goal: 14350,
@@ -152,7 +165,7 @@ const campaignSites = [
     tools: ["narrow", "wide", "toilet", "counter", "zigzag"],
     places: [
       { id: "west", kind: "gate", name: L("West entrance", "Ingang west"), x: 14, y: 45, color: "#2f6fdc", label: [12, 36] },
-      { id: "weide", kind: "stage", name: L("Meadow stage"), x: 114, y: 45, color: "#e0457b", label: [130, 82],
+      { id: "weide", kind: "stage", name: L("Quay stage"), x: 114, y: 45, color: "#e0457b", label: [130, 82],
         stage: { x0: 146, y0: 20, x1: 154, y1: 70 }, field: { x0: 118, y0: 18, x1: 143, y1: 72 } },
       { id: "eten", kind: "food", name: L("Food court", "Eetplein"), x: 69, y: 35, color: "#e8833a", label: [43, 26], area: { x0: 57, y0: 18, x1: 81, y1: 30 }, serve: 105, counters: 3 },
     ],
@@ -179,6 +192,7 @@ const campaignSites = [
   {
     id: "twee-kanten-op",
     startHour: 12,
+    scenery: { bulbs: ["#f5c400", "#d6317f", "#f3efe2", "#6a2fb0", "#f07a12"], trees: [0.3, 0.3], woods: 0.03, fields: 0.85, quiet: 0.8 },
     lesson: { title: L("Counterflow halves a path", "Tegenstroom halveert een pad"), text: L("Two flows that walk through each other keep having to step aside. Together they get much less far than one flow in one direction. Split there and back: with a fence on a wide path, or with two one-way paths.", "Twee stromen die door elkaar heen lopen, moeten steeds uitwijken. Samen komen ze veel minder ver dan één stroom in één richting. Scheid heen en terug: met een hek op een breed pad, of met twee paden in eenrichting.") },
     hints: [
       { text: L("Follow fans walking from Stage to Picnic area. Where do they meet fans walking back?"), at: [80, 50] },
@@ -191,7 +205,7 @@ const campaignSites = [
       { text: L("Put One-way on both routes in opposite directions so the crowds never meet. Connect West entrance to Stage with narrow paths south of the field."), at: [77, 55] },
     ],
     name: L("Both ways", "Twee kanten op"),
-    story: L("At the break between acts, fans pour across the dam to the picnic area while others head back for the main act. The strip of dry land between the two stretches of water is the only crossing. Build a path that works in both directions."),
+    story: L("The bulb fields are in flower. At the break between acts, fans pour across the dam to the picnic area while others head back for the main act. The strip of dry land between the two stretches of water is the only crossing. Build a path that works in both directions."),
     tool: { name: L("One-way and divider", "Eenrichting en scheiding"), text: L("Use Divider on a wide path to separate the two directions. Or lay two paths and use One-way on each. Click again to reverse the arrows.") },
     budget: 8800,
     goal: 26800,
@@ -222,7 +236,8 @@ const campaignSites = [
   },
   {
     id: "het-plein",
-    startHour: 12,
+    startHour: 14,
+    scenery: { grass: ["#d2cb94", 0.8], patch: ["#d3a3c6", 0.85], leaves: ["#4f6b3c", "#5f7a44", "#7d8450"], trees: [0.35, 0.5], woods: 0.4, fields: 0, quiet: 0.5, roof: "#d8d2c2" },
     lesson: { title: L("Crossing flows go better round a circle", "Kruisende stromen draaien beter rond"), text: L("At a junction one flow must always wait until the other has passed, and a crowd is bad at that. On a round plaza all flows go the same way and merge, like traffic on a roundabout. A small plaza is the cheapest circle. A ring of wide one-way paths costs a little more and keeps people moving better.", "Op een kruising moet steeds een stroom wachten tot de andere voorbij is, en dat lukt een menigte slecht. Op een rond plein lopen alle stromen in één richting mee en voegen ze in, net als verkeer op een rotonde. Een klein plein is de goedkoopste cirkel. Een ring van brede paden in één richting kost iets meer en houdt de mensen beter in beweging.") },
     hints: [
       { text: L("Trace Campsite to Picnic area and West entrance to Stage. Where do the routes cross?"), at: [80, 46] },
@@ -235,7 +250,7 @@ const campaignSites = [
       { text: L("Pick Small plaza and click the four-way junction. Keep all four paths narrow."), at: [80, 46] },
     ],
     name: L("The plaza", "Het plein"),
-    story: L("Campers head north for food as fans from West entrance head east to the stage. Both groups arrive together. Where can their paths cross without holding each other up?"),
+    story: L("A festival weekend on the heath. Campers head north for food as fans from West entrance head east to the stage. Both groups arrive together. Where can their paths cross without holding each other up?"),
     tool: { name: L("Plaza", "Plein"), text: L("Join the paths first. Then choose Plaza and click the junction. Everyone walks around the centre in the same direction.") },
     budget: 12700,
     // by hand, not 93% of the hint design: the hint is the lean small plaza of par, and the goal leaves it about 2% room
@@ -886,7 +901,7 @@ const campaignSites = [
     name: L("The trade fair", "De beurs"),
     w: 240, h: 135, ground: "city",
     startHour: 10,
-    story: L("Visitors arrive by bus, tram and car. At 11:30 they head for the opening talk. At 12:18 lunch starts. A heavy wave moves east through the passage between Conference hall and Food court while a smaller crowd walks back. The passage is too tight for a boulevard."),
+    story: L("Visitors arrive by bus, tram and car. Lunch starts at 12:18, after the opening talk. A heavy wave then moves east between Conference hall and Food court while a smaller crowd walks back. That passage is too tight for a boulevard."),
     tool: { name: L("Waves", "Golven"), text: L("You have all the tools. This fair needs routes for its busiest minutes: arriving, the walk to the talk and the uneven lunch clash after it.") },
     lesson: { title: L("Match the lanes to the lunch wave", "Pas de stroken aan de lunchdrukte aan"), text: L("At 12:18 both the conference crowd and the Hall 1 wave move east while a smaller stream heads west. Left to mix, the two streams lock each other in the tight passage, and two lanes are too few for the wave. Three lanes east and one west clear the clash without extra path cost. A one-way ring past Hall 2 does the same for a little more.", "Om 12:18 gaan de congresbezoekers en de mensen uit Hall 1 naar het oosten. Een kleinere stroom wil de andere kant op. Geef de lunchdrukte meer ruimte dan de tegenstroom en vergelijk met een ring langs Hall 2.") },
     hints: [
@@ -1724,7 +1739,7 @@ const approaches = {
 for (const t of TERRAINS) {
   if (!approaches[t.id]) continue;
   t.places = t.places.map(p => ({ ...p }));
-  t.story += L(" The paths to ticket checks are in place. Keep a way back to transport for people leaving. They skip the scan.");
+  t.tool = { ...t.tool, text: t.tool.text + L(" The paths to ticket checks are in place. Keep a way back to transport for people leaving. They skip the scan.") };
   for (const [id, [x, y]] of Object.entries(approaches[t.id])) {
     const gate = t.places.find(p => p.id === id), arrival = id + "-arrival";
     const stop = { ingang: L("Bus"), noord: L("North bus stop"), zuid: L("South bus stop") }[id];

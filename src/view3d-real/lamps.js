@@ -85,6 +85,8 @@ void main() {
   gl_FragColor = vec4(e * (1.0 - 0.93 * dark), e, 0.0, 1.0);
 }` });
   let top = null, low = null, vis = null;
+  // one thing drawn with each of the shaders of bakeShadows, so that look.js can make them in time
+  const plane = new THREE.PlaneGeometry(1, 1), painters = [new THREE.Mesh(plane, heightMaterial), new THREE.InstancedMesh(plane, heightMaterial, 1), new THREE.Mesh(plane, visMaterial)];
   // scene: what stands on the site; camera: straight down over the box of the light map
   function bakeShadows(scene, camera, res) {
     if (!box || !list.length) return;
@@ -121,5 +123,5 @@ void main() {
     renderer.shadowMap.needsUpdate = auto;
     uniforms.uVis.value = vis.texture;
   }
-  return { setLamps, bakeShadows, sendShows };
+  return { setLamps, bakeShadows, sendShows, painters };
 }

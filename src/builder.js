@@ -753,28 +753,34 @@ addEventListener("pointerdown", e => {
   else if (tool === "erase") { if (hit) removeThing(hit); }
   // a place tool on a place picks it up, as the select tool picks up anything that moves
   else if (hit && (tool === "select" || hit.kind === "place")) { select(hit); if (hit.kind !== "path") builder.drag = { move: hit, start: [x, y], at: [x, y] }; }
-  else if (tool === "select") select(null);
+  else if (tool === "select") builder.drag = { pan: true, sx: e.clientX, sy: e.clientY, moved: false, button: 0 };   // open ground moves the map; a click there selects nothing
   else addPlace(tool, x, y);
 }, true);
 addEventListener("pointermove", e => {
   if (game.mode !== "builder") return;
   const d = builder.drag;
-  if (!stage.contains(e.target) && !d) { builder.hover = null; return; }
+  trackEdge(e, false);
+  if (!stage.contains(e.target) && !d) { builder.hover = builder.pointer = null; return; }
   e.stopPropagation();
-  const [x, y] = toW(e.clientX, e.clientY);
+  builder.pointer = [e.clientX, e.clientY];
+  if (d && d.pan) cameraDrag(d, e);
+  builderPointTo(e.clientX, e.clientY);
+}, true);
+// The pointer at a page point. Also when the view moves under a still pointer.
+function builderPointTo(sx, sy) {
+  const d = builder.drag, [x, y] = toW(sx, sy);
   builder.hover = [x, y];
   if (!d) return;
-  if (d.pan) cameraDrag(d, e);
-  else if (d.path) d.b = snapPoint(game.net, x, y, snapReach(x, y));
+  if (d.path) d.b = snapPoint(game.net, x, y, snapReach(x, y));
   else if (d.tool) { d.x1 = x; d.y1 = y; }
   else if (d.move) d.at = [x, y];
-}, true);
+}
 addEventListener("pointerup", e => {
   if (game.mode !== "builder" || !builder.drag) return;
   e.stopPropagation();
   const d = builder.drag, [x, y] = toW(e.clientX, e.clientY);
   builder.drag = null;
-  if (d.pan) { if (!d.moved && d.button === 2) { const hit = thingAt(x, y); if (hit) removeThing(hit); } return; }
+  if (d.pan) { if (!d.moved && d.button === 2) { const hit = thingAt(x, y); if (hit) removeThing(hit); } if (!d.moved && d.button === 0) select(null); return; }
   if (d.path) {
     // a click on a path makes it this kind
     if (dist(x, y, ...d.start) < 1.5) { const i = pathAt(builder.site, x, y); if (i >= 0) { const why = pathTrouble(builder.site, { ...builder.site.paths[i], kind: builder.tool }); if (why) refuse(why); else siteEdit(s => { s.paths[i].kind = builder.tool; }, { ground: "again" }); } return; }

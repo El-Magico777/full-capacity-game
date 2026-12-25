@@ -29,6 +29,8 @@ function materials(renderer) {
     paving: made(0x938b7e, "setts"), pavement: made(0xa39d91, "setts"), quay: made(0x8e887d, "stone"),
     // the same setts under a dusting of snow, in a winter town
     snow: made(0xbcc1c5, "setts"),
+    // a harbour: the concrete of its quay
+    concrete: made(0x75777a, "plaster"), joint: lambert(0x5c5e60),
     kerb: lambert(0xcfcbc1), asphalt: made(0x56585b, "asphalt"), roofs: lambert(0x5f5a54),
     // a beach: dry sand and the wet sand along the sea
     sand: made(0xe2c793, "ripples"), wetSand: made(0xb8a07a, "ripples"),
@@ -68,7 +70,7 @@ function materials(renderer) {
 export const surfaces = renderer => {
   const F = materials(renderer);
   return [[F.grass, "grass"], [F.meadow, "meadow"], [F.polder, "meadow"], [F.path, "path"], [F.pathEdge, "path"], [F.gravel, "path"], [P.M.leaves, "leaves"],
-    [F.boardwalk, "paving"], [F.timberEdge, "paving"], [F.paving, "paving"], [F.snow, "snow"], [F.pavement, "paving"], [F.quay, "paving"], [F.asphalt, "paving"], [F.chips, "paving"], [F.decking, "paving"], [F.roofs, "paving"], [F.sand, "sand"], [F.wetSand, "sand"], [F.pitch, "pitch"],
+    [F.boardwalk, "paving"], [F.timberEdge, "paving"], [F.paving, "paving"], [F.snow, "snow"], [F.pavement, "paving"], [F.quay, "paving"], [F.asphalt, "paving"], [F.concrete, "paving"], [F.chips, "paving"], [F.decking, "paving"], [F.roofs, "paving"], [F.sand, "sand"], [F.wetSand, "sand"], [F.pitch, "pitch"],
     [F.walk, "paving"], [F.water, "water"], [F.damWater, "water"], [F.shallow, "surf"], [F.bank, "bank"], [F.polderBank, "bank"]];
 };
 
@@ -188,21 +190,26 @@ function canalCourt(s, w, seed) {
 // works: the crew's kit that stands on the site where nothing is built ([make, x, z, radius, dx, dz]).
 // A winter terrain has snow on its squares and roofs.
 export function buildGround(terrain, renderer) {
-  const F = materials(renderer), s = part(), live = [], city = terrain.ground === "city", beach = terrain.ground === "beach", winter = terrain.winter;
+  const F = materials(renderer), s = part(), live = [], city = terrain.ground === "city", beach = terrain.ground === "beach", harbour = terrain.ground === "harbour", winter = terrain.winter, scenery = terrain.scenery || {};
   Object.assign(s, { stages: [], train: null, labels: [], signs: new Map(), covers: [], pitches: [], trees: [], bare: [], water: waterOn(terrain) });
   const add = s.add;
   {
     // far out under the haze, so the ground meets the sky without an edge
     const g = new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - 0.5) * 6000, (uv.getY(i) - 0.5) * 6000);
-    const ground = new THREE.Mesh(g, city ? F.roofs : beach ? F.sand : F.grass); ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true;
+    const ground = new THREE.Mesh(g, city ? F.roofs : beach ? F.sand : harbour ? F.concrete : F.grass); ground.position.set(W / 2, 0, H / 2); ground.receiveShadow = true;
     add(ground);
   }
   const grass = terrain.id === "twee-kanten-op" ? F.polder : F.meadow;
-  s.rect(winter ? F.snow : city ? F.paving : beach ? F.sand : grass, 0.008, { x0: 0, y0: 0, x1: W, y1: H });
+  s.rect(winter ? F.snow : city ? F.paving : beach ? F.sand : harbour ? F.concrete : grass, 0.008, { x0: 0, y0: 0, x1: W, y1: H });
+  // the slabs of the quay
+  if (harbour) {
+    for (let x = 10; x < W; x += 10) s.strip(F.joint, 0.012, x, 0, x, H, 0.14);
+    for (let y = 10; y < H; y += 10) s.strip(F.joint, 0.012, 0, y, W, y, 0.14);
+  }
 
   // the water, running on past the edge; in a city between stone quays, the sea of a beach without a bank
-  const water = s.water, bank = city ? F.quay : beach ? F.wetSand : F.bank;
+  const water = s.water, bank = city || harbour ? F.quay : beach ? F.wetSand : F.bank;
   for (const w of water) {
     if (w.kind === "rect") {
       const vertical = w.x1 - w.x0 < w.y1 - w.y0;
@@ -330,6 +337,7 @@ export function buildGround(terrain, renderer) {
     // a landmark turns its tower or front towards the middle of the site
     const made = terrain.id === "de-sluiproute" && w.look === "civic" ? P.winterSquare(bw, bd, w.x0 < W / 2)
       : w.look ? P.landmark(w.look, bw, bd, h, W / 2 - (w.x0 + w.x1) / 2, H / 2 - (w.y0 + w.y1) / 2)
+      : harbour ? P.containers(bw, bd, 1, Math.round(w.x0 + w.y0))
       : city && Math.min(bw, bd) >= 4 ? P.cityBlock(bw, bd, h, Math.round(w.x0 * 3 + w.y0 * 7)) : P.shed(bw, bd, h, Math.round(w.x0 + w.y0));
     add(place(made, w.x0, w.y0));
     // At night, reveal the warm stone fronts and cool towers on the island
@@ -451,7 +459,7 @@ export function buildGround(terrain, renderer) {
   function stage(p) {
     const spec = venueSpec(p), st = p.stage, f = p.field, dir = { east: [1, 0], west: [-1, 0], south: [0, 1], north: [0, -1] }[spec.side];
     const look = terrain.id === "protest" ? "rally" : terrain.id === "stadsloop" ? "awards" : p.look;
-    const made = P.stage({ width: spec.width, depth: spec.depth, color: p.color, look });
+    const made = P.stage({ width: spec.width, depth: spec.depth, color: p.color, look, roof: scenery.roof });
     add(place(made.group, (st.x0 + st.x1) / 2, (st.y0 + st.y1) / 2, ...dir));
     // cleared setts on a winter square, sand where a stage stands on a beach of its own
     if (winter || p.ground === "sand") s.rect(winter ? F.paving : F.sand, 0.015, f);
@@ -505,9 +513,9 @@ export function buildGround(terrain, renderer) {
   // towards its point. People eat standing where v is over deep - 4.5: only what is small stands there.
   function food(p) {
     const a = p.area, { len, deep, put } = courtFrame(p), seed = Math.round(a.x0 * 3 + a.y0);
-    const soft = !winter && !city && !beach, bar = p.look === "beer", stalls = p.serve || terrain.custom;
+    const soft = !winter && !city && !beach && !harbour, bar = p.look === "beer", stalls = p.serve || terrain.custom;
     const raised = (made, u, v, y = 0.1) => { made.position.y = y; put(made, u, v); };
-    if (soft) loose(F.chips, a, seed); else s.rect(winter ? F.snow : city ? F.paving : F.sand, 0.02, a);
+    if (soft) loose(F.chips, a, seed); else s.rect(winter ? F.snow : city ? F.paving : harbour ? F.asphalt : F.sand, 0.02, a);
     // trodden mud round the court (look.js setGround)
     if (soft) s.marks.push([(a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, 1, 0, (a.x1 - a.x0) / 2, (a.y1 - a.y0) / 2, 3, 0, 0.5, 0, 0, 0.45]);
     if (p.look === "bagdrop") put(P.bagPickup(len - 2, p.color), 1, 0.4);
@@ -628,7 +636,7 @@ export function buildGround(terrain, renderer) {
   // Tyres wear the meadow down to earth, with a soft fringe beyond the parked vehicles.
   function crewGround(r) {
     if (city || winter || beach) s.rect(F.gravel, 0.012, r);
-    else s.marks.push([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 1, 0, (r.x1 - r.x0) / 2, (r.y1 - r.y0) / 2, 2, 0, 0.88, 0, 0, 0.32]);
+    else if (!harbour) s.marks.push([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 1, 0, (r.x1 - r.x0) / 2, (r.y1 - r.y0) / 2, 2, 0, 0.88, 0, 0, 0.32]);
     s.bare.push(r);
   }
   if (!city && !beach) yards();
@@ -672,7 +680,7 @@ export function buildGround(terrain, renderer) {
           const seed = Math.floor(R() * 5);
           yard(a, len, 10, [[P.generator, 2, 4, 1, 0], [P.generator, 2, 6, 1, 0], [() => P.container(seed), 8.5, 4.5, 1, 0], [() => P.container(seed + 1), 8.5, 7.6, 1, 0],
             [P.flightCases, 13.5, 4, 1, 0], [P.flightCases, 13.5, 6.5, 1, 0], [P.lightTower, 16.5, 9.5, 1, 0], [() => P.van(seed), 19.5, 6.2, 0, 1], [() => P.van(seed + 2), 22.4, 6.2, 0, 1], [P.skip, 26, 4.5, 1, 0]]);
-        } else if (R() < 0.2) { a += 8 + R() * 12; continue; }
+        } else if (R() < (scenery.quiet ?? 0.2)) { a += 8 + R() * 12; continue; }
         else {
           const k = R(), seed = Math.floor(R() * 5);
           if (k < 0.3) {
@@ -744,7 +752,18 @@ export function buildGround(terrain, renderer) {
       }
     }
     for (const w of inside) { s.works.push(w); const [, x, y, r] = w; s.bare.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }); }
-    const area = city || beach ? 0 : (W + 80) * (H + 60) / (240 * 150);
+    // straw bales on a mown field, where nothing is built
+    for (let i = 0; i < (scenery.bales || 0); i++) {
+      const x = -34 + R() * (W + 68), y = -26 + R() * (H + 52), a = R() * 0.5;
+      if (!busy(x, y, 1.6)) s.works.push([P.bale, x, y, 1.6, Math.cos(a), Math.sin(a)]);
+    }
+    // how much of the usual trees stands inside and outside the fence; in an orchard they stand in rows
+    const [within, around] = scenery.trees || [1, 1];
+    if (scenery.orchard) for (let y = -30; y < H + 30; y += 9) for (let x = -40; x < W + 40; x += 7) {
+      const outside = x < -3 || y < -3 || x > W + 3 || y > H + 3;
+      if (R() < (outside ? around : within) && !busy(x, y, 2.4) && (outside || x > 4 && y > 4 && x < W - 4 && y < H - 4)) s.trees.push([x + R(), y + R(), 2.3, 5 + R()]);
+    }
+    const area = city || beach || harbour || scenery.orchard ? 0 : (W + 80) * (H + 60) / (240 * 150);
     // Where the player may move a place, a tree that does not fit still takes its random height, so the others stay put.
     const steady = terrain.places.some(p => p.movable);
     for (let c = 0; c < 46 * area; c++) {
@@ -753,7 +772,7 @@ export function buildGround(terrain, renderer) {
         const x = cx + (R() - 0.5) * 16, y = cy + (R() - 0.5) * 11, big = R() > 0.3, r = big ? 2 + R() * 2 : 0.9 + R() * 0.6;
         const outside = x < -1 || y < -1 || x > W + 1 || y > H + 1;
         const fits = !busy(x, y, r) && (outside || x > 2 && y > 2 && x < W - 2 && y < H - 2), h = big && (fits || steady) ? r * 2.6 + R() * 3 : r * 1.4;
-        if (fits) s.trees.push([x, y, r, h]);
+        if (fits && (!scenery.trees || R() < (outside ? around : within))) s.trees.push([x, y, r, h]);
       }
     }
     // Check nearby plots only after generating the usual groves. Adding
@@ -781,7 +800,7 @@ export function buildGround(terrain, renderer) {
 export function buildNetwork(terrain, net, ground, renderer) {
   const F = materials(renderer), s = part(), trees = [], gates = [], clear = [];   // clear: [x, y, r] where no tree stands
   const beach = terrain.ground === "beach";
-  const city = terrain.ground === "city";
+  const city = terrain.ground === "city" || terrain.ground === "harbour";   // both are paved
   const path = beach ? F.boardwalk : city ? F.walk : F.path, pathEdge = beach ? F.timberEdge : city ? F.walkEdge : F.pathEdge;
   Object.assign(s, { doors: new Map(), labels: [], bridges: [], screens: [] });
   const add = s.add;

@@ -6,7 +6,15 @@ import { unpacked } from "../view3d/glb.js";
 import { picture } from "./files.js";
 
 const url = name => `assets/real/${name}`;
-const [{ models, sheet }, file] = await Promise.all([fetch(url("kit.json")).then(r => r.json()), unpacked(url("kit.bin.gz"))]);
+// The backdrop of a first visit and the first site are there without the whole file: they use nothing but its beginning,
+// which is a file of its own. All other sites wait for the rest.
+const SMALL = ["de-onderdoorgang", "het-knelpunt"], all = unpacked(url("kit.bin.gz"));
+let [{ models, sheet }, file] = await Promise.all([fetch(url("kit.json")).then(r => r.json()), SMALL.includes(game.terrain?.id) ? unpacked(url("kit_first.bin.gz")) : all]);
+let lacking = false;   // something was asked for that is not there yet
+// Once the whole file is in: whether what stands on the site has to be built again.
+export const kitComplete = all.then(whole => { file = whole; return lacking; });
+const nothing = { g: new THREE.BufferGeometry(), flags: [] };
+for (const [name, n] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]]) nothing.g.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n));
 function sheetOf(name, color) {
   const t = picture(new THREE.Texture(), url(name));
   t.flipY = false; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -28,6 +36,7 @@ KIT.customProgramCacheKey = () => "kit";
 const plain = new Map(), variants = new Map();
 function modelOf(name) {
   if (!plain.has(name)) {
+    if (models[name].i + models[name].indices * 2 > file.byteLength) { lacking = true; return nothing; }
     const m = models[name], n = m.count, p = new Int16Array(file, m.p, n * 3), u = new Uint16Array(file, m.uv, n * 2), d = new Int8Array(file, m.n, n * 3);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(p, v => v / 32767 * m.scale), 3));

@@ -270,7 +270,7 @@ function drawFlowArc(points, color, width, dashed, label, opacity = 0.92, prio =
   if (!d) return;
   const op = opacity < 1 ? ` opacity="${opacity}"` : "";
   marked.out.push(`<path d="${d}" stroke-linecap="round" stroke-linejoin="round" ${ink(EDGE, width + 2.4)}${op}/>`);
-  marked.out.push(`<path d="${d}" stroke-linecap="round" stroke-linejoin="round" ${ink(color, width, dashed ? "7 5" : "")}${op}/>`);
+  marked.out.push(`<path d="${d}" stroke-linecap="round" stroke-linejoin="round" ${ink(color, width, dashed ? `7 ${(width + 3).toFixed(1)}` : "")}${op}/>`);
   const mid = Math.floor(points.length * 0.54), a = points[Math.max(0, mid - 1)], b = points[Math.min(points.length - 1, mid + 1)];
   const l = dist(a[0], a[1], b[0], b[1]);
   if (l > 0.1) markArrowHead(points[mid][0], points[mid][1], (b[0] - a[0]) / l, (b[1] - a[1]) / l, Math.max(8, width * 2.6), color, 0, opacity);

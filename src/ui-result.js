@@ -104,7 +104,7 @@ function causeText(cause, at) {
   if (game.terrain.id === "het-voorplein" && cause.why !== "queue" && game.ev.crossing?.route.flow.to === "metro")
     return L("Passengers changing to Metro share the approach with fans. Give them a path that avoids the ticket queue.", "Overstappers naar Metro lopen tussen de fans. Geef ze een pad buiten de rij voor de controle om.");
   if (game.terrain.id === "de-rij" && !game.net.pens.some(q => q.place === "eten") && !game.ev.adj.get("eten")?.some(o => edgeLength(game.net, o.e) > 15))
-    return L("The queue for Food court stood on the walkway, and everyone bound for Meadow stage had to squeeze past it. Click Food court with Queue pen to take the queue off the path, or give it a long side path of its own.", "De rij voor Food court stond op het pad en hinderde bezoekers van Meadow stage. Zet de rij achter een hek naast het pad of geef de rij een lang zijpad.");
+    return L("The queue for Food court stood on the walkway, and everyone bound for Quay stage had to squeeze past it. Click Food court with Queue pen to take the queue off the path, or give it a long side path of its own.", "De rij voor Food court stond op het pad en hinderde bezoekers van Quay stage. Zet de rij achter een hek naast het pad of geef de rij een lang zijpad.");
   // the march advice is for the march: trouble when everyone goes home has other causes
   if (game.terrain.id === "protest" && !(at >= Math.min(...game.terrain.flows.filter(f => f.from === "eind").map(f => f.t0)) * 60)) {
     const edges = [...game.net.edges.values()], mid = e => { const [p, q] = edgeEnds(game.net, e); return [(p.x + q.x) / 2, (p.y + q.y) / 2]; };

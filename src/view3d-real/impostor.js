@@ -136,10 +136,10 @@ export const peopleShadow = () => shadowMaterial(PEOPLE_HEAD, "personAt", people
 // ---------- the trees ----------
 export const TREES = await (await fetch("assets/real/trees.json")).json();
 const treeMaps = { uColor: atlas("trees_color", TURN.site, true), uData: atlas("trees_data", TURN.site) };
-// iA: x, z, how many times larger than the model, its turn; iB: which tree, and its shade
+// iA: x, z, how many times larger than the model, its turn; iB: which tree, its shade, and which colour its leaves have
 const TREE_HEAD = FACE + `
 attribute vec4 iA, iB;
-varying float vShade, vHigh;
+varying float vShade, vHigh, vPick;
 uniform vec3 uTree[${TREES.length}];
 vec3 treeAt(vec3 q) {
   int k = int(iB.x + 0.5); vec3 t = uTree[k] * iA.z;
@@ -150,30 +150,39 @@ vec3 treeAt(vec3 q) {
   vec2 cell = vec2(mod(i, 6.0) + 6.0 * mod(iB.x, 2.0), floor(i / 6.0) + 3.0 * floor(iB.x / 2.0));
   vAtlas = (cell + vec2(q.x + 0.5, 0.5 - q.y) * 0.99 + 0.005) / vec2(12.0, 9.0);
   vBasisR = r; vBasisU = u; vBasisF = f; vShade = iB.y * (iB.x < 0.5 ? 1.2 : 1.0);   // the first tree is scanned dark
+  vPick = iB.z;
   vHigh = clamp(t.y + q.y * 2.0 * t.x * max(0.4, u.y), 0.0, 40.0);
   return c + (r * q.x + u * q.y) * 2.0 * t.x;
 }`;
 // Deeper, cooler greens than the scans; bark and twigs keep their own colour, and the foot of the trunk stands in the grass.
+// A site may give its trees three colours of its own, for blossom or for autumn (setLeaves): pick, from 0 to 1, chooses.
+const GREEN = new THREE.Vector4(0.78, 1.08, 0.62, 0.35);
+export const LEAVES = { value: [GREEN.clone(), GREEN.clone(), GREEN.clone()] };
+export function setLeaves(colors) {
+  LEAVES.value.forEach((v, i) => { v.copy(GREEN); if (colors) { const c = new THREE.Color(colors[i]); v.set(c.r, c.g, c.b, 1).multiplyScalar(6).setW(1); } });
+}
 export const FOLIAGE = `
-vec3 foliage(vec3 leaf, float shade, float high) {
+uniform vec4 uLeaves[3];
+vec3 foliage(vec3 leaf, float shade, float high, float pick) {
   float green = smoothstep(0.0, 0.05, leaf.g - max(leaf.r, leaf.b) * 0.92);
-  vec3 c = mix(leaf * 0.75, mix(leaf, vec3(dot(leaf, vec3(0.3, 0.59, 0.11))), 0.35) * vec3(0.78, 1.08, 0.62), green) * shade;
+  vec4 own = uLeaves[pick < 0.333 ? 0 : pick < 0.667 ? 1 : 2];
+  vec3 c = mix(leaf * 0.75, mix(leaf, vec3(dot(leaf, vec3(0.3, 0.59, 0.11))), own.a) * own.rgb, green) * shade;
   return mix(vec3(0.028, 0.03, 0.014), c, smoothstep(0.1, 0.7, high));
 }`;
 const treeUniforms = { ...treeMaps, uTree: { value: TREES.map(t => new THREE.Vector3(t.half, t.mid, t.height)) } };
 export function treeMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, treeUniforms, { uNear: NEAR.trees });
+    Object.assign(sh.uniforms, treeUniforms, { uNear: NEAR.trees, uLeaves: LEAVES });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uNear;" + TREE_HEAD + FADE)
       .replace("#include <beginnormal_vertex>", `vec3 spot = treeAt(position), objectNormal = vBasisF;
   vFade = fadeAt(uNear, vec3(iA.x, uTree[int(iB.x + 0.5)].y * iA.z, iA.y)); if (vFade <= 0.0) spot = vec3(iA.x, 0.0, iA.y);`)
       .replace("#include <begin_vertex>", "vec3 transformed = spot, lookSpot = vec3(iA.x, vHigh, iA.y) + (vBasisR * position.x * 1.6 + vBasisF * 0.35) * uTree[int(iB.x + 0.5)].x * iA.z;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vShade, vHigh;" + SPRITE + FOLIAGE)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vShade, vHigh, vPick;" + SPRITE + FOLIAGE)
       .replace("#include <map_fragment>", `
   if (fadeDither() > vFade) discard;
   vec4 shape = texture2D(uData, vAtlas);${CUT}
-  diffuseColor.rgb = foliage(texture2D(uColor, vAtlas).rgb, vShade * mix(0.75, 1.0, smoothstep(0.45, 0.9, shape.a)), vHigh);
+  diffuseColor.rgb = foliage(texture2D(uColor, vAtlas).rgb, vShade * mix(0.75, 1.0, smoothstep(0.45, 0.9, shape.a)), vHigh, vPick);
   lookSpriteN = vec3(shape.xy * 2.0 - 1.0, 0.0); lookSpriteN.z = sqrt(max(0.05, 1.0 - dot(lookSpriteN.xy, lookSpriteN.xy)));
   lookSpriteAO = shape.b;`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -191,7 +200,7 @@ export function forest(list, shadow = true) {
   list.forEach(([x, z, r, h, shrub], i) => {
     const u = hash(x, z), v = hash(z, x + 3), kind = shrub ? 4 + (u < 0.5 ? 1 : 0) : r > 4.2 || u < 0.34 ? 0 : 1 + Math.floor(v * 2.999), t = TREES[kind];
     const size = shrub ? Math.max(h / t.height, 1.1) : Math.max(h / t.height, r * 0.95 / t.r) * (0.92 + 0.3 * v);
-    a.set([x, z, size, u * 6.283], i * 4); b.set([kind, 0.7 + 0.5 * hash(x + 7, z), 0, 0], i * 4);
+    a.set([x, z, size, u * 6.283], i * 4); b.set([kind, 0.7 + 0.5 * hash(x + 7, z), hash(x, z + 11), 0], i * 4);
     const top = t.height * size, low = shrub ? 0 : top * 0.32, wide = t.r * size * 0.62;
     proxy.setMatrixAt(i, m.makeScale(wide, (top - low) / 2, wide).setPosition(x, (top + low) / 2, z));
   });

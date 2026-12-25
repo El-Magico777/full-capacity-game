@@ -49,7 +49,7 @@ function undoRedo(from, to) {
   game.net = net;
   if (scale && !game.terrain.custom) {
     game.crowdScale = clampCrowdScale(game.terrain, scale);
-    resetRoutes();
+    resetRoutes(routeView.phase);
     renderParts();
     toolsChanged();
   }
@@ -748,27 +748,32 @@ pcard.onclick = e => {
 const offered = () => { const b = !pcard.hidden && pcard.querySelector("button[data-cost]:hover"); return b ? +b.dataset.cost : 0; };
 
 // The pointer on the site while building; during the evening the 3D view takes it (view3d.js), in the site builder
-// builder.js. The site is under the pointer at toW: the 3D view uses the same camera (camera.js). The right button
-// and middle button turn and tilt the view (cameraDrag). The left button builds.
+// builder.js. The site is under the pointer at toW: the 3D view uses the same camera (camera.js).
+// In every mode a drag with the right button moves the map, and one with the middle button turns and tilts it (cameraDrag).
+// The left button builds; with no tool in hand it moves the map too.
 const stage = $("v3");
-// The exposed map and the outer rim of the window scroll, even while drawing a path.
+// The rim of the window scrolls the map. While something is dragged every edge of the map does, also along the bars:
+// without a drag the pointer is only on its way to them.
 // Outside the window, hold the exit direction until the pointer returns or focus is lost.
 let edgePointer = null;
+const isWatching = () => document.body.classList.contains("watching");
+const carrying = () => game.drag || game.mode === "builder" && builder.drag && !builder.drag.pan;
 function trackEdge(e, leaving) {
   const previous = edgePointer;
   edgePointer = null;
-  if (!document.hasFocus() || e.pointerType !== "mouse" || e.buttons && (!game.drag || e.buttons !== 1)) return;
-  if (game.mode !== "build" && game.mode !== "evening" || !$("sites").hidden || !$("how").hidden) return;
+  if (!document.hasFocus() || e.pointerType !== "mouse" || e.buttons && (!carrying() || e.buttons !== 1)) return;
+  if (!["build", "builder", "evening"].includes(game.mode) && !(game.mode === "title" && isWatching()) || !$("sites").hidden || !$("how").hidden) return;
   const x = e.clientX, y = e.clientY;
   const map = !leaving && (e.target === stage || (e.target.tagName === "CANVAS" && stage.contains(e.target)));
   if (!leaving && !map && e.target.closest("button, input, summary, #line, #cam, #side")) return;
   const r = map ? stage.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-  const band = map ? 44 : 26;
-  const edge = d => clamp((band - d) / (band - 12), 0, 1);
-  const dx = edge(x - r.left) - edge(r.right - 1 - x), dy = edge(y - r.top) - edge(r.bottom - 1 - y);
+  const band = map ? 44 : 26, all = !map || carrying();
+  const edge = (d, rim) => all || rim ? clamp((band - d) / (band - 12), 0, 1) : 0;
+  const dx = edge(x - r.left, r.left <= 0) - edge(r.right - 1 - x, r.right >= innerWidth);
+  const dy = edge(y - r.top, r.top <= 0) - edge(r.bottom - 1 - y, r.bottom >= innerHeight);
   if (!dx && !dy) return;
   // Ignore passing through the strip on the way to a toolbar.
-  const now = performance.now(), start = leaving || game.drag ? now : previous?.start ?? now + 80;
+  const now = performance.now(), start = leaving || carrying() ? now : previous?.start ?? now + 80;
   edgePointer = { dx, dy, start };
 }
 addEventListener("pointermove", e => trackEdge(e, false));
@@ -777,6 +782,7 @@ addEventListener("pointerup", () => { edgePointer = null; }, true);
 document.documentElement.addEventListener("pointerleave", e => trackEdge(e, true));
 document.documentElement.addEventListener("pointerenter", () => { edgePointer = null; });
 stage.addEventListener("pointercancel", () => { edgePointer = game.pan = game.drag = null; });
+// Moving the map ends the following of a visitor or the crowds. Turning it does not, and nor does zooming on a visitor.
 function takeCamera() {
   if (game.mode !== "evening") return;
   if (!view3d.api || (!pilot.follow && !view3d.api.cam.follow && !view3d.api.cam.fly)) return;
@@ -787,7 +793,7 @@ function navigate(real) {
   const keys = game.keys;
   let x = Number(keys.has("a") || keys.has("arrowleft")) - Number(keys.has("d") || keys.has("arrowright"));
   let y = Number(keys.has("w") || keys.has("arrowup")) - Number(keys.has("s") || keys.has("arrowdown"));
-  const turn = Number(keys.has("e")) - Number(keys.has("q"));
+  const turn = Number(keys.has("q")) - Number(keys.has("e"));   // E looks further right, as a drag to the right does
   if (edgePointer) {
     if (!$("sites").hidden || !$("how").hidden) edgePointer = null;
     else if (performance.now() >= edgePointer.start) {
@@ -795,46 +801,84 @@ function navigate(real) {
       y ||= edgePointer.dy;
     }
   }
-  if (!x && !y && !turn) return;
-  takeCamera();
-  const step = real * (keys.has("shift") ? 1400 : 700) / Math.max(1, Math.hypot(x, y));
-  if (x || y) panBy(x * step, y * step);
-  if (turn) turnBy(turn * real * 1.6, 0);
+  if (x || y) takeCamera();
+  const speed = (keys.has("shift") ? 1400 : 700) / Math.max(1, Math.hypot(x, y));
+  moveView(real, x * speed, y * speed, turn * 1.6);
 }
 // the middle button turns the view, it does not scroll the page
 stage.addEventListener("mousedown", e => { if (e.button === 1) e.preventDefault(); });
+// The drag that moves the camera now, { button, sx, sy, moved } with the speed (px/s) it goes at.
+let cameraHeld = null;
 function cameraDrag(drag, e) {
   const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-  if (!drag.moved && Math.hypot(dx, dy) <= 4) return;
-  takeCamera();
-  if (drag.button === 1 || drag.button === 2) turnBy(dx * 0.006, dy * 0.005);
-  else dragGround(drag.sx, drag.sy, e.clientX, e.clientY);
-  drag.moved = true; drag.sx = e.clientX; drag.sy = e.clientY;
+  if (!drag.moved) {
+    if (Math.hypot(dx, dy) <= 4) return;
+    stopMotion();
+    Object.assign(drag, { moved: true, lift: nearGround(drag.sy) - drag.sy, vx: 0, vy: 0, at: e.timeStamp });
+    cameraHeld = drag;
+    document.body.classList.add("panning");
+  }
+  if (drag.button === 1 || e.shiftKey) {
+    view3d.api.hold();
+    rig().turn(-dx * 0.006, dy * 0.005);
+    drag.vx = drag.vy = 0;
+  } else {
+    takeCamera();
+    const height = y => onMap() ? nearGround(y + drag.lift) : y;
+    rig().drag(drag.sx, height(drag.sy), e.clientX, height(e.clientY));
+    const ms = Math.max(8, e.timeStamp - drag.at);
+    drag.vx += (dx / ms * 1000 - drag.vx) / 2; drag.vy += (dy / ms * 1000 - drag.vy) / 2;
+  }
+  drag.at = e.timeStamp; drag.sx = e.clientX; drag.sy = e.clientY;
+}
+// Let go of the map in full swing and it glides on for a moment; hold still first and it stays put.
+function endCameraDrag(e) {
+  const drag = cameraHeld;
+  cameraHeld = null;
+  document.body.classList.remove("panning");
+  if (!drag || e.type !== "pointerup" || e.timeStamp - drag.at > 50) return;
+  const part = Math.min(1, FLING / (Math.hypot(drag.vx, drag.vy) || 1));
+  motion.x = drag.vx * part; motion.y = drag.vy * part;
+}
+for (const end of ["pointerup", "pointercancel", "blur"]) addEventListener(end, endCameraDrag, true);
+// On a visitor the zoom stays with them. The camera that follows the crowds picks its own distance, so there it ends.
+function zoomView(amount, sx, sy) {
+  if (view3d.api.cam.follow) { view3d.api.hold(); zoomBy(amount, midX(), midY()); return; }
+  takeCamera(); zoomBy(amount, sx, sy);
+}
+// Two fingers on a trackpad move the map and a pinch zooms, as in a map in the browser. The browser does not say what
+// scrolls: a mouse wheel turns in whole notches (wheelDelta 120), a trackpad sends small steps and goes sideways too.
+const scroll = { pad: false, at: 0 };
+function fromTrackpad(e) {
+  const fresh = e.timeStamp - scroll.at > 200, notch = e.deltaMode !== 0 || Math.max(Math.abs(e.deltaX), Math.abs(e.deltaY)) >= 40 && (e.wheelDeltaX || e.wheelDeltaY) % 120 === 0;
+  scroll.at = e.timeStamp;
+  if (notch) { if (fresh) scroll.pad = false; }
+  else if (!e.shiftKey && (e.deltaX || Math.abs(e.deltaY) < 4)) scroll.pad = true;
+  return scroll.pad;
+}
+// Inspect: what the player built there (a facility, a plaza, a metering gate) shows its card; else a place, else a path.
+function inspectAt(x, y) {
+  const built = objectAt(x, y);
+  if (built) { pickObject(built); inspectPlace(); return; }
+  game.pick = null;
+  const p = game.terrain.places.find(p => dist(p.x, p.y, x, y) < Math.max(3, 10 / view.S) ||
+    [p.area, p.field, p.stage].some(b => b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1));
+  game.sel = p ? null : edgeAt(game.net, x, y)?.edge.id;
+  inspectPlace(p?.id);
 }
 stage.addEventListener("pointerdown", e => {
   if (game.mode !== "build") return;
   const [x, y] = worldAt(e);
   game.pointer = [e.clientX, e.clientY];
   if (!docked()) $("routes").open = false;
-  if (e.button === 1 || e.button === 2) {
+  const label = e.button === 0 && e.target.closest(".t3.place[data-id]");
+  if (label) { inspectPlace(label.dataset.id); return; }
+  if (e.button === 1 || e.button === 2 || e.button === 0 && game.inspect) {
     game.pan = { sx: e.clientX, sy: e.clientY, moved: false, button: e.button };
     stage.setPointerCapture(e.pointerId);
     return;
   }
   if (e.button !== 0) return;
-  const label = e.target.closest(".t3.place[data-id]");
-  if (label) { inspectPlace(label.dataset.id); return; }
-  if (game.inspect) {
-    // what the player built there (a facility, a plaza, a metering gate) shows its card; else a place, else a path
-    const built = objectAt(x, y);
-    if (built) { pickObject(built); inspectPlace(); return; }
-    game.pick = null;
-    const p = game.terrain.places.find(p => dist(p.x, p.y, x, y) < Math.max(3, 10 / view.S) ||
-      [p.area, p.field, p.stage].some(b => b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1));
-    game.sel = p ? null : edgeAt(game.net, x, y)?.edge.id;
-    inspectPlace(p?.id);
-    return;
-  }
   // a point picked up keeps its place under the pointer (grab), so it does not jump
   const pickUp = node => { game.drag = { node, x: node.x, y: node.y, grab: [x - node.x, y - node.y] }; stage.setPointerCapture(e.pointerId); };
   // a square on an end of the selected path: that end moves, whatever tool is in hand
@@ -897,7 +941,8 @@ stage.addEventListener("pointerup", e => {
   const pan = game.pan;
   if (pan) {
     game.pan = null;
-    if (!pan.moved && pan.button === 2 && game.mode === "build") eraseAt(...worldAt(e));
+    if (!pan.moved && pan.button === 2) eraseAt(...worldAt(e));
+    if (!pan.moved && pan.button === 0) inspectAt(...worldAt(e));
     return;
   }
   const d = game.drag;
@@ -941,17 +986,13 @@ stage.addEventListener("pointerup", e => {
 stage.addEventListener("pointerleave", () => { game.hover = game.pointer = null; });
 stage.addEventListener("contextmenu", e => e.preventDefault());
 stage.addEventListener("wheel", e => {
-  if (!ABOVE.includes(game.mode) && game.mode !== "evening") return;
-  e.preventDefault(); takeCamera();
-  zoomAt(Math.exp(-e.deltaY * 0.001), e.clientX, e.clientY);
+  e.preventDefault();
+  if (!view3d.api) return;
+  const pad = fromTrackpad(e), x = e.clientX, y = e.clientY;
+  if (!pad) zoomView(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0016, x, y);
+  else if (e.ctrlKey) zoomView(-e.deltaY * 0.01, x, y);
+  else { stopMotion(); takeCamera(); rig().drag(x, y, x - e.deltaX, y - e.deltaY); }
 }, { passive: false });
-stage.addEventListener("dblclick", e => {
-  if (game.mode !== "build" && game.mode !== "evening" || (e.target !== stage && e.target.tagName !== "CANVAS")) return;
-  if (game.mode === "build" && (!game.inspect && TOOLS[game.tool].kind !== "path" || edgeAt(game.net, ...worldAt(e)))) return;
-  takeCamera();
-  [view.cx, view.cy] = toW(e.clientX, e.clientY);
-  applyCamera();
-});
 
 $("undo").onclick = () => undoRedo(game.undo, game.redo);
 $("hintb").onclick = () => showHint(false);
@@ -1116,7 +1157,7 @@ function keyStrip() {
   if (kind === "move" && !game.inspect && game.hover && spotAt(...game.hover)) return key([drag], L("Move it")) + turn;
   if (game.sel) return key(["Del"], L("Remove", "Weg")) + key(["Esc"], L("Close", "Sluit")) + (game.undo.length ? key(["Ctrl", "Z"], L("Undo", "Ongedaan")) : "");
   if (game.pick) return (isFacility(game.pick) ? key([drag], L("Move it")) : "") + (game.pick.kind === "screen" ? turn : "") + key(["Del"], L("Remove", "Weg")) + key(["Esc"], L("Close", "Sluit")) + (game.undo.length ? key(["Ctrl", "Z"], L("Undo", "Ongedaan")) : "");
-  if (game.inspect) return key([click], L("Inspect a path or place", "Bekijk een pad of plek")) + key(["I"], L("Back to tools", "Terug naar bouwen")) + key(["H"], L("Hint"));
+  if (game.inspect) return key([click], L("Inspect a path or place", "Bekijk een pad of plek")) + key([drag], L("Move the map")) + key(["I"], L("Back to tools", "Terug naar bouwen")) + key(["H"], L("Hint"));
   if (game.tool === "sign" && game.hover) {
     const hit = edgeAt(game.net, ...game.hover);
     if (hit) return key([click], signCaption(hit)) + key(["Esc"], L("Cancel"));
@@ -1126,7 +1167,7 @@ function keyStrip() {
     + (kind === "erase" ? "" : key([L("Right-click", "Rechtsklik")], L("Remove", "Weg")))
     + (game.undo.length ? key(["Ctrl", "Z"], L("Undo", "Ongedaan")) : "")
     + ((game.terrain.hints || []).length ? key(["H"], "Hint") : "")
-    + key(["Q", "E"], L("Turn view", "Draai beeld")) + key(["?"], L("How to play", "Zo speel je"));
+    + key([L("Right-drag")], L("Move the map")) + key([L("Wheel-drag"), "Q", "E"], L("Turn view", "Draai beeld")) + key(["?"], L("How to play", "Zo speel je"));
 }
 
 // What the tools show while building (marks.js), over the site.

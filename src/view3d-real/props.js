@@ -108,12 +108,12 @@ const lit = (g, ...lights) => { g.userData.lights = lights; return g; };
 // (z), depth along x. Returns the group, the screen (its glow follows the show), the height of the truss and of the
 // deck, and the deck: how far its middle is out along x, how wide and how deep it is. A look makes it a smaller stage of
 // another kind: a nativity scene (stable) or a choir (see below).
-export function stage({ width, depth, color, look }) {
+export function stage({ width, depth, color, look, roof = "#4a4d55" }) {
   if (look === "rally" || look === "awards") return podium(width, depth, color, look === "awards");
   if (look) return { stable, choir }[look](width, depth, color);
   const s = Math.min(1.5, Math.max(1, width / 45)), x1 = depth / 2, back = x1 - 10 * s, half = 8 * s + 0.6, deck = 1.6 * s;
   const at = { at: [x1 - 5 * s, 0, 0], scale: [s, s, s], turn: Math.PI / 2 };
-  const g = group(model("stage", at), model("stage_roof", { ...at, material: tinted("#4a4d55") }));
+  const g = group(model("stage", at), model("stage_roof", { ...at, material: tinted(roof) }));
   const screen = new THREE.Mesh(G.stage_screen.geometry, new THREE.MeshBasicMaterial({ color }));
   screen.position.set(x1 - 5 * s, 0, 0); screen.scale.setScalar(s); screen.rotation.y = Math.PI / 2; screen.userData.dynamic = screen.userData.shared = true;
   g.add(screen, box(colored(color), x1 - 0.45, deck - 0.1, -width / 2, x1 + 0.05, deck + 0.04, width / 2, false));
@@ -1318,6 +1318,48 @@ function theatre(L, S, h) {
   g.add(shape(GABLES, stone, (p0 + p1) / 2, top + 1, -2, p1 - p0 + 1.2, 3, 4), shape(SLOPES, slate, (p0 + p1) / 2, top + 1, -2, p1 - p0 + 1.6, 3, 4.3));
   return lit(g, { x: L / 2, y: 5, z: -6, radius: L * 0.3, strength: 0.8, reach: 7 });
 }
+
+// ---------- what gives a site its own place (scenery and the harbour ground in terrains.js) ----------
+// Shipping containers that fill w by d from the origin, up to high on each other. No red: that means danger on the map.
+const BOXES = ["#2f6f73", "#3a6688", "#b98a35", "#8a9296", "#5e6a48", "#8a5a42", "#d0c8b4"].map(hex => [hex, "sheet"]);
+export function containers(w, d, high, seed) {
+  const g = new THREE.Group(), alongX = w >= d, L = alongX ? w : d, S = alongX ? d : w, n = Math.max(1, Math.round(L / 9)), rows = Math.max(1, Math.round(S / 2.7)), l = L / n, s = S / rows;
+  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
+    const k = seed + i * 5 + j * 3, up = 1 + (k * 7 + i * j) % high;
+    for (let y = 0; y < up; y++) {
+      const [a0, b0, a1, b1] = [i * l + 0.12, j * s + 0.08, (i + 1) * l - 0.12, (j + 1) * s - 0.08], mat = colored(...BOXES[(k + y * 4) % BOXES.length]);
+      g.add(alongX ? box(mat, a0, y * 2.6, b0, a1, y * 2.6 + 2.5, b1) : box(mat, b0, y * 2.6, a0, b1, y * 2.6 + 2.5, a1));
+    }
+  }
+  return g;
+}
+// What stands outside the fence of one site only, each w by d from its origin.
+export const SIGHTS = {
+  barn: (w, d) => shed(w, d, 9, 0),
+  silo: w => group(post(colored("#b9c0bf", "sheet"), w / 2, 0, w / 2, w / 2, 11, 16), spire(colored("#8d979a"), w / 2, 11, w / 2, w / 2 + 0.2, 2, 16)),
+  // a container ship along x, its bridge at the east end
+  ship(w, d) {
+    const hull = colored("#27414f"), g = group(box(hull, 6, 0, 0, w, 4.4, d), box(colored("#a8a294"), 6, 4.4, 0.4, w - 0.4, 4.6, d - 0.4), box(hull, 2.5, 0.8, d * 0.18, 6, 4.8, d * 0.82), box(hull, 0, 2, d * 0.36, 2.5, 5.2, d * 0.64));
+    const load = containers(w - 34, d - 2, 3, 2), x = w - 18;
+    load.position.set(10, 4.6, 1);
+    g.add(load, box(M.white, x, 4.6, 1.5, x + 9, 15, d - 1.5), box(M.dark, x - 0.1, 12.4, 1.4, x + 9.1, 13.8, d - 1.4, false), box(M.white, x + 1, 15, 0, x + 6, 15.6, d), box(colored("#b98a35"), x + 11, 4.6, d / 2 - 1.6, x + 14, 13, d / 2 + 1.6));
+    return g;
+  },
+  // a quay crane: a portal w wide with its boom out over the water to the north
+  crane(w, d) {
+    const steel = colored("#d8a13a"), g = new THREE.Group(), top = 21;
+    for (const x of [0, w - 0.9]) { for (const z of [0, d - 0.9]) g.add(box(steel, x, 0, z, x + 0.9, top, z + 0.9)); g.add(box(steel, x, 9, 0, x + 0.9, 10, d), box(steel, x, top - 1, 0, x + 0.9, top, d)); }
+    for (const z of [0, d - 0.9]) g.add(box(steel, 0, top - 1, z, w, top, z + 0.9));
+    for (const x of [w / 2 - 1.6, w / 2 + 0.9]) g.add(box(steel, x, top, -24, x + 0.7, top + 1.2, d + 6));
+    for (let z = -24; z < d + 6; z += 5) g.add(box(steel, w / 2 - 1.6, top + 0.3, z, w / 2 + 1.6, top + 0.8, z + 0.5));
+    g.add(box(steel, w / 2 - 0.5, top, d / 2 - 0.5, w / 2 + 0.5, top + 9, d / 2 + 0.5), bar(steel, [w / 2, top + 8.8, d / 2], [w / 2, top + 1.2, -20], 0.3), bar(steel, [w / 2, top + 8.8, d / 2], [w / 2, top + 1.2, d + 5], 0.3),
+      box(M.white, w / 2 - 1.5, top - 3, -4, w / 2 + 1.5, top - 0.4, -1));
+    return g;
+  },
+};
+// A round bale of straw, lying on its side.
+const BALE = new THREE.CylinderGeometry(0.95, 0.95, 1.6, 14).rotateX(Math.PI / 2).translate(0, 0.9, 0);
+export const bale = () => { const m = new THREE.Mesh(BALE, colored("#c9a552", "chips")); m.castShadow = m.receiveShadow = true; m.userData.shared = true; return m; };
 
 // ---------- the country round a site on grass (surround.js) ----------
 // A tree in a wood or a row far off, its crown r round and h high, standing on (x, z).

@@ -7,7 +7,8 @@
 //   look.surface(visitorMaterial, "figure");   // the visitors: they also catch the light of the shows on their audience
 //   look.addGlow(material, k, day);  // a MeshBasicMaterial that glows: dim by day, k times brighter at night; with a
 //                                    // day colour, that colour by day and its own colour times k at night
-//   for each site: look.setSite(width, depth);   // forgets the lights and stages of the site before
+//   for each site: look.setSite(width, depth, scenery);   // forgets the lights and stages of the site before; the
+//                                       // scenery of terrains.js gives the grass, the leaves and the sky their colours
 //   look.setLights([{ x, y, z, color, radius, strength, halo, reach, px, pz, across, ax, az }, ...]);   // all lamps
 //                                       // and stalls of the site, again when they change: each a pool of light at
 //                                       // night, a glowing bulb at (x, y, z) when halo > 0 (its size in m), and light up
@@ -52,6 +53,7 @@ import { OutputPass } from "../../vendor/addons/postprocessing/OutputPass.js";
 import { createLamps, LAMP_GLSL } from "./lamps.js";
 import { GROUND_GLSL, groundTextures, needsScan } from "./ground.js";
 import { AirPass } from "./air.js";
+import { setLeaves } from "./impostor.js";
 
 // The sky through the evening: t, zenith, horizon, sun colour, sun strength, glow round the sun,
 // sky light from above, from below, its strength, and the exposure (the eye gets used to the dark).
@@ -123,6 +125,8 @@ uniform sampler2D uLookMap, uLookGround;
 uniform vec4 uLookBox;
 uniform vec2 uSiteHalf;
 uniform float uLookNight, uLookWet;
+uniform vec4 uLookGrass, uLookPatch;   // the grass of the site and what grows in patches on it: a colour and how much of it shows
+uniform float uLookRows;   // how deep the rows of a mown crop show
 ${NOISE}
 // where a point of the ground is in the light map and the ground map; outside the site's box both are dark
 vec2 lookUV(vec2 p) { return vec2((p.x - uLookBox.x) * uLookBox.z, 1.0 - (p.y - uLookBox.y) * uLookBox.w); }
@@ -195,9 +199,20 @@ vec3 lookGN = vec3(0.0, 1.0, 0.0); float lookGroundAO = 1.0, lookRough = 0.92;
   c.rgb = mix(c.rgb * vec3(0.42, 0.65, 0.34), l * vec3(0.3, 0.56, 0.22), 0.45) * (0.62 + 0.5 * n1) * mix(vec3(1.0), vec3(1.14, 1.0, 0.8), n3) * clamp(0.35 + 0.4 * far + 0.3 * mid, 0.4, 1.7);
 #else
   c = groundColor(4.0, q, 2.6); n = groundNormal(4.0, q, 2.6);
+  #define LOOK_GRAVEL
   c.rgb *= mix(vec3(0.5, 0.45, 0.385), vec3(0.34, 0.3, 0.255), smoothstep(0.25, 0.75, n1 * 0.6 + n2 * 0.4));
   c.a = mix(c.a, 0.5, smoothstep(0.55, 0.8, lookNoise(q * 0.31 + 4.0)));   // damp, packed patches catch the lamps
   wear = clamp(lookG.g * (0.35 + 0.95 * n2), 0.0, 1.0) * 0.8;
+#endif
+#ifndef LOOK_GRAVEL
+  {
+    // what grows on this site instead of green grass: stubble in rows, heather in patches, fallen leaves
+    float light = dot(c.rgb, vec3(0.3, 0.59, 0.11)) * 1.9;
+    c.rgb = mix(c.rgb, light * uLookGrass.rgb, uLookGrass.a);
+    c.rgb = mix(c.rgb, light * uLookPatch.rgb, uLookPatch.a * smoothstep(0.42, 0.6, 0.5 * lookNoise(q * 0.09 + 3.0) + 0.3 * n2 + 0.2 * n4));
+    float row = q.y * 0.9 + 0.25 * lookNoise(q * 0.2);
+    c.rgb *= 1.0 - uLookRows * smoothstep(0.15, 0.4, abs(fract(row) - 0.5)) * (1.0 - smoothstep(0.25, 0.7, fwidth(row)));
+  }
 #endif
 #ifdef LOOK_PLAIN
   vec4 d = groundColor(2.0, q, 3.1), dn = vec4(0.5, 0.5, 1.0, 0.5);
@@ -738,7 +753,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
   let groundMap = null, marks = [], groundDrawn = false;
   const litUniforms = { uSiteHalf: { value: new THREE.Vector2() }, uLookMap: { value: null }, uLookGround: { value: null }, uLookBox: { value: new THREE.Vector4() }, uLookNight: { value: 0 },
     uLookZenith: skyUniforms.uZenith, uLookHorizon: skyUniforms.uHorizon, uLookTime: { value: 0 }, uLookHigh: { value: 1 },
-    uLookWater: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLookWaters: { value: 0 }, uLookWet: { value: 0 } };
+    uLookWater: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLookWaters: { value: 0 }, uLookWet: { value: 0 }, uLookGrass: { value: new THREE.Vector4() }, uLookPatch: { value: new THREE.Vector4() }, uLookRows: { value: 0 } };
 
   const lamps = createLamps(renderer, litUniforms);
   const showLight = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uShows: litUniforms.uShows, uShowCount: litUniforms.uShowCount }, vertexShader: SHOW_VERTEX, fragmentShader: SHOW_FRAGMENT,
@@ -808,7 +823,12 @@ export function createLook(renderer, scene, camera, quality = "high") {
   }
 
   // ---------- the site and its lights of the night ----------
-  function setSite(width, depth) {
+  function setSite(width, depth, { grass, patch, rows = 0, leaves } = {}) {
+    for (const [uniform, own] of [[litUniforms.uLookGrass, grass], [litUniforms.uLookPatch, patch]]) {
+      const c = new THREE.Color(own ? own[0] : 0);
+      uniform.value.set(c.r, c.g, c.b, own ? own[1] : 0);
+    }
+    litUniforms.uLookRows.value = rows; setLeaves(leaves);
     // The light and ground maps extend past the fence to cover the entrance roads and crew yards.
     const padX = 45, padZ = 35;
     W = width + 2 * padX; D = depth + 2 * padZ; E = Math.max(W, D);
@@ -940,6 +960,10 @@ export function createLook(renderer, scene, camera, quality = "high") {
       shown.w = 0;
     }
   }
+
+  // What three.js draws a shadow with, on a mesh and on copies of one: only here to make its shaders in time (compile).
+  const casters = new THREE.Group(), casting = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.BackSide });
+  casters.add(new THREE.Mesh(markGeometry, casting), new THREE.InstancedMesh(markGeometry, casting, 1));
 
   // ---------- each frame ----------
   // The sun's shadow covers the ground round what the camera looks at: all of it from far, a smaller and so sharper
@@ -1102,16 +1126,43 @@ export function createLook(renderer, scene, camera, quality = "high") {
   // The shaders of the site, which take the driver seconds the first time. Asked for one by one, as the first frame does,
   // the page stands still for as long. Here they compile beside each other while the page goes on.
   // For another quality than the one in use, which goes on being drawn: it is ready to switch to when this is done.
-  function compile(q = quality) {
-    const now = Q;
+  // inView: only what the next picture shows.
+  function compile(q = quality, inView = false) {
+    const now = Q, made = new Set();
+    // the target is part of a shader: whether it is the page or a picture that is worked on further
+    const make = (what, target, eye = camera, lights = null) => { renderer.setRenderTarget(target); for (const m of renderer.compile(what, eye, lights)) made.add(m); };
     Q = QUALITY[q];
     if (Q.post) makeComposer();
-    renderer.setRenderTarget(Q.post ? composer.readBuffer : null);   // the colours of the target are part of a shader
-    const ready = renderer.compileAsync(scene, camera);
+    const target = Q.post ? composer.readBuffer : null;
+    // people and trees cast their shadow in a way of their own, and the crowd comes right after the first picture
+    const shown = new Set(), casts = new Map();
+    scene.traverseVisible(o => shown.add(o));
+    scene.traverse(o => { if (o.customDepthMaterial) { shown.add(o); casts.set(o.customDepthMaterial, o.geometry); } });
+    if (inView) make({ traverse: each => shown.forEach(each), traverseVisible() {} }, target, camera, scene); else make(scene, target);
+    // what goes before and after it: the maps, the sun's shadow, and the passes over the picture
+    make(instanced(markGeometry, markMaterial, 1), groundMap, lightCam);
+    make(lightScene, lightMap, lightCam);
+    if (density) make(density, densityMap, lightCam);
+    const fog = scene.fog;
+    scene.fog = null;   // shadows are drawn without the haze, which is part of a shader too
+    make(casters, lightMap, camera, scene);
+    for (const [material, geometry] of casts) make(new THREE.Mesh(geometry, material), lightMap, camera, scene);
+    if (night > 0) for (const o of lamps.painters) make(o, lightMap, lightCam, scene);
+    scene.fog = fog;
+    if (Q.post) {
+      for (const pass of [air.gather, air.lay]) make(new THREE.Mesh(markGeometry, pass.material), target);
+      make(new THREE.Mesh(markGeometry, output.material), null);
+    }
     renderer.setRenderTarget(null);
     Q = now;
-    // if the site is taken away meanwhile, three.js never answers; the first frame then compiles what is left
-    return Promise.race([ready, new Promise(done => setTimeout(done, 10000))]);
+    return new Promise(done => {
+      const check = () => {
+        // a material without a program went away with its site
+        for (const m of made) if (renderer.properties.get(m).currentProgram?.isReady() ?? true) made.delete(m);
+        if (made.size) setTimeout(check, 10); else done();
+      };
+      check();
+    });
   }
   function render() {
     if (!Q.post) { renderer.render(scene, camera); return; }

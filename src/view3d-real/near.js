@@ -5,7 +5,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { unpacked } from "../view3d/glb.js";
 import { TURN, later, pixels } from "./files.js";
-import { NEAR, SWAY, FADE_CUT, DRESS, FOLIAGE, FIGURE_STENCIL, PEOPLE, TREES, peopleMaps } from "./impostor.js";
+import { NEAR, SWAY, FADE_CUT, DRESS, FOLIAGE, LEAVES, FIGURE_STENCIL, PEOPLE, TREES, peopleMaps } from "./impostor.js";
 
 const BONES = 22, FRAMES = 144, WARDROBE = [768, 1152], BARK = 512;
 // from where on a picture is good enough (m), the last metres of it shared; how many models at most
@@ -42,7 +42,7 @@ void person() {
 const TREE_VERTEX = `
 attribute vec4 iA, iB; attribute float open, layer;
 uniform vec3 uNear; uniform vec2 uTreeBox[${TREES.length}]; uniform float uClock;
-varying vec3 vBark; varying float vShade, vHigh, vOpen, vFade, vLeaf; varying vec3 vOut;
+varying vec3 vBark; varying float vShade, vHigh, vOpen, vFade, vLeaf, vPick; varying vec3 vOut;
 vec3 held, heldNormal;
 void grown() {
   int kind = int(iB.x + 0.5); vec2 box = uTreeBox[kind];
@@ -54,7 +54,7 @@ void grown() {
   q.y -= 0.14 * iA.z;   // the scans stand on a clod of earth
   held = vec3(iA.x + q.x * co - q.z * si, q.y, iA.y + q.x * si + q.z * co);
   heldNormal = vec3(normal.x * co - normal.z * si, normal.y, normal.x * si + normal.z * co);
-  vShade = iB.y * (iB.x < 0.5 ? 1.2 : 1.0); vHigh = q.y; vOpen = open; vOut = heldNormal * 0.4;
+  vShade = iB.y * (iB.x < 0.5 ? 1.2 : 1.0); vHigh = q.y; vPick = iB.z; vOpen = open; vOut = heldNormal * 0.4;
   vFade = smoothstep(uNear.x, uNear.y, isOrthographic ? uNear.z : distance(cameraPosition, vec3(iA.x, box.y * iA.z, iA.y)));
 }`;
 // covers a pixel by how far the texture's outline runs through it; leaves stay as large when seen from afar
@@ -151,10 +151,10 @@ varying vec2 vSheet; varying float vSeed, vHigh, vRest; flat varying int vKind;`
     const [[info, file], bark] = await Promise.all([load("trees"), layers("near_trees", BARK, BARK, BARK, (out, alpha) => { for (let i = 3; i < out.length; i += 4) out[i] = alpha[i - 3]; })]);
     const m = material(TREE_VERTEX, "grown", "held + vOut", `
 precision highp sampler2DArray; uniform sampler2DArray uBark;
-varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf; varying vec3 vOut;` + FOLIAGE, `
+varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying vec3 vOut;` + FOLIAGE, `
   vec4 c = texture(uBark, vBark);${CUT.replace("WIDER", "(1.0 + 0.35 * min(3.0, log2(1.0 + 512.0 * length(fwidth(vBark.xy)))))")}
-  diffuseColor.rgb = foliage(c.rgb, vShade, vHigh * 2.5 + 0.1);
-  lookSpriteAO = vOpen;`, { uBark: { value: bark }, uClock: peopleMaps.uClock, uNear: NEAR.trees, uTreeBox: { value: info.models.map((k, i) => new THREE.Vector2(k.scale, TREES[i].mid)) } }, "near-trees");
+  diffuseColor.rgb = foliage(c.rgb, vShade, vHigh * 2.5 + 0.1, vPick);
+  lookSpriteAO = vOpen;`, { uBark: { value: bark }, uClock: peopleMaps.uClock, uNear: NEAR.trees, uLeaves: LEAVES, uTreeBox: { value: info.models.map((k, i) => new THREE.Vector2(k.scale, TREES[i].mid)) } }, "near-trees");
     look.surface(m, "leaves");
     trees = info.models.map(k => {
       const g = split(file, k.vertices, k.count, 16, [["position", Int16Array, 0, 3, 4, true], ["open", Int16Array, 6, 1, 1, true], ["normal", Int8Array, 8, 3, 4, true], ["layer", Int8Array, 11, 1, 1, false], ["uv", Uint16Array, 12, 2, 2, true]]);

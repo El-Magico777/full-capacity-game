@@ -3,6 +3,7 @@
 // This module draws the most recent complete frame.
 // Three.js r170 (MIT licence, Copyright 2010-2024 Three.js Authors), vendored as one file in vendor/.
 import * as THREE from "../../vendor/three.module.min.js";
+import { renderer, chosen, fits } from "./renderer.js";
 import { peopleMaps } from "./impostor.js";
 import { buildGround, buildNetwork, dispose, surfaces, deckHeight } from "./site.js";
 import { loadFigures } from "./figures.js";
@@ -13,9 +14,9 @@ import { positionTags, markerFootprint } from "../view3d/signs.js";
 import { createLook } from "./look.js";
 import { fetchRest } from "./files.js";
 import { fitting, createWatch } from "./quality.js";
+import { kitComplete } from "./kit.js";
 
 const host = document.getElementById("v3"), $ = id => document.getElementById(id);
-const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: "high-performance" });
 host.prepend(renderer.domElement);
 const canvas = renderer.domElement;
 canvas.classList.add("waiting");
@@ -23,8 +24,7 @@ canvas.classList.add("waiting");
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.2, 3200);
 // sky, sun and moon, haze, shadows and the lights of the night
-// what the player chose, or "auto": what fits this computer, and a step lower when it turns out too slow
-let choice = store.get("cc2-3d-quality", "auto"), quality = choice === "auto" ? fitting(renderer) : choice;
+let choice = chosen, quality = fits;   // as the player sets it, and in use now
 const look = createLook(renderer, scene, camera, quality);
 for (const { material, strength, day } of GLOWS) look.addGlow(material, strength, day);
 const figures = await loadFigures(scene, look.lit);
@@ -952,7 +952,7 @@ function light(minute, shows) {
   const damp = !r || minute < r.t0 ? 0 : Math.min(1, (Math.min(minute, r.t1) - r.t0) / 0.8) * Math.max(0, 1 - Math.max(0, minute - r.t1) / 6);
   const start = terrain.startHour ?? 12, hour = start + minute / 5;
   const phase = start < 18 ? Math.min(0.17, Math.abs(hour - 12.5) * 0.026) : 0.18 + minute * 0.023;
-  look.setTime(phase, rain ? 1 : 0, damp, hour);
+  look.setTime(phase, rain ? 1 : terrain.scenery?.cloud || 0, damp, hour);
   const dark = nightfall = Math.min(1, Math.max(0, (phase - 0.2) / 0.22));
   screenTime.value = peopleMaps.uClock.value = clock ?? performance.now() / 1000;
   for (const s of site.screens) {
@@ -995,7 +995,8 @@ function precipitation(rain, dt) {
 
 // ---------- the camera: round a point (orbit), after a visitor (follow), or the whole site (overview) ----------
 // touched counts what the player does with the camera, so the pilot (runPilot in ui-evening.js) leaves it alone after that
-const cam = { target: new THREE.Vector3(), dist: 300, yaw: Math.PI / 2, pitch: 0.9, follow: null, touched: 0, fly: null };
+// close: on its way to the visitor it just began to follow, until the player zooms or tilts
+const cam = { target: new THREE.Vector3(), dist: 300, yaw: Math.PI / 2, pitch: 0.9, follow: null, close: false, touched: 0, fly: null };
 function overview() {
   cam.follow = cam.fly = null;
   cam.target.set(W / 2, 0, H / 2 + 4); cam.dist = Math.max(W, H * 1.8) * 0.8; cam.yaw = Math.PI / 2; cam.pitch = 0.85;
@@ -1025,7 +1026,7 @@ function orbitPlace() {
 }
 function follow(p) {
   setCrowdCamera(false); pilotHome = cam.fly = null;
-  cam.follow = p; cam.dist = Math.min(cam.dist, 14); cam.pitch = Math.min(cam.pitch, 0.45);
+  cam.follow = p; cam.close = true;
   showMode();
 }
 // someone near where the camera looks (V), or under the pointer
@@ -1050,14 +1051,33 @@ function pointAt(sx, sy) {
   ray.setFromCamera(NDC.set(sx / view.w * 2 - 1, -(sy / view.h) * 2 + 1), eye);
   return ray.ray.intersectPlane(ground, new THREE.Vector3());
 }
-function moveCamera(dt, keys) {
-  const fwd = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0), right = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
-  if (fwd || right) {
+// The free camera, behind the title and the ticket, moves by the rules of the map camera (moveView in camera.js).
+// Its yaw counts the other way round.
+const free = {
+  pan(dx, dy) {
+    freeHand();
+    const m = cam.dist * 2 * Math.tan(camera.fov * Math.PI / 360) / view.h, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    cam.target.x -= (dx * s + dy * c) * m; cam.target.z += (dx * c - dy * s) * m;
+  },
+  drag(x0, y0, x1, y1) {
+    freeHand(); orbitPlace(); camera.updateMatrixWorld();
+    const r = host.getBoundingClientRect(), a = pointAt(x0 - r.left, y0 - r.top), b = pointAt(x1 - r.left, y1 - r.top);
+    if (a && b && Math.max(a.distanceTo(camera.position), b.distanceTo(camera.position)) < 1500) { cam.target.x += a.x - b.x; cam.target.z += a.z - b.z; }
+  },
+  turn(yaw, tilt) { cam.touched++; cam.yaw -= yaw; cam.pitch = Math.max(0.05, Math.min(1.53, cam.pitch + tilt)); },
+  zoom(factor, sx, sy) {
     cam.touched++;
-    if (cam.follow) { cam.follow = null; showMode(); }
-    const v = Math.max(8, cam.dist * 0.8) * dt, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw);
-    cam.target.x += (fx * fwd - fz * right) * v; cam.target.z += (fz * fwd + fx * right) * v;
-  }
+    const r = host.getBoundingClientRect(), at = pointAt(sx - r.left, sy - r.top), before = cam.dist;
+    if (at && !cam.follow && at.distanceTo(camera.position) < 1500) cam.target.lerp(at, 1 - 1 / factor);
+    cam.dist = Math.max(3, Math.min(900, cam.dist / factor));
+    return cam.dist !== before;
+  },
+};
+function freeHand() {
+  cam.touched++;
+  if (cam.follow) { cam.follow = null; showMode(); }
+}
+function moveCamera(dt) {
   // on the way to a spot the player asked for (fly in the api), until the player takes the camera again
   if (cam.fly && cam.fly.touched !== cam.touched) cam.fly = null;
   if (cam.fly) {
@@ -1070,6 +1090,11 @@ function moveCamera(dt, keys) {
   if (cam.follow) {
     const p = cam.follow, h = p.level === 2 ? 0 : elevation(p);
     cam.target.lerp(V.set(p.x, h + 1.1, p.y), Math.min(1, dt * 6));
+    if (cam.close) {
+      const k = Math.min(1, dt * 6), near = Math.min(cam.dist, 14), low = Math.min(cam.pitch, 0.45);
+      cam.dist += (near - cam.dist) * k; cam.pitch += (low - cam.pitch) * k;
+      if (cam.dist - near < 0.2 && cam.pitch - low < 0.01) cam.close = false;
+    }
     marker.position.set(p.x, h + 0.08, p.y);
   } else cam.target.y = groundAt(cam.target.x, cam.target.z);   // on the stands or a bridge, not under them
   cam.target.x = Math.max(-150, Math.min(W + 150, cam.target.x)); cam.target.z = Math.max(-150, Math.min(H + 150, cam.target.z));
@@ -1079,29 +1104,17 @@ function moveCamera(dt, keys) {
 let drag = null;
 canvas.addEventListener("contextmenu", e => e.preventDefault());
 // While building the pointer is ui-build.js's and builder.js's: they read the site through the camera of camera.js.
+// Otherwise there is no tool in hand, so the left button moves the map as the right one does (cameraDrag in ui-build.js).
 canvas.addEventListener("pointerdown", e => {
   if (above) return;
   cam.touched++;
-  drag = { button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, from: pointAt(e.offsetX, e.offsetY) };
+  drag = { button: e.button, sx: e.clientX, sy: e.clientY, moved: false };
   canvas.setPointerCapture(e.pointerId);
 });
-canvas.addEventListener("pointermove", e => {
-  if (!drag || above) return;
-  if (game.mode === "evening") { cameraDrag(drag, e); return; }
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-  // the left button moves the view; the right button (or Shift with the left) turns it
-  if (drag.button !== 0 || e.shiftKey) { cam.yaw += dx * 0.005; cam.pitch = Math.max(0.05, Math.min(1.53, cam.pitch + dy * 0.005)); }
-  else if (drag.from && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 4) {
-    // the ground point under the pointer stays under the pointer
-    if (cam.follow) { cam.follow = null; showMode(); }
-    orbitPlace();
-    const now = pointAt(e.offsetX, e.offsetY);
-    if (now) { cam.target.x += drag.from.x - now.x; cam.target.z += drag.from.z - now.z; }
-  }
-});
+canvas.addEventListener("pointermove", e => { if (drag && !above) cameraDrag(drag, e); });
 canvas.addEventListener("pointerup", e => {
   // a click without dragging follows whoever is under the pointer
-  if (drag && !drag.moved && drag.button === 0 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) {
+  if (drag && !above && !drag.moved && drag.button === 0) {
     const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, 2.5);
     if (p) follow(p);
   }
@@ -1109,19 +1122,6 @@ canvas.addEventListener("pointerup", e => {
 });
 canvas.addEventListener("pointercancel", () => { drag = null; });
 addEventListener("blur", () => { drag = null; });
-canvas.addEventListener("wheel", e => {
-  if (above || game.mode === "evening") return;
-  e.preventDefault(); cam.touched++;
-  const f = Math.exp(e.deltaY * 0.0012), at = pointAt(e.offsetX, e.offsetY);
-  // zoom towards the point under the pointer
-  if (at && !cam.follow && at.distanceTo(camera.position) < 1500) cam.target.lerp(at, 1 - f);
-  cam.dist = Math.max(3, Math.min(900, cam.dist * f));
-}, { passive: false });
-canvas.addEventListener("dblclick", e => {
-  if (above || game.mode === "evening") return;
-  const at = pointAt(e.offsetX, e.offsetY);
-  if (at) { cam.follow = null; cam.target.copy(at); showMode(); }
-});
 addEventListener("keydown", e => {
   if (above || e.ctrlKey || e.metaKey || e.target.matches("input, select")) return;
   const k = e.key.toLowerCase();
@@ -1210,7 +1210,7 @@ let topKey = "", labelFlow, labelPhase, labelUsage;
 fetchRest(() => { topKey = ""; look.redrawShadow(); });   // a picture came in: draw the map again, and what it casts
 // The ground is built once per terrain, the network again after every change to it. own is the player's network as it
 // stands on the ground, attempt that of the earlier attempt asked for last, laid the one of the two in view.
-let base = null, own = null, attempt = null, laid = null, netKey = "";
+let base = null, own = null, attempt = null, laid = null, netKey = "", grounds = 0;   // grounds: how many were built
 function raise(n) {
   const network = buildNetwork(terrain, n, base, renderer);
   scene.add(network.root); look.adopt(network.root);
@@ -1277,9 +1277,9 @@ function useSite(t, n) {
   if (t !== terrain) {
     if (base) { scene.remove(base.root); dispose(base); }
     raze(attempt); attempt = null;
-    terrain = t; base = buildGround(t, renderer); scene.add(base.root);
+    terrain = t; grounds++; base = buildGround(t, renderer); scene.add(base.root);
     scene.onBeforeRender = visibleWoods(base.root);
-    look.setSite(W, H); look.setWater(base.water);
+    look.setSite(W, H, t.scenery); look.setWater(base.water);
     for (const s of base.stages) {
       const fixed = !!s.p.look || t.id === "protest" || t.id === "stadsloop";
       if (fixed) s.show.color = 0xffc478;
@@ -1304,6 +1304,13 @@ function goHome() {
   const { t, n } = home;
   home = null; useSite(t, n);
 }
+// Something was built before its model was in (kit.js): build the site again, now that it is.
+kitComplete.then(lacking => {
+  if (!lacking || !own) return;
+  goHome();
+  const t = terrain, n = own.net;
+  terrain = null; useSite(t, n); topKey = "";
+});
 let netSeen = null, genSeen = -1, eveningKey = -1, pilotHome = null;
 
 // What the tools show on the ground while building (markBands in marks.js): bands along lines, each set in its own
@@ -1408,10 +1415,22 @@ function mapCamera(map, r) {
   if (eye !== want) { eye = want; look.setCamera(eye); }
   if (map.top) fromAbove(map, r); else fromAside(map, r);
 }
-let shaders = null;   // the first ones: a promise until they are there, then true
+// The first picture of a site waits for the shaders of what is in it, while the page goes on and the picture before it
+// stays. After the very first come those of all that may show later.
+let drawable = false, madeFor = 0;   // the count of the ground they are made for (grounds)
 function canDraw() {
-  shaders ||= look.compile().then(() => { shaders = true; topKey = ""; canvas.classList.remove("waiting"); setTimeout(guessAgain, 3000); });
-  return shaders === true;
+  if (madeFor === grounds) return drawable;
+  const count = madeFor = grounds;
+  drawable = false;
+  look.compile(quality, true).then(() => {
+    if (count !== grounds) return;   // another site opened meanwhile, which waits for its own
+    drawable = true; topKey = "";
+    if (!canvas.classList.contains("waiting")) return;
+    canvas.classList.remove("waiting");
+    // once it is on the screen
+    requestAnimationFrame(() => setTimeout(() => { document.dispatchEvent(new Event("firstpicture")); look.compile(); setTimeout(guessAgain, 3000); }));
+  });
+  return false;
 }
 function draw() {
   light(0, []);
@@ -1558,6 +1577,9 @@ export default {
     showMode(); orbitPlace();
   },
   overview() { overview(); orbitPlace(); },
+  free,
+  // The player turns, tilts or zooms while the camera follows someone: it keeps following, from where they want it.
+  hold() { cam.close = false; },
   // Fly to a point of the site and look at it from close by.
   fly(x, y) {
     takeCamera();
@@ -1579,7 +1601,7 @@ export default {
   // whether the crowd shows yet; minute, the clock.
   // ghost: an earlier attempt at a moment (ghostView in ui-ghost.js), walking along or, with hold, on the map with its own
   // design instead of this evening; wrong: where the last attempt goes wrong around now; both null without.
-  frame(evening, fraction, real, keys, extra) {
+  frame(evening, fraction, real, extra) {
     const t0 = performance.now();
     ev = evening;
     held = extra.ghost?.hold ? extra.ghost : null;
@@ -1599,7 +1621,7 @@ export default {
     const map = extra.map;
     if (map && !cam.follow) {
       if (cam.fly) {
-        moveCamera(real, keys);
+        moveCamera(real);
         focusView(cam.target.x, cam.target.z, cam.dist, cam.pitch);
       }
       cam.target.set(map.cx, 0, map.cy);
@@ -1609,7 +1631,8 @@ export default {
     } else if (held) marker.visible = false;   // whoever is followed waits in this evening, and the camera with them
     else {
       if (eye !== camera) { eye = camera; look.setCamera(eye); }
-      moveCamera(real, keys);
+      if (map) { cam.dist = map.f / map.S; cam.pitch = map.pitch; cam.yaw = Math.PI / 2 - map.yaw; }   // as the player turned and zoomed it
+      moveCamera(real);
       if (map) focusView(cam.target.x, cam.target.z, cam.dist, cam.pitch);
     }
     placePeople(fraction, shows, extra);

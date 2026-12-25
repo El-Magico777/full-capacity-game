@@ -2,6 +2,9 @@
 
 // The frame loop, keys, sound and the camera buttons.
 
+// Whether the player moves the camera now: always, except behind the title, where it drifts by itself.
+const steers = () => !!view3d.api && (game.mode !== "title" || isWatching());
+
 addEventListener("keydown", e => {
   if ($("clip").open) return;   // the window with the clip has the keys
   // How to play covers the screen: until it closes, no key reaches what lies under it
@@ -34,12 +37,10 @@ addEventListener("keydown", e => {
   // On a slider the arrows move the slider.
   if (!jump && !e.ctrlKey && !e.metaKey && !e.target.matches("input, select") && ["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { game.keys.add(k); e.preventDefault(); }
   if (k === "shift") game.keys.add(k);
-  if ((ABOVE.includes(game.mode) || game.mode === "evening") && !e.ctrlKey && !e.metaKey && !e.target.matches("input, select")) {
-    if (["+", "=", "-", "0", "o"].includes(k)) takeCamera();
-    if (k === "o") wholeView();
-    if (k === "+" || k === "=") zoomAt(1.25, midX(), midY());
-    if (k === "-") zoomAt(0.8, midX(), midY());
-    if (k === "0") topView();
+  if (steers() && !e.ctrlKey && !e.metaKey && !e.target.matches("input, select")) {
+    if (onMap() && (k === "o" || k === "0")) { takeCamera(); fly(k === "o" ? wholeView : topView); }
+    if (k === "+" || k === "=") zoomView(Math.log(1.25), midX(), midY());
+    if (k === "-") zoomView(-Math.log(1.25), midX(), midY());
   }
   if (k === "m" && !e.ctrlKey && !e.metaKey) toggleSound();
   if (k === "n" && !e.ctrlKey && !e.metaKey && !e.target.matches("input, select, textarea") && !$("v3names").hidden) $("v3names").click();
@@ -126,22 +127,21 @@ function hear(ev) {
     rain: !!t.rain && minute >= t.rain.t0 && minute < t.rain.t1, siren: ev.medics.length > 0, stage, level: title ? 0.4 : 1 });
 }
 
-$("cam").addEventListener("pointerdown", takeCamera);
-$("cam").addEventListener("input", takeCamera);
-$("zin").onclick = () => zoomAt(1.4, midX(), midY());
-$("zout").onclick = () => zoomAt(1 / 1.4, midX(), midY());
-$("zfit").onclick = wholeView;
-$("ztop").onclick = topView;
+$("zin").onclick = () => zoomView(Math.log(1.4), midX(), midY());
+$("zout").onclick = () => zoomView(-Math.log(1.4), midX(), midY());
+$("zfit").onclick = () => { takeCamera(); fly(wholeView); };
+$("ztop").onclick = () => { takeCamera(); fly(topView); };
 // The compass: drag it round and the view turns with it; a click puts north up again.
 $("compass").onpointerdown = e => {
   const c = e.currentTarget, r = c.getBoundingClientRect(), angle = ev => Math.atan2(ev.clientX - r.left - r.width / 2, r.top + r.height / 2 - ev.clientY);
   let last = angle(e), turned = 0;
+  view3d.api.hold(); stopMotion();
   c.setPointerCapture(e.pointerId);
   c.onpointermove = ev => { const a = angle(ev), step = Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a; turned += Math.abs(step); turnBy(step, 0); };
-  c.onpointerup = () => { c.onpointermove = c.onpointerup = null; if (turned < 0.05) { view.yaw = 0; applyCamera(); } };
+  c.onpointerup = () => { c.onpointermove = c.onpointerup = null; if (turned < 0.05) fly(() => { view.yaw = 0; applyCamera(); }); };
 };
 // the slider is the angle the view looks down at; it lets go of the keys again, so Q, E and WASD keep working
-$("tilt").oninput = e => { view.tilt = e.target.value * Math.PI / 180 - curve(); applyCamera(); };
+$("tilt").oninput = e => { view3d.api.hold(); stopMotion(); view.tilt = e.target.value * Math.PI / 180 - curve(); applyCamera(); };
 $("tilt").onpointerup = e => e.target.blur();
 
 function frame(now) {
@@ -191,8 +191,8 @@ function frame(now) {
   // view until the new clock and crowd are ready, not one WebGL draw per chunk.
   if (game.mode === "computing" || game.seek) return;
   clearMarks();
-  if (ABOVE.includes(game.mode) || game.mode === "evening") {
-    navigate(real);
+  if (steers()) navigate(real);
+  if (onMap()) {
     set($("ztop"), "ariaPressed", String(view.top));
     set($("compass").style, "transform", `rotate(${view.yaw.toFixed(3)}rad)`);
     const down = String(Math.round(view.pitch * 180 / Math.PI));
@@ -201,14 +201,14 @@ function frame(now) {
   if (ABOVE.includes(game.mode)) {
     // a view that moved under a still pointer: the pointer is somewhere else on the site now
     const seen = [view.cx, view.cy, view.zoom, view.yaw, view.tilt, view.S0].join();
-    if (seen !== game.seen) { game.seen = seen; if (game.mode === "build" && game.pointer) pointTo(...game.pointer); }
+    if (seen !== game.seen) { game.seen = seen; if (game.mode === "build" && game.pointer) pointTo(...game.pointer); if (game.mode === "builder" && builder.pointer) builderPointTo(...builder.pointer); }
     api.buildFrame(game.terrain, game.net, game.gen, view);
     if (game.mode === "build") drawBuild(now);
     if (game.mode === "builder") drawBuilder();
   } else {
     const title = game.mode === "title", result = game.mode === "result", minute = ev.t / 60;
     const spot = result && !usage && (look || game.failMark);
-    api.frame(ev, title ? Math.min(1, game.acc / STEP) : result ? 1 : playback.fraction, real, game.keys, {
+    api.frame(ev, title ? Math.min(1, game.acc / STEP) : result ? 1 : playback.fraction, real, {
       mode: game.mode, map: game.mode === "evening" ? view : null,
       trails: game.mode === "evening" && !ghost.hold ? visibleTrails(ev) : null, ghost: ghostView(), wrong: ghost.hold ? null : ghostWrong(),
       paused: game.paused && !game.seek, motion: spot?.motion,
@@ -222,4 +222,5 @@ function frame(now) {
   }
   if (look?.aidPath) drawAidRoute(look);
   showMarks();
+  showGuide();
 }

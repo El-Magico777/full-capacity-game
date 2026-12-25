@@ -224,7 +224,7 @@ function setCrowdScale(scale) {
   const prevHints = typeof siteHints === "function" ? siteHints() : null;
   game.crowdScale = next;
   syncHints(prevHints);
-  resetRoutes();
+  resetRoutes(routeView.phase);
   if (game.mode === "build") { renderParts(); toolsChanged(); renderPanels(); }
 }
 // The tools on offer can change with the crowd (toolset): put down the one that is no longer there.
@@ -271,9 +271,9 @@ function tooDear(raw) {
 
 // A fresh draft on large sites that have an easyStart layout. Built after the given
 // paths so every segment costs normal price and one Undo removes it cleanly.
-function easyDraft(t) {
+function easyDraft(t, paths = t.easyStart.paths) {
   const net = newNetwork(t);
-  for (const [from, to] of t.easyStart.paths) {
+  for (const [from, to] of paths) {
     const a = snapPoint(net, ...from), b = snapPoint(net, ...to);
     const plan = planPath(net, t, a, b, "narrow");
     if (!plan.ok) return null;
@@ -296,18 +296,21 @@ function openTerrain(i, t = TERRAINS[i], from = null) {
   game.undo = mine ? steps.undo : []; game.redo = mine ? steps.redo : []; game.ev = null;
   const draft = !saved && !challenge && !t.custom && t.easyStart && easyDraft(t);
   if (draft) { game.undo.push(snapshotState()); game.net = draft; }
+  openFirst(saved);
   // Fit once the route panel has taken its place in the new mode.
   game.hints = 0; $("hint").hidden = true; game.failMark = null; game.peaks = null; game.weak = null; game.partPoints = [];
   game.previousPaths = null;
   matchPreviousPaths();
-  game.tool = t.tools[0];
-  game.inspect = !!(saved || (t.given?.length && t.id !== "het-knelpunt"));
+  // a new site starts with the common path in hand, so the first drag draws; a design of your own opens to look at
+  game.tool = t.tools.includes("narrow") ? "narrow" : t.tools[0];
+  game.inspect = !!saved;
   resetRoutes();
   if (!t.custom && !challenge) store.set("cc2-terrain", game.terrain.id);
   playStats.open(t);
   $("tname").textContent = game.terrain.name;
   renderCards();
   setMode(saved && !challenge ? "build" : "intro");
+  if (game.first) showFirstCard();
   if (draft) $("istory").textContent += " " + t.easyStart.note + " " + L(`Undo once to get € ${fmt(networkCost(draft))} back.`);
   wholeView();
 }
@@ -341,6 +344,7 @@ function setMode(mode) {
   closeLimit();
   $("levels").hidden = $("partmenu").hidden = true;
   if (mode === "build") renderParts();
+  if (mode === "build" || mode === "intro") routeView.phase = firstOpenPhase();
   if (mode !== "build") $("hint").hidden = true;
   showRoutes(); game.openCount = -1;
   if (mode === "evening" || mode === "build") fitView();

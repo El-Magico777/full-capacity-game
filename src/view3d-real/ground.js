@@ -33,12 +33,14 @@ vec4 groundNormal(float layer, vec2 p, float metres) { return texture(uGroundNor
 let made = null;
 export function groundTextures() {
   if (made) return made;
-  const array = () => {
-    const t = new THREE.DataArrayTexture(new Uint8Array(SIZE * SIZE * 4 * LAYERS.length).fill(128), SIZE, SIZE, LAYERS.length);
+  const array = size => {
+    const t = new THREE.DataArrayTexture(new Uint8Array(size * size * 4 * LAYERS.length).fill(128), size, size, LAYERS.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+    t.onUpdate = () => { t.userData.sent = true; };
     return t;
   };
-  const color = array(), normal = array();
+  // Both arrays together are 140 MB. Until the first scan is in, one grey pixel per material gives the same picture.
+  const uGroundColor = { value: array(1) }, uGroundNormal = { value: array(1) };
   const scan = async name => {
     const image = await pixels(`assets/real/${name}.webp`);
     const c = new OffscreenCanvas(SIZE, SIZE).getContext("2d", { willReadFrequently: true }); c.drawImage(image, 0, 0, SIZE, SIZE);
@@ -47,14 +49,16 @@ export function groundTextures() {
   const fetched = new Set();
   const load = async layer => {
     const name = LAYERS[layer], [diff, nor, arm] = await Promise.all(["diff", "nor", "arm"].map(k => scan(name + "_" + k)));
-    const C = color.image.data, N = normal.image.data, o = layer * SIZE * SIZE * 4;
+    if (uGroundColor.value.image.width < SIZE) for (const u of [uGroundColor, uGroundNormal]) { u.value.dispose(); u.value = array(SIZE); }
+    const color = uGroundColor.value, normal = uGroundNormal.value, C = color.image.data, N = normal.image.data, o = layer * SIZE * SIZE * 4;
     for (let i = 0; i < SIZE * SIZE * 4; i += 4) {
       C[o + i] = diff[i]; C[o + i + 1] = diff[i + 1]; C[o + i + 2] = diff[i + 2]; C[o + i + 3] = arm[i + 1];
       N[o + i] = nor[i]; N[o + i + 1] = nor[i + 1]; N[o + i + 2] = arm[i]; N[o + i + 3] = (diff[i] * 77 + diff[i + 1] * 150 + diff[i + 2] * 29) >> 8;
     }
-    for (const t of [color, normal]) { t.addLayerUpdate(layer); t.needsUpdate = true; }
+    // the first time the whole array has to go to the video card, after that only what is new
+    for (const t of [color, normal]) { if (t.userData.sent) t.addLayerUpdate(layer); t.needsUpdate = true; }
   };
   const need = layer => { if (!fetched.has(layer)) { fetched.add(layer); later(TURN.ground, () => load(layer)); } };
   for (let layer = 0; layer < EVERYWHERE; layer++) need(layer);
-  return made = { uGroundColor: { value: color }, uGroundNormal: { value: normal }, need };
+  return made = { uGroundColor, uGroundNormal, need };
 }

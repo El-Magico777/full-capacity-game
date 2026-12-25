@@ -58,22 +58,26 @@ function bringIntoView(at) {
   const inSight = at.every(n => { const p = toS(n.x, n.y); return p && p[0] > r.l + pad && p[0] < innerWidth - r.r - pad && p[1] > r.t + pad && p[1] < innerHeight - r.b - pad; });
   if (!inSight) {
     const wide = Math.max(...xs) - Math.min(...xs), high = Math.max(...ys) - Math.min(...ys);
-    view.zoom = Math.min(view.zoom, (freeW() - 2 * pad) / view.S0 / (wide || 1), (freeH() - 2 * pad) / view.S0 / (high || 1));
-    view.cx = (Math.min(...xs) + Math.max(...xs)) / 2; view.cy = (Math.min(...ys) + Math.max(...ys)) / 2; applyCamera();
+    fly(() => {
+      view.zoom = Math.min(view.zoom, (freeW() - 2 * pad) / view.S0 / (wide || 1), (freeH() - 2 * pad) / view.S0 / (high || 1));
+      view.cx = (Math.min(...xs) + Math.max(...xs)) / 2; view.cy = (Math.min(...ys) + Math.max(...ys)) / 2; applyCamera();
+    });
   }
 }
 $("rlist").onclick = e => {
   const row = e.target.closest("[data-f]");
   if (row) selectRoute(row);
+  if (e.target.closest(".done")) { routeView.done = !routeView.done; renderPanels(); }
 };
+$("rhint").onclick = e => { const next = e.target.closest("[data-next]"); if (next) selectPhase(+next.dataset.next); };
 
 let routesHtml = "";
 
 // A short, optional goal in the existing route card. Count connections, not
-// particular paths. Starting elsewhere or filtering the card keeps its usual help.
+// particular paths. Starting elsewhere, or choosing a later part or a place, keeps the usual help.
 function warmupHint(t, lines, open) {
   const part = t.easyStart?.warmup;
-  if (!part || game.mode !== "build" || routeView.phase || routeView.place || routeView.flow) return "";
+  if (!part || game.mode !== "build" || routeView.phase?.id || routeView.place || routeView.flow) return "";
   if (![...game.net.edges.values()].some(e => !e.given)) return "";
   let total = 0, linked = 0;
   for (const [f] of lines.values()) {
@@ -206,13 +210,15 @@ function renderPanels() {
   // on a small screen the card covers the map: it folds itself once everything is connected
   if (game.mode === "build" && open.size !== game.openCount && !open.size && !docked()) $("routes").open = false;
   game.openCount = open.size;
-  renderPhases();
+  renderPhases(open);
   routeFocus();
   // Group waves on the same route.
   const lines = new Map();
   for (const f of flows) { const k = routeKey(f); lines.set(k, [...(lines.get(k) || []), f]); }
   // the routes by where people come from, the place people leave first at the top
   const activePhase = inEvening ? null : routeView.phase;
+  // One part of a site with many routes: what is left to connect, one line per route. The rest folds under a count.
+  const lean = !!activePhase && !routeView.place && manyRoutes(t);
   const groups = new Map(), first = list => Math.min(...list.flat().map(w => w.t0));
   const startsIn = list => activePhase && list.flat().some(w => w.t0 >= activePhase.t0 - 1e-6);
   const groupRank = list => activePhase ? (startsIn(list) ? 0 : 1) : 0;
@@ -221,20 +227,21 @@ function renderPanels() {
     const shown = activePhase ? waves.filter(w => overlapsPhase(w, activePhase)) : waves;
     if (shown.length) groups.set(waves[0].from, [...(groups.get(waves[0].from) || []), shown]);
   }
-  const rows = [...groups].sort((a, b) => groupRank(a[1]) - groupRank(b[1]) || first(a[1]) - first(b[1])).map(([from, list]) => `<div class="from" style="--c:${placeById(t, from).color}">${placeById(t, from).name}</div>` + list.map(waves => {
+  const sorted = [...groups].sort((a, b) => groupRank(a[1]) - groupRank(b[1]) || first(a[1]) - first(b[1]));
+  const groupRows = groups => groups.map(([from, list]) => `<div class="from" style="--c:${placeById(t, from).color}">${placeById(t, from).name}</div>` + list.map(waves => {
     const f = waves[0], i = t.flows.indexOf(f), rate = peakRate(waves, activePhase), off = open.has(f);
     const selected = routeView.flow === f;
     const demand = f.to === "@shelter" ? `~${heads(phaseVolume(waves, activePhase))} ${L("people", "mensen")}` : (waves.length > 1 ? L("peak ", "piek ") : "") + perHour(rate);
     // In playback show actual arrivals and delay.
     const routes = ev ? waves.map(w => ev.routes[t.flows.indexOf(w)]) : [], arrived = routes.reduce((n, r) => n + r.arrived, 0), late = delayPerArrival({ arrived, delay: routes.reduce((n, r) => n + r.delay, 0) });
-    const right = ev ? `${late >= 20 ? `<em class="late${late >= 60 ? " bad" : ""}" title="${L(`Average ${delayTime(late)} delay per visitor who arrived`, `Gemiddeld ${delayTime(late)} vertraging per bezoeker die er is`)}">+${delayTime(late)}</em>` : ""}${heads(arrived)} ${L("in", "binnen")}` : (off ? `<small>${L("no path", "geen pad")}</small>` : "") + demand;
+    const right = ev ? `${late >= 20 ? `<em class="late${late >= 60 ? " bad" : ""}" title="${L(`Average ${delayTime(late)} delay per visitor who arrived`, `Gemiddeld ${delayTime(late)} vertraging per bezoeker die er is`)}">+${delayTime(late)}</em>` : ""}${heads(arrived)} ${L("in", "binnen")}` : (off && !lean ? `<small>${L("no path", "geen pad")}</small>` : "") + demand;
     // when in the evening this flow walks, so the peaks show before playing: where windows overlap, it gets busy
     const span = waves.map(w => [w.t0, w.t1, w.rate]);
     const scope = activePhase ? L("Full schedule: ", "Hele programma: ") : "";
-    const win = `<i class="win" title="${scope}${clockText(Math.min(...span.map(s => s[0])))}–${clockText(Math.max(...span.map(s => s[1])))}">${span.map(([t0, t1, r]) => `<b style="left:${t0 / EVENING_MINUTES * 100}%;width:${(t1 - t0) / EVENING_MINUTES * 100}%;opacity:${0.35 + 0.65 * Math.min(1, r / 150)}"></b>`).join("")}</i>`;
+    const win = lean ? "" : `<i class="win" title="${scope}${clockText(Math.min(...span.map(s => s[0])))}–${clockText(Math.max(...span.map(s => s[1])))}">${span.map(([t0, t1, r]) => `<b style="left:${t0 / EVENING_MINUTES * 100}%;width:${(t1 - t0) / EVENING_MINUTES * 100}%;opacity:${0.35 + 0.65 * Math.min(1, r / 150)}"></b>`).join("")}</i>`;
     const minute = ev ? ev.t / 60 : 0, phase = !ev ? "" : span.some(([t0, t1]) => minute >= t0 && minute < t1) ? " live" : span.every(([, t1], k) => minute >= t1 && routes[k].arrived >= routes[k].spawned) ? " over" : "";
     const via = f.via ? `<small class="via">${L("via")} ${viaName(f)}</small>` : "";
-    const times = selected || routeView.place || activePhase ? `<small class="times">${waves.map(w => waveWindow(w, activePhase) + (waves.length > 1 && w.to !== "@shelter" ? ` · ${perHour(w.rate)}` : "")).join("<br>")}</small>` : "";
+    const times = selected || routeView.place || activePhase && !lean ? `<small class="times">${waves.map(w => waveWindow(w, activePhase) + (waves.length > 1 && w.to !== "@shelter" ? ` · ${perHour(w.rate)}` : "")).join("<br>")}</small>` : "";
     const goals = waves.flatMap((w, j) => {
       const target = routes[j]?.flow.target || w.target;
       return target ? [L(`${target.name} · ${ev ? heads(routes[j].onTime) + " / " : ""}${fmt(target.people)} by ${clockText(target.at)}`)] : [];
@@ -243,6 +250,10 @@ function renderPanels() {
     const waveIds = waves.map(w => t.flows.indexOf(w)).join(",");
     return `<div class="to${phase}${off ? " off" : ""}${selected ? " selected" : ""}" data-f="${i}" data-waves="${waveIds}"><span>→ ${toName(f)}${f.note ? " " + f.note : ""}${via}</span>${win}<span>${right}</span>${times}${goal}</div>`;
   }).join("")).join("");
+  const only = off => sorted.map(([from, list]) => [from, list.filter(waves => open.has(waves[0]) === off)]).filter(([, list]) => list.length);
+  const linked = lean ? only(false) : [], n = linked.reduce((sum, [, list]) => sum + list.length, 0);
+  const rows = !lean || n === [...groups.values()].flat().length ? groupRows(sorted) : groupRows(only(true))
+    + (n ? `<button type="button" class="done" aria-expanded="${routeView.done}">${L(`${n} connected`, `${n} verbonden`)}</button>` + (routeView.done ? groupRows(linked) : "") : "");
   const todo = [...lines.values()].filter(waves => open.has(waves[0])).length;
   set($("rhead").firstElementChild, "textContent", activePhase || routeView.place ? L("Site routes", "Alle routes") : L("Routes"));
   set($("rsum"), "textContent", ev ? String(lines.size) : L(`${lines.size - todo} of ${lines.size} connected`, `${lines.size - todo} van ${lines.size} verbonden`));
@@ -250,10 +261,22 @@ function renderPanels() {
   const extras = siteDemandRows(t, ev, activePhase);
   if (lacks + rows + extras !== routesHtml) { routesHtml = lacks + rows + extras; $("short").innerHTML = lacks; $("rlist").innerHTML = rows + extras; }
   syncPhasePreview();
+  $("rlist").classList.toggle("lean", lean);
   if (ev) $("rlist").style.setProperty("--now", Math.min(100, ev.t / 60 / EVENING_MINUTES * 100) + "%");   // the clock, as a line through the route's window
   set($("rhint"), "textContent", game.mode === "evening" ? L("Numbers count as soon as someone arrives.", "Aantallen tellen mee zodra iemand aankomt.")
     : !open.size ? L("All routes connected. Start the event to test crowd safety.", "Alle routes zijn verbonden. Start de avond om de veiligheid te testen.")
-    : warmupHint(t, lines, open) || L("Select a route to find the gap. Use Inspect (I) on a map label to filter routes.", "Klik op een route om te zien wat ontbreekt. Klik met Inspecteren (I) op een naam om de routes te filteren."));
+    : warmupHint(t, lines, open)
+      || (lean && !openRoutes(activePhase, open) ? L(`${activePhase.name}: every route is connected.`, `${activePhase.name}: alle routes zijn verbonden.`) : "")
+      || (lean ? ([...open].some(f => overlapsPhase(f, activePhase) && f.to[0] !== "@") ? L("A dashed line still needs a path.", "Een stippellijn heeft nog een pad nodig.") + " " : "")
+        + L("Select a route to find the gap.", "Klik op een route om te zien wat ontbreekt.") : "")
+      || L("Select a route to find the gap. Use Inspect (I) on a map label to filter routes.", "Klik op een route om te zien wat ontbreekt. Klik met Inspecteren (I) op een naam om de routes te filteren."));
+  // on to the part that follows, connected or not: it shows how many people walk where by then
+  const next = lean && !openRoutes(activePhase, open) && (eventPhases(t)[activePhase.id + 1] || firstOpenPhase());
+  if (next) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.next = next.id; b.textContent = L(`Next: ${next.name} →`, `Nu: ${next.name} →`);
+    $("rhint").append(b);
+  }
   set($("pause"), "ariaLabel", game.paused ? L("Resume", "Verder") : L("Pause", "Pauze"));
 }
 

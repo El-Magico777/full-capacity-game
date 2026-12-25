@@ -67,8 +67,9 @@ function applyCamera() {
     view.OX = view.PX - view.cx * view.S; view.OY = view.PY - view.cy * view.S;
     return;
   }
-  // from the side the eye looks at a point of the terrain or just past its edge
-  view.cx = clamp(view.cx, -30, W + 30); view.cy = clamp(view.cy, -30, H + 30);
+  // from the side the eye looks at a point of the terrain or just past its edge, and from far off at the middle part of it
+  const free = 1 - 0.5 / view.zoom, ax = (W / 2 + 30) * free, ay = (H / 2 + 30) * free;
+  view.cx = clamp(view.cx, W / 2 - ax, W / 2 + ax); view.cy = clamp(view.cy, H / 2 - ay, H / 2 + ay);
   const d = view.f / view.S, cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
   view.eye = [view.cx + d * cp * sy, d * sp, view.cy + d * cp * cy];
   view.F = [-cp * sy, -sp, -cp * cy]; view.R = [cy, 0, -sy]; view.U = [-sy * sp, cp, -cy * sp];
@@ -123,15 +124,28 @@ function clipS(points, closed) {
   return out;
 }
 
-// Zoom by a factor, keeping the point of the ground under the page point (sx, sy) in place.
+// Near the horizon one pixel is many metres. A drag or the wheel up there takes hold of the ground at this page height
+// instead, where a metre still shows a third as large as in the middle.
+const nearGround = sy => view.top ? sy : Math.max(sy, view.PY - view.f * Math.tan(view.pitch) * 2 / 3);
+// How much of its distance from the middle the view keeps while it zooms out: the last steps to the whole terrain bring
+// the middle back, so that is what the player ends up seeing.
+const offMiddle = zoom => clamp((zoom - 1) / 1.5, 0, 1);
+// Zoom by a factor, keeping the point of the ground under the page point (sx, sy) in place. Returns whether it could.
 function zoomAt(factor, sx, sy) {
-  const top = view.top;
+  const top = view.top, before = view.zoom;
+  sy = nearGround(sy);
   const [wx, wy] = toW(sx, sy);
   view.zoom *= factor;
   if (top) view.tilt = Math.PI;
   applyCamera();
   const [nx, ny] = toW(sx, sy);
-  view.cx += wx - nx; view.cy += wy - ny; applyCamera();
+  view.cx += wx - nx; view.cy += wy - ny;
+  if (view.zoom < before) {
+    const k = offMiddle(view.zoom) / offMiddle(before);
+    view.cx = W / 2 + (view.cx - W / 2) * k; view.cy = H / 2 + (view.cy - H / 2) * k;
+  }
+  applyCamera();
+  return view.zoom !== before;
 }
 
 // Move the view by page pixels (the arrow keys and WASD), along the way it faces.
@@ -159,4 +173,62 @@ function topView() { view.yaw = 0; view.tilt = Math.PI; applyCamera(); }
 function wholeView() {
   view.zoom = 1; view.cx = W / 2; view.cy = H / 2; view.yaw = 0; view.tilt = 0; fitView();
   for (let i = 0; i < 3; i++) dragGround(view.PX, (toS(W / 2, 0)[1] + toS(W / 2, H)[1]) / 2, view.PX, view.PY);
+}
+
+// ---------- moving, the same in every mode ----------
+// A drag holds the ground under the pointer. The keys, the edges and the wheel ease in and out, and a jump glides.
+// The rig is what moves: this map camera, or the free camera of the 3D view (view3d.js) behind the title and the ticket.
+const mapRig = { zoom: zoomAt, pan: panBy, turn: turnBy, drag: dragGround };
+const onMap = () => ABOVE.includes(game.mode) || game.mode === "evening";
+const rig = () => onMap() ? mapRig : view3d.api.free;
+const SMOOTH = 0.08, FLIGHT = 0.35;   // seconds: how fast a movement gets going or dies out, and how long a jump takes
+const FLING = 1500;   // px/s: the most speed the map keeps when a drag lets go of it
+// x, y (px/s) and turn (rad/s): the speed now. zoom: what is still to come of a zoom at the page point at, as a
+// logarithm. flight: the jump under way.
+const motion = { x: 0, y: 0, turn: 0, zoom: 0, at: null, flight: null };
+const pose = () => ({ cx: view.cx, cy: view.cy, zoom: view.zoom, yaw: view.yaw, tilt: view.tilt, pitch: view.pitch });
+const samePose = (a, b) => ["cx", "cy", "zoom", "yaw", "tilt"].every(k => a[k] === b[k]);
+
+function stopMotion() { Object.assign(motion, { x: 0, y: 0, turn: 0, zoom: 0, flight: null }); }
+function zoomBy(amount, sx, sy) {
+  motion.flight = null;
+  if (motion.zoom * amount < 0) motion.zoom = 0;   // turning back takes effect at once
+  motion.zoom += amount; motion.at = [sx, sy];
+}
+// Glide to where change() puts the map camera.
+function fly(change) {
+  const from = pose();
+  stopMotion();
+  change();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const to = pose();
+  motion.flight = { from, to, t: 0, seen: from };
+  Object.assign(view, from); applyCamera();
+}
+function flyOn(dt) {
+  const f = motion.flight;
+  if (!samePose(pose(), f.seen)) { motion.flight = null; return; }   // something else moved the camera: that counts
+  f.t += dt / FLIGHT;
+  if (f.t >= 1) { Object.assign(view, f.to); motion.flight = null; applyCamera(); return; }
+  const k = 1 - (1 - f.t) ** 3, mix = (a, b) => a + (b - a) * k, round = f.to.yaw - f.from.yaw;
+  view.cx = mix(f.from.cx, f.to.cx); view.cy = mix(f.from.cy, f.to.cy);
+  view.zoom = f.from.zoom * (f.to.zoom / f.from.zoom) ** k;
+  view.yaw = f.from.yaw + Math.atan2(Math.sin(round), Math.cos(round)) * k;
+  view.tilt = mix(f.from.pitch, f.to.pitch) - curve();
+  applyCamera(); f.seen = pose();
+}
+// One frame of dt seconds. x and y (px/s) and turn (rad/s): the speed the keys and the edges ask for.
+function moveView(dt, x, y, turn) {
+  const r = rig(), k = 1 - Math.exp(-dt / SMOOTH);
+  if (x || y || turn) motion.flight = null;
+  motion.x += (x - motion.x) * k; motion.y += (y - motion.y) * k; motion.turn += (turn - motion.turn) * k;
+  if (!x && !y && Math.hypot(motion.x, motion.y) < 8) motion.x = motion.y = 0;
+  if (!turn && Math.abs(motion.turn) < 0.02) motion.turn = 0;
+  if (motion.x || motion.y) r.pan(motion.x * dt, motion.y * dt);
+  if (motion.turn) r.turn(motion.turn * dt, 0);
+  if (motion.zoom) {
+    const part = Math.abs(motion.zoom) < 0.004 ? motion.zoom : motion.zoom * k;
+    motion.zoom = r.zoom(Math.exp(part), ...motion.at) ? motion.zoom - part : 0;
+  }
+  if (motion.flight) flyOn(dt);
 }

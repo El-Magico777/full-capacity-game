@@ -94,6 +94,7 @@ function startEvening(part = null) {
   if (networkCost(game.net) > budgetOf()) { refuse(L("This design costs more than the site budget. Remove something first.", "Dit ontwerp kost meer dan het budget van dit terrein. Haal eerst iets weg."), true); return; }
   sound.play("go");
   game.part = part;
+  guideStarted();
   game.ev = playEvening();
   if (!game.replay) playStats.start(game.terrain, game.crowdScale, part);
   game.paused = false; game.acc = 0; game.lull = false; game.reached = 0; game.known = []; game.shownPeak = null;

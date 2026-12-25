@@ -1,6 +1,7 @@
 // What lies round the site, past its fence, so a site does not float as a plate in a meadow: the water running on out
 // of sight; round a city the ring street and the blocks of the town; at a beach the sea with its surf, the promenade
-// and the town behind it; round a site on grass the country, with fields, woods and a road from every entrance.
+// and the town behind it; at a harbour the quay and its stacks of containers; round a site on grass the country, with
+// fields, woods and a road from every entrance, as the scenery of the site has them (terrains.js).
 // Built once per terrain with the ground (buildGround in site.js), into its part: flat ground
 // merged per material and the blocks of props.js, none of it moving, so it costs nothing per frame. A beach has the
 // sea to the north and the promenade to the south.
@@ -14,8 +15,8 @@ const RING = 16, OUT = 230;         // the ring street round a city, and how far
 // The terrain's water with each rect that reaches an edge carried on past it, out of sight. A beach's creek ends at
 // the promenade.
 export function waterOn(terrain) {
-  const beach = terrain.ground === "beach";
-  return terrain.water.map(w => w.kind !== "rect" ? w : {
+  const beach = terrain.ground === "beach", basin = terrain.scenery?.basin;
+  return [...terrain.water, ...(basin ? [{ kind: "rect", ...basin }] : [])].map(w => w.kind !== "rect" ? w : {
     ...w, x0: w.x0 <= 0 ? -FAR : w.x0, x1: w.x1 >= W ? W + FAR : w.x1, y0: w.y0 <= 0 ? -FAR : w.y0, y1: w.y1 >= H && !beach ? H + FAR : w.y1,
   });
 }
@@ -28,7 +29,8 @@ const crosses = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.
 // s: the ground's part; F: the ground materials; water: waterOn(terrain). Adds to s.trees where trees stand outside,
 // and to s.bare the roads and what stands by them, where the trees of the site (site.js) must not stand.
 export function surround(terrain, s, F, water) {
-  const R = rng(terrain.id.length * 104729 + 7);
+  const R = rng(terrain.id.length * 104729 + 7), { woods = 0.22, fields = 0.4, orchard, crops, bulbs, sights = [] } = terrain.scenery || {}, crop = crops ? crops.map(hex => P.colored(hex)) : CROPS;
+  for (const o of sights) { s.add(at(P.SIGHTS[o.kind](o.x1 - o.x0, o.y1 - o.y0), o.x0, o.y0)); s.bare.push(o); }
   // what must stay open outside: the water with a quay street along it, and the railways
   const open = water.filter(w => w.kind === "rect").map(w => ({ x0: w.x0 - 9, y0: w.y0 - 9, x1: w.x1 + 9, y1: w.y1 + 9 }));
   // railways run on past the edge too, as a yard or on their embankment
@@ -48,7 +50,7 @@ export function surround(terrain, s, F, water) {
   else if (terrain.ground === "beach") beach();
   else country();
   // along water outside the site, a row of trees on each bank
-  if (terrain.ground !== "beach") for (const w of water) {
+  if (terrain.ground !== "beach" && terrain.ground !== "harbour") for (const w of water) {
     if (w.kind !== "rect") continue;
     const alongX = w.x1 - w.x0 > w.y1 - w.y0, gap = terrain.ground === "city" ? 6 : 4.5;
     for (let t = (alongX ? w.x0 : w.y0) + 4; t < (alongX ? w.x1 : w.y1); t += 9) for (const side of [-1, 1]) {
@@ -83,16 +85,17 @@ export function surround(terrain, s, F, water) {
   // ---------- the country: roads out from the entrances, fields and woods ----------
   function country() {
     // kept free: the site with the trees round it, the water and railways, the decor, and the roads and what stands by them
-    const free = [{ x0: -46, y0: -40, x1: W + 46, y1: H + 40 }, ...open, ...(terrain.decor || []).filter(d => d.x0 !== undefined)];
+    const free = [{ x0: -46, y0: -40, x1: W + 46, y1: H + 40 }, ...open, ...sights, ...(terrain.decor || []).filter(d => d.x0 !== undefined)];
     const grow = (q, m) => ({ x0: q.x0 - m, y0: q.y0 - m, x1: q.x1 + m, y1: q.y1 + m });
     for (const p of terrain.places) if (p.kind === "gate") road(p);
+    if (terrain.ground === "harbour") return stacks(free.slice(1));
     // On Both Ways, narrow fields reach the crew yards. They sit within
     // the outer plots' 46 × 40 m clearance, outside the playable meadow.
     // Leave the entrance approach, canal and backstage strip uninterrupted.
     if (terrain.id === "twee-kanten-op") {
       const windbreak = rng(301);
       s.plots = [];
-      for (const [x0, x1, y0, y1, crop] of [
+      for (const [x0, x1, y0, y1, kind] of [
         [-43, -18, -38, 12, 0], [-14, 14, -38, -16, 2], [17, 47, -38, -16, 1],
         [109, 142, -38, -16, 0], [145, 171, -38, -16, 2], [W + 17, W + 44, -38, 30, 1],
         [-42, -18, 64, H + 37, 2], [W + 17, W + 44, 66, H + 37, 0],
@@ -100,12 +103,8 @@ export function surround(terrain, s, F, water) {
       ]) {
         const parcel = { x0, x1, y0, y1 };
         s.plots.push(parcel);
-        s.rect(CROPS[crop], 0.004, parcel);
-        // Finer drill lines and an unploughed headland around each field.
-        for (let x = x0 + 1.4; x < x1 - 1; x += 1.45) {
-          s.rect(FURROWS, 0.005, { x0: x, x1: x + 0.38, y0: y0 + 1.4, y1: y1 - 1.4 });
-        }
-        if (crop === 1) continue;
+        flowers(parcel, kind, x1 - x0 < y1 - y0);
+        if (kind === 1) continue;
         for (let z = y0 + 1; z < y1; z += 5 + windbreak() * 2) {
           s.trees.push([x1 + 1, z, 1.5, 7 + windbreak() * 4, 1]);
         }
@@ -117,10 +116,11 @@ export function surround(terrain, s, F, water) {
       // each plot its own size within its square, so the fields do not line up
       const q = { x0: x + 2 + R() * 12, y0: y + 2 + R() * 12, x1: x + PLOT - 2 - R() * 12, y1: y + PLOT - 2 - R() * 12 }, k = R();
       if (free.some(f => crosses(q, f))) continue;
-      if (k < 0.22) wood(q);
-      else if (k < 0.62) field(q, Math.floor(R() * CROPS.length), R() < 0.5);
+      if (orchard && Math.max(-q.x1, q.x0 - W, -q.y1, q.y0 - H) < 130) { rows(q); continue; }
+      if (k < woods) wood(q);
+      else if (k < woods + fields) (bulbs ? flowers : field)(q, Math.floor(R() * crop.length), R() < 0.5);
       // a row of trees along the edge of some, close and uneven as a hedgerow grows
-      if (k >= 0.2 && R() < 0.35) for (let t = q.x0 + 3; t < q.x1; t += 3.5 + R() * 3) s.add(P.crown(t, q.y1 + 1.5 + (R() - 0.5) * 1.5, 1.8 + R() * 1.6, 4 + R() * 4, Math.floor(R() * 3)));
+      if (k >= woods - 0.02 && R() < 0.35) for (let t = q.x0 + 3; t < q.x1; t += 3.5 + R() * 3) s.add(P.crown(t, q.y1 + 1.5 + (R() - 0.5) * 1.5, 1.8 + R() * 1.6, 4 + R() * 4, Math.floor(R() * 3)));
     }
     // a road from the entrance of p straight out into the haze, with a dashed middle line; beside it near the site a
     // car park, coaches or a campsite, as the entrance is
@@ -170,10 +170,33 @@ export function surround(terrain, s, F, water) {
         s.add(P.crown(x + (R() - 0.5) * 3, y + (R() - 0.5) * 3, r, (out > edge - 0.35 ? 6 : 10) + R() * 5, R() < pines ? 3 : Math.floor(R() * 3)));
       }
     }
+    // fruit trees in rows
+    function rows(q) {
+      for (let y = q.y0 + 3; y < q.y1; y += 8.5) for (let x = q.x0 + 3; x < q.x1; x += 6.5) s.add(P.crown(x + R(), y + R(), 2.3 + R() * 0.5, 5 + R(), 0));
+    }
+    // bulbs in flower: broad bands of one colour each, along x or along y, with a path of bare soil between them
+    function flowers(q, kind, alongX) {
+      s.rect(P.colored(0x5f6f3c), 0.004, q);
+      for (let t = (alongX ? q.y0 : q.x0) + 1, i = kind; t < (alongX ? q.y1 : q.x1) - 3; t += 4.2, i++) {
+        const mat = P.colored(bulbs[(i >> 1) % bulbs.length]);
+        s.rect(mat, 0.005, alongX ? { x0: q.x0 + 1.4, y0: t, x1: q.x1 - 1.4, y1: t + 3.5 } : { x0: t, y0: q.y0 + 1.4, x1: t + 3.5, y1: q.y1 - 1.4 });
+      }
+    }
     // a field of one crop in rows, along x or along y
-    function field(q, crop, alongX) {
-      s.rect(CROPS[crop], 0.004, q);
+    function field(q, kind, alongX) {
+      s.rect(crop[kind], 0.004, q);
       for (let t = (alongX ? q.y0 : q.x0) + 1.5; t < (alongX ? q.y1 : q.x1) - 0.5; t += 3.2) s.rect(FURROWS, 0.005, alongX ? { x0: q.x0, y0: t, x1: q.x1, y1: t + 1.2 } : { x0: t, y0: q.y0, x1: t + 1.2, y1: q.y1 });
+    }
+  }
+
+  // ---------- the storage ground of a harbour: blocks of containers with lanes between them, sheds further off ----------
+  function stacks(taken) {
+    const near = { x0: -17, y0: -17, x1: W + 17, y1: H + 15 };
+    for (let x = -200, i = 0; x < W + 200; x += 46, i++) for (let y = -200, j = 0; y < H + 200; y += 25, j++) {
+      const q = { x0: x, y0: y, x1: x + 36, y1: y + 13.5 };
+      if ([near, ...taken].some(f => crosses(q, f))) continue;
+      const far = Math.max(-q.x1, q.x0 - W, -q.y1, q.y0 - H) > 90;
+      s.add(at(far ? P.shed(36, 13.5, 9, 3 * i + j) : P.containers(36, 13.5, 2 + (i + j) % 2, i * 3 + j), x, y));
     }
   }
 

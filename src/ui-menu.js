@@ -29,7 +29,7 @@ function openTitle() {
     return typeof pick === "string" ? pick : pick?.net || null;
   };
   const can = BACKDROPS.filter(b => b.given || own(b.id)), last = store.get("cc2-backdrop", "");
-  const pick = can.length > 1 ? can.filter(b => b.id !== last) : can, b = pick[Math.floor(Math.random() * pick.length)];
+  const pick = can.length > 1 ? can.filter(b => b.id !== last) : can, b = last ? pick[Math.floor(Math.random() * pick.length)] : can[0];   // a first visit gets the one that is there soonest
   store.set("cc2-backdrop", b.id);
   const t = TERRAINS.find(x => x.id === b.id), mine = own(b.id), saved = mine && loadNetwork(t, mine), net = saved || newNetwork(t);
   net.pens = [];   // a queue pen's red tape catches the eye more than the crowd
@@ -121,7 +121,7 @@ function renderSites() {
   ($("slist").querySelector(".next") || $("sclose")).focus();
 }
 
-$("begin").onclick = () => setMode("build");
+$("begin").onclick = () => game.first ? startFirst() : setMode("build");
 $("tl").onclick = openTitle;
 $("sclose").onclick = () => { $("sites").hidden = true; $("tall").focus(); };
 $("tall").onclick = () => renderSites();

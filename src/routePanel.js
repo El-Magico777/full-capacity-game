@@ -1,16 +1,31 @@
 "use strict";
 
 // Inspect a location or event phase without changing the layout. Route totals always describe the whole site.
-const routeView = { place: null, flow: null, phase: null, hoverPhase: null, hoverFlow: null, path: null, hoverPath: null, hoverKey: "" };
+// done: the connected routes of a part are unfolded (a site with many routes).
+const routeView = { place: null, flow: null, phase: null, done: false, hoverPhase: null, hoverFlow: null, path: null, hoverPath: null, hoverKey: "" };
 let phasesCache = { key: "", list: [] }, phasesHtml = "";
 
-function resetRoutes() {
-  routeView.place = routeView.flow = routeView.phase = routeView.hoverPhase = routeView.hoverFlow = routeView.path = routeView.hoverPath = null;
+function resetRoutes(phase = null) {
+  routeView.place = routeView.flow = routeView.hoverPhase = routeView.hoverFlow = routeView.path = routeView.hoverPath = null;
+  routeView.phase = phase;
+  routeView.done = false;
   routeView.hoverKey = "";
   game.gap = null;
 }
+// With this many routes a list of the whole evening says too much at once: building starts at one part, on the map.
+const manyRoutes = t => new Set(t.flows.map(routeKey)).size >= 8;
+// The routes of an evening phase that have no path yet. open: the flows that do not connect.
+const openRoutes = (phase, open) => new Set([...open].filter(f => overlapsPhase(f, phase)).map(routeKey)).size;
+// Where building starts on such a site: the first part with a route to connect, or everything when nothing is left.
+function firstOpenPhase() {
+  const t = activeTerrain(), phases = eventPhases(t);
+  if (phases.length < 2 || !manyRoutes(t)) return null;
+  const open = t.flows.filter(f => !isConnected(f));
+  return phases.find(p => openRoutes(p, open)) || null;
+}
+// On a site with many routes this leaves the place or route in hand, not the part the player is working on.
 function clearRouteFilter() {
-  resetRoutes();
+  resetRoutes(manyRoutes(activeTerrain()) ? routeView.phase : null);
   $("rlist").scrollTop = 0;
   renderPanels();
 }
@@ -148,6 +163,7 @@ function selectPhase(index) {
   const next = index === null ? null : phases[index] || null;
   routeView.phase = routeView.phase && next && routeView.phase.id === next.id ? null : next;
   routeView.hoverPhase = null;
+  routeView.done = false;
   if (routeView.flow) {
     // Keep the same connection selected even if another wave now leads the row.
     routeView.flow = routeWaves(routeView.flow, routeView.phase, shownFlows())[0] || null;
@@ -157,14 +173,19 @@ function selectPhase(index) {
   renderPanels();
 }
 
-function renderPhases() {
+// open: the flows that do not connect yet. With many routes each part says how many of its routes that leaves.
+function renderPhases(open) {
   const bar = $("routePhases");
   if (!bar) return;
   const phases = game.mode === "build" ? eventPhases(activeTerrain()) : [];
   bar.hidden = phases.length < 2;
   if (bar.hidden) { phasesHtml = ""; return; }
+  const many = manyRoutes(activeTerrain());
   const html = `<button type="button" data-phase="all" aria-pressed="true">${L("All", "Alles")}</button>`
-    + phases.map(p => `<button type="button" data-phase="${p.id}" aria-pressed="false" title="${clockText(p.t0)}–${clockText(p.t1)} · ${p.count ? `${p.count} ${p.count === 1 ? L("route") : L("routes")}` : L("nobody sets off", "niemand vertrekt")}"${p.count ? "" : " disabled"}>${p.color ? `<i style="background:${p.color}"></i>` : ""}${p.name}</button>`).join("");
+    + phases.map(p => {
+      const left = many && p.count ? openRoutes(p, open) : 0;
+      return `<button type="button" data-phase="${p.id}" aria-pressed="false" title="${clockText(p.t0)}–${clockText(p.t1)} · ${p.count ? `${p.count} ${p.count === 1 ? L("route") : L("routes")}` : L("nobody sets off", "niemand vertrekt")}${left ? L(` · ${left} without a path`) : ""}"${p.count ? "" : " disabled"}>${p.color ? `<i style="background:${p.color}"></i>` : ""}${p.name}${left ? `<em>${left}</em>` : ""}</button>`;
+    }).join("");
   if (html !== phasesHtml) { phasesHtml = html; bar.innerHTML = html; }
   const active = routeView.phase ? String(routeView.phase.id) : "all";
   for (const b of bar.children) b.setAttribute("aria-pressed", String(b.dataset.phase === active));
@@ -209,10 +230,10 @@ function routeFocus() {
     if (p) detail.push(`${clockText(phase.t0)}–${clockText(phase.t1)}`);
     const routeKeys = new Map();
     for (const w of waves) { const k = routeKey(w); if (!routeKeys.has(k)) routeKeys.set(k, w); }
-    const totalRoutes = routeKeys.size, openRoutes = [...routeKeys.values()].filter(w => !isConnected(w)).length;
+    const totalRoutes = routeKeys.size, left = [...routeKeys.values()].filter(w => !isConnected(w)).length;
     const demand = heads(phaseVolume(waves, phase));
-    detail.push(`${totalRoutes} ${totalRoutes === 1 ? "route" : "routes"} · ` + L(`~${demand} people in this phase`, `~${demand} mensen in deze fase`));
-    if (openRoutes) detail.push(L(`${totalRoutes - openRoutes} of ${totalRoutes} connected`, `${totalRoutes - openRoutes} van ${totalRoutes} verbonden`));
+    detail.push(left ? L(`${totalRoutes - left} of ${totalRoutes} connected`, `${totalRoutes - left} van ${totalRoutes} verbonden`) : `${totalRoutes} ${totalRoutes === 1 ? "route" : "routes"}`);
+    detail.push(L(`~${demand} people in this phase`, `~${demand} mensen in deze fase`));
   }
   if (p && !flow) {
     const svc = serviceOf(game.net, p);
@@ -254,10 +275,14 @@ function routeFocus() {
   } else if (!phase) {
     detail.push(L("Select a route to trace it.", "Klik op een route om die te volgen."));
   }
-  box.innerHTML = `<button type="button">${L("All routes ×", "Alle routes ×")}</button><strong></strong>`;
+  // a part by itself is left with the buttons above this box
+  box.innerHTML = (p || flow ? "<button type=\"button\"></button>" : "") + "<strong></strong>";
   box.querySelector("strong").textContent = title;
   box.append(detail.join(" · "));
-  box.querySelector("button").onclick = clearRouteFilter;
+  const back = box.querySelector("button");
+  if (!back) return;
+  back.textContent = phase && manyRoutes(activeTerrain()) ? `← ${phase.name}` : L("All routes ×", "Alle routes ×");
+  back.onclick = clearRouteFilter;
 }
 
 // Follow decreasing shortest-path costs, respecting one-way paths, separate field openings and mandatory gates.
@@ -321,7 +346,16 @@ function flowArcPoints(f, opposing) {
   return { origin: from, dest: to, legs: [bowedArc(a, b, opposing)] };
 }
 
-function drawConcurrentFlows(activePhase, activeFlow) {
+// The routes of a part or a place as arcs, worked out once per change of the design or the choice.
+let arcCache = {};
+function flowArcs(phase) {
+  const { gen, net, crowdScale } = game, { place } = routeView, c = arcCache;
+  if (c.gen === gen && c.net === net && c.crowdScale === crowdScale && c.place === place && c.phase === phase) return c.items;
+  const items = listFlowArcs(phase);
+  arcCache = { gen, net, crowdScale, place, phase, items };
+  return items;
+}
+function listFlowArcs(activePhase) {
   const t = activeTerrain(), matching = t.flows.filter(f => matchesPlace(f) && overlapsPhase(f, activePhase));
   const grouped = new Map(), directions = new Set();
   for (const f of matching) {
@@ -331,14 +365,24 @@ function drawConcurrentFlows(activePhase, activeFlow) {
     grouped.get(k).waves.push(f);
   }
   for (const group of grouped.values()) group.rate = peakRate(group.waves, activePhase);
-  // the biggest routes first: where labels would cover each other, the smaller ones give way (placeLabels)
-  const items = [...grouped.values()].sort((p, q) => q.rate - p.rate);
-  const showLabels = !activeFlow;
-  const opacity = activeFlow ? 0.28 : 0.9;
+  for (const group of grouped.values()) {
+    const f = group.f, targets = f.to === "@toilet" || f.to === "@shelter" ? null : [f.to];
+    group.geom = flowArcPoints(f, directions.has(f.to + ">" + f.from));
+    group.linked = isConnected(f);
+    // with a gate on the way, the walk to the gate can have its path while the rest has none
+    group.legs = f.via && targets ? [connected(game.net, [f.from], [f.via]), connected(game.net, [f.via], targets)] : [group.linked];
+  }
+  // What still needs a path lies on top. Then the biggest routes first: where labels would cover each other, the
+  // smaller ones give way (placeLabels).
+  return [...grouped.values()].sort((p, q) => q.linked - p.linked || q.rate - p.rate);
+}
+// A line is broader for more people, and dashed while it has no path. Once it has one it turns pale and drops its
+// number, so what stands out is what is left to build. With nothing left, or with a place selected, every route shows
+// its number: then the question is how much each path has to carry.
+function drawConcurrentFlows(activePhase, activeFlow) {
+  const items = flowArcs(activePhase), all = !!routeView.place || items.every(r => r.linked), showLabels = !activeFlow;
   const dots = new Map();
-  for (const { f, rate, waves } of items) {
-    const opposing = directions.has(f.to + ">" + f.from);
-    const geom = flowArcPoints(f, opposing);
+  for (const { f, rate, waves, geom, linked, legs } of items) {
     if (!geom) continue;
     const col = geom.origin.color || AMBER;
     dots.set(geom.origin.id, [geom.origin.x, geom.origin.y, col]);
@@ -349,12 +393,17 @@ function drawConcurrentFlows(activePhase, activeFlow) {
       continue;
     }
     dots.set(geom.dest.id, [geom.dest.x, geom.dest.y, geom.dest.color || "#fff"]);
-    const w = 1.8 + 2.4 * Math.min(1, rate / 180), dashed = !isConnected(f);
-    const label = showLabels ? (f.to === "@shelter" ? `~${heads(phaseVolume(waves, activePhase))}` : perHour(rate)) : "";
-    geom.legs.forEach((pts, idx) => drawFlowArc(pts, col, w, dashed, idx === geom.legs.length - 1 ? label : "", opacity, 1.5 + rate / 10000));
+    const label = showLabels && (!linked || all) ? (f.to === "@shelter" ? `~${heads(phaseVolume(waves, activePhase))}` : perHour(rate)) : "";
+    geom.legs.forEach((pts, idx) => {
+      const opacity = activeFlow ? 0.28 : !legs[idx] ? 0.9 : all ? 0.7 : 0.35;
+      drawFlowArc(pts, col, flowWidth(rate), !legs[idx], idx === geom.legs.length - 1 ? label : "", opacity, 1.5 + rate / 10000);
+    });
   }
   for (const [x, y, col] of dots.values()) markCircle(x, y, 4.5, ink(EDGE, 2, "", col));
 }
+
+// 300 people an hour is a thin line, 4,000 or more the broadest.
+const flowWidth = rate => 2.5 + 6.5 * Math.min(1, rate / 400);
 
 function drawRoutePreview() {
   const { place, flow, phase, hoverPhase, hoverFlow } = routeView;

@@ -178,6 +178,7 @@ body:not([data-mode="evening"]) #run :is(#trails, #trailNote, #versus, #gwalk) {
 #routePhases { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 10px 7px; }
 #routePhases button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--rule); border-radius: 4px; font-size: 10.5px; font-weight: 600; color: var(--dim); white-space: nowrap; }
 #routePhases button i { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+#routePhases button em { font-style: normal; font-weight: 700; color: var(--amber); }
 #routePhases button:hover:not(:disabled) { background: var(--raised); color: var(--strong); }
 #routePhases button:disabled { opacity: .5; cursor: default; }
 #routePhases button[aria-pressed="true"] { border-color: var(--amber); background: rgba(240,180,76,.12); color: var(--strong); }
@@ -187,6 +188,12 @@ body:not([data-mode="evening"]) #run :is(#trails, #trailNote, #versus, #gwalk) {
 #inspect { color: var(--soft); font-size: 12px; margin-right: 20px; }
 #inspect[aria-pressed=true] { color: var(--amber); }
 #inspect kbd { font-size: 10px; }
+#rlist.lean .to { grid-template-columns: minmax(0, 1fr) auto; }
+#rlist .done { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 8px 12px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--dim); text-align: left; }
+#rlist .done:first-child { margin-top: 0; border-top: 0; }
+#rlist .done::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+#rlist .done[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
+#rlist .done:hover { color: var(--strong); }
 #rlist .to.selected { box-shadow: inset 3px 0 var(--amber); background: var(--raised); }
 body[data-mode=build] #rlist .to { cursor: pointer; }
 #rlist .via { display: block; color: var(--dim); font-size: 11px; }
@@ -227,6 +234,8 @@ body[data-mode="evening"] #rlist .win::after { content: ""; position: absolute; 
 #rlist .late { margin-right: 8px; font-style: normal; font-weight: 700; color: var(--warn); }
 #rlist .late.bad { color: var(--problem); }
 #rhint { padding: 9px 12px 11px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--dim); }
+#rhint button { display: block; margin-top: 6px; padding: 5px 9px; border: 1px solid var(--amber); border-radius: 4px; font-size: 12.5px; font-weight: 600; color: var(--strong); }
+#rhint button:hover { background: rgba(240,180,76,.12); }
 #rhint:empty { display: none; }
 /* The busiest spots of this moment, in the evening (showBusiest in ui-evening.js): the same card, with the routes folded
    under them. A row shows where it is with a ring on the ground, and a click flies the camera there. */
@@ -372,6 +381,7 @@ body:not([data-mode="evening"]) #v3busy, body[data-mode="evening"] #v3home { dis
 body.b3 #v3bar { display: none; }
 #v3 { position: fixed; top: var(--top); left: 0; right: var(--side); bottom: var(--dock); overflow: hidden; background: var(--frame); }
 body.watching #v3 { inset: 0; }
+body.panning #v3, body.panning #v3 * { cursor: grabbing !important; }
 #v3 canvas { position: absolute; inset: 0; transition: opacity .6s ease-out; }
 #v3 canvas.waiting { opacity: 0; }   /* until the first picture of the site is there */
 /* how the evening is looked at, as one control, and beside it the quality of the picture */
@@ -823,6 +833,19 @@ body[data-mode="intro"] :is(#side, #tools) > *, #hud[inert] > * { opacity: .4; }
 /* bottom left over the map while building: the keys that act now */
 #keys { position: fixed; left: 12px; bottom: calc(var(--dock) + 12px); display: flex; gap: 16px; padding: 7px 12px; border-radius: 6px; font-size: 11.5px; color: var(--dim); white-space: nowrap; pointer-events: none; }
 #keys span { display: inline-flex; align-items: center; gap: 5px; }
+/* the bubbles of the first two sites (ui-first.js): over the map and the dock, and clicks go through them */
+#guide { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 14px; max-width: 420px; padding: 9px 8px 9px 14px; border-color: var(--amber); pointer-events: none; }
+#guide p { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--strong); }
+#guide button { flex: none; padding: 4px 8px; border-radius: 4px; font-size: 11.5px; color: var(--dim); pointer-events: auto; }
+#guide button:hover { background: var(--held); color: var(--strong); }
+#guide::before { content: ""; position: absolute; width: 10px; height: 10px; transform: rotate(45deg); background: var(--frame); border: solid var(--amber); }
+#guide[data-side="top"]::before { left: var(--ax); bottom: -6px; margin-left: -5px; border-width: 0 1px 1px 0; }
+#guide[data-side="bottom"]::before { left: var(--ax); top: -6px; margin-left: -5px; border-width: 1px 0 0 1px; }
+#guide[data-side="right"]::before { left: -6px; top: 50%; margin-top: -5px; border-width: 0 0 1px 1px; }
+#guide[data-side="left"]::before { right: -6px; top: 50%; margin-top: -5px; border-width: 1px 1px 0 0; }
+/* the first opening of the first site: the map and the card, nothing to set yet */
+body.first[data-mode="intro"] :is(#side, #tools, #cam, #facts, #igoal, .newtool) { display: none; }
+body.first #intro { top: auto; bottom: 24px; transform: translateX(-50%); }   /* below the path it is about */
 #toast { position: fixed; left: calc((100vw - var(--side)) / 2); bottom: calc(var(--dock) + 56px); transform: translateX(-50%); max-width: min(520px, calc(100vw - var(--side) - 28px)); padding: 10px 16px; font-weight: 600; color: var(--strong); text-align: center; pointer-events: none; animation: rise .18s ease-out; }
 @keyframes rise { from { opacity: 0; margin-bottom: -6px; } }
 #busy { padding: 20px 28px 18px; text-align: center; }

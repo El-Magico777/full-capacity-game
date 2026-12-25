@@ -24,6 +24,53 @@
 <link rel="preload" href="vendor/fonts/big-shoulders-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="vendor/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<!-- What the first picture of the 3D view needs: its modules and models. Without this list each file is only asked for when
+     the one before it has run. A file that is missing here still loads, only later. -->
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="src/view3d-real/view3d.js">
+<link rel="modulepreload" href="src/view3d-real/renderer.js">
+<link rel="modulepreload" href="src/view3d-real/quality.js">
+<link rel="modulepreload" href="src/view3d-real/files.js">
+<link rel="modulepreload" href="src/view3d-real/impostor.js">
+<link rel="modulepreload" href="src/view3d-real/site.js">
+<link rel="modulepreload" href="src/view3d-real/props.js">
+<link rel="modulepreload" href="src/view3d-real/kit.js">
+<link rel="modulepreload" href="src/view3d-real/ground.js">
+<link rel="modulepreload" href="src/view3d-real/surround.js">
+<link rel="modulepreload" href="src/view3d-real/figures.js">
+<link rel="modulepreload" href="src/view3d-real/lamps.js">
+<link rel="modulepreload" href="src/view3d-real/near.js">
+<link rel="modulepreload" href="src/view3d-real/look.js">
+<link rel="modulepreload" href="src/view3d-real/air.js">
+<link rel="modulepreload" href="src/view3d/flow.js">
+<link rel="modulepreload" href="src/view3d/signs.js">
+<link rel="modulepreload" href="src/view3d/glb.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="vendor/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="vendor/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="vendor/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="vendor/addons/shaders/LuminosityHighPassShader.js">
+<link rel="preload" href="assets/real/trees.json" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/real/kit.json" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/real/kit_first.bin.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/tent.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/first_aid.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/stage.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/grandstand.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/barrier.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/entrance_gate.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/metering_gate.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/sign.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/bridge_railing.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/lamp_post.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/backstage.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/props/works.glb.gz" as="fetch" crossorigin fetchpriority="low">
+<link rel="preload" href="assets/real/kit.bin.gz" as="fetch" crossorigin fetchpriority="low">
 <meta name="stats-url" content="https://full-capacity-stats.el-magico777.workers.dev/">   <!-- where the play counts go (stats/README.md); empty: nowhere -->
 </head>
 <body>
@@ -33,7 +80,7 @@
   <div id="held"><b id="heldt"></b></div>
   <div id="v3bar">
     <div class="float">
-      <button id="v3orbit" title="Drag to move. Drag with the right or middle button to turn and tilt. Scroll to zoom.">Look around</button>
+      <button id="v3orbit" title="Drag to move. Drag with the middle button to turn and tilt. Scroll to zoom.">Look around</button>
       <button id="v3busy" title="Move the camera to busy spots at any playback speed" aria-pressed="false">Follow crowds</button>
       <button id="v3follow" title="Follow someone (V): click a visitor, or press V for someone in the middle" data-nl-title="Volg iemand (V): klik op een bezoeker, of druk V voor iemand in het midden" data-nl="Volgen">Follow</button>
       <button id="v3home" title="The whole site (O)" data-nl-title="Het hele terrein (O)" data-nl="Overzicht">Overview</button>
@@ -240,15 +287,15 @@
       <section>
         <h3>Look around</h3>
         <ul class="keys">
-          <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move</li>
-          <li><span><kbd>Shift</kbd></span>Move faster</li>
-          <li><span><kbd>Right-drag</kbd></span>Turn and tilt</li>
+          <li><span><kbd>Right-drag</kbd></span>Move the map</li>
+          <li><span><kbd>Wheel-drag</kbd></span>Turn and tilt (press the wheel)</li>
+          <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>Move, faster with Shift</li>
           <li><span><kbd>Q</kbd><kbd>E</kbd></span>Turn the view</li>
           <li><span><kbd>Scroll</kbd></span>Zoom to the pointer</li>
           <li><span><kbd>O</kbd></span>The whole site</li>
           <li><span><kbd>0</kbd></span>Top view</li>
         </ul>
-        <p class="note">The arrow keys and the edges of the map move the view too. The middle button turns it, and + and − zoom.</p>
+        <p class="note">This works the same while you build and while you watch. With no tool in hand the left button moves the map too. No middle button? Hold Shift and right-drag. On a trackpad, two fingers move and a pinch zooms. The arrow keys and the edges of the window move the map too.</p>
       </section>
       <section>
         <h3>During the event</h3>
@@ -388,6 +435,7 @@
   <p id="cphonet"></p>
   <p>Open this link on a computer.</p>
 </section>
+<div id="guide" class="float" role="status" hidden><p id="guidet"></p><button id="guideskip">Skip</button></div>
 <div id="toast" class="float" hidden></div>
 
 <script src="src/terrains.js"></script>
@@ -416,6 +464,7 @@
 <script src="src/ui-clip.js"></script>
 <script src="src/challenge.js"></script>
 <script src="src/ui-challenge.js"></script>
+<script src="src/ui-first.js"></script>
 <script src="src/ui-start.js"></script>
 <script src="src/buildEdit.js"></script>
 <script src="src/site.js"></script>

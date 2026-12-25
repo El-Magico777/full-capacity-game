@@ -11,6 +11,7 @@ const clip = { config: null, job: 0, url: "", studio: Promise.resolve() };   // 
 // H.264 plays on every phone and in every app. The first of these that this browser can make.
 const clipSettings = (async () => {
   if (!window.VideoEncoder || new URLSearchParams(location.search).get("look") === "classic") return null;
+  await new Promise(done => document.addEventListener("firstpicture", done, { once: true }));   // asking takes a while, which the start needs
   for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028"]) {
     const config = { codec, width: CLIP.w, height: CLIP.h, bitrate: CLIP.bitrate, framerate: CLIP.fps, latencyMode: "quality", avc: { format: "avc" } };
     if ((await VideoEncoder.isConfigSupported(config).catch(() => null))?.supported) return config;
