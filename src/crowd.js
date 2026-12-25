@@ -998,9 +998,12 @@ function newPerson(ev, r, x, y, R = ev.R) {
     gone: false, entering: false, slot: 0, lane: 0, around: null, ai: 0, qi: 0, qk: 0, qn: 0, way: null, court: "", hd: c0, lost: null,
     // sure: until when they keep to the side they chose; wake: when they move up in a queue; face: how they stood last step
     sure: 0, wake: 0, face: c0,
-    // Walkers and extras share the same hot loops. Reserve fields for outings,
-    // trails and snapshots so starting them doesn't change the visitor's object shape.
+    // Walkers and extras share the same hot loops. Reserve every field that is set later on, so that all visitors keep
+    // one object shape. With several shapes V8 keeps throwing away its compiled code: up to twice the work.
     extra: undefined, outing: undefined, hangAt: undefined, hang: undefined,
+    friend: undefined, socialPace: undefined, waitingForFriend: undefined, spot: undefined,
+    exit: undefined, onward: undefined, passed: undefined, back: undefined, down: undefined, aside: undefined, orderly: undefined,
+    heldSince: undefined, order: undefined, serviceTime: undefined, serviceStart: undefined,
     twin: undefined, _trRun: 0, _trTick: 0, _trX: 0, _trY: 0, _recRun: 0, _rec: 0 };
 }
 

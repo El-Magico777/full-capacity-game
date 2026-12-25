@@ -62,7 +62,11 @@ const PLAZAS = {
   medium: { r: 11, island: 3, price: 3000, cap: 500 },
   large: { r: 15, island: 4, price: 5000, cap: 600 },
 };
-const plazaR = n => PLAZAS[n.plaza].r, islandR = n => PLAZAS[n.plaza].island;
+// Everyone asks for these every step, so they are kept apart from PLAZAS: reading them from those objects made V8 throw
+// away its compiled code hundreds of times, and an evening with a plaza took several times as long.
+const PLAZA_R = new Map(Object.entries(PLAZAS).map(([size, p]) => [size, p.r]));
+const ISLAND_R = new Map(Object.entries(PLAZAS).map(([size, p]) => [size, p.island]));
+const plazaR = n => PLAZA_R.get(n.plaza), islandR = n => ISLAND_R.get(n.plaza);
 // The small and the middle size go wherever paths meet, as a plaza always did; the large one needs open ground: it
 // fits on point n when it stays clear of buildings and water.
 const plazaFits = (terrain, net, n, size) => !net.pens.some(q => penReach(q, n.x, n.y) < PLAZAS[size].r) && (size !== "large" || (!inBuilding(terrain, n.x, n.y, PLAZAS[size].r - 0.5) && !inWater(terrain, n.x, n.y, PLAZAS[size].r - 0.5)));
