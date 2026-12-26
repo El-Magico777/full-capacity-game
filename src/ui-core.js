@@ -273,11 +273,17 @@ function medalFor(t, cost, scale = 1) {
   }
   return MEDALS[0];
 }
+// The Full Capacity medal stays hidden until the site is won once: the ticket of that evening shows it.
 function fullRevealed(t) {
-  return !!(t && !t.custom && medalRank(record(t.id).medal) >= medalRank("gold"));
+  return !!(t && !t.custom && record(t.id).passed);
 }
 
 let scaledCache = { t: null, scale: 1, value: null };
+// How much higher the points goal is at a bigger crowd: two thirds of the extra crowd, so ×1.17 at 125% and ×1.33 at 150%.
+// The same paths are slower with more people, and this leaves room for that. What counts people (the train, an act) grows
+// with the whole crowd: otherwise a design that skips the lesson of The city run wins there. So does the goal of a site with
+// wholeGoal: a design that fails there by a long way round loses as much per visitor in any crowd, and would win a big one.
+const goalGrowth = (t, scale) => 1 + (t.wholeGoal ? 1 : 2 / 3) * (scale - 1);
 function scaledTerrain(t, scale = game.crowdScale) {
   if (!t || t.custom || scale === 1) return t;
   if (scaledCache.t === t && scaledCache.scale === scale) return scaledCache.value;
@@ -289,7 +295,7 @@ function scaledTerrain(t, scale = game.crowdScale) {
   const value = {
     ...t,
     flows,
-    goal: t.goal ? Math.round(t.goal * scale) : t.goal,
+    goal: t.goal ? Math.round(t.goal * goalGrowth(t, scale)) : t.goal,
     train: t.train ? { ...t.train, minimum: Math.round(t.train.minimum * scale) } : t.train,
     crowdScale: scale,
   };

@@ -654,17 +654,6 @@ body:has(:is(#sites, #how):not([hidden])) #title { visibility: hidden; }
 #result.fullcap .ticket-head { background: #ebd594; }
 #rtitle { margin: 0; font: 800 clamp(32px, 5vw, 42px)/1 var(--display); letter-spacing: -.035em; text-wrap: balance; }
 #rscore { margin: 7px 0 0; font-weight: 700; font-size: 15px; }
-#rstamp { margin-left: auto; flex: none; padding: 3px 8px; border: 2px solid #bd351d; border-radius: 4px; color: #bd351d; font: 900 13px/1 "Big Shoulders Display", var(--display); letter-spacing: .12em; text-transform: uppercase; transform: rotate(-6deg); opacity: .92; box-shadow: inset 0 0 0 1px rgba(189,53,29,.22); }
-#rstamp[hidden] { display: none; }
-#rmedal { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; background: rgba(23, 25, 30, .06); font-variant-numeric: tabular-nums; }
-#rmedal[hidden] { display: none; }
-#rmedal-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
-#rmedal b { display: block; font-size: 14px; font-weight: 800; color: var(--ink); }
-#rmedal em { font-style: normal; margin-left: 5px; padding: 1px 5px; border-radius: 4px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 700; vertical-align: 1px; }
-#rmedal small { display: block; font-size: 12px; color: var(--mute); }
-#rmedal.m-gold { background: rgba(242, 184, 75, .24); }
-#rmedal.m-platinum { background: rgba(125, 211, 252, .26); }
-#rmedal.m-full { background: rgba(189, 53, 29, .13); box-shadow: inset 0 0 0 1.5px rgba(189, 53, 29, .32); }
 /* The same visitors as on the field. Each atlas tile is 52 by 80 pixels. */
 .ticket-crowd { position: absolute; width: 100px; height: 84px; right: 12px; bottom: 3px; pointer-events: none; }
 .ticket-crowd i { position: absolute; width: 52px; height: 80px; background: url("assets/visitors.webp") no-repeat; background-position: calc(-52px * var(--col)) calc(-80px * var(--row)); }
@@ -692,6 +681,7 @@ body:has(:is(#sites, #how):not([hidden])) #title { visibility: hidden; }
 #rchange b { color: var(--ink); white-space: nowrap; }
 #result:not(.unsafe) #rchange .better { color: var(--good); }
 #rwhy { margin: 0; font-size: 15px; line-height: 1.45; }
+#rwhy:empty { display: none; }
 /* what each part of the evening scored, against its share of the goal */
 #rparts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0 0 14px; }
 #rparts:empty { display: none; }
@@ -738,7 +728,7 @@ html[lang="nl"] #result .tries .rec.new b::before { content: "nieuw"; }
 #result .tries .rec.new b::before { content: "new"; margin-right: 6px; padding: 1px 5px; border-radius: 3px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 700; }
 #result .tries .rec:last-of-type { margin-bottom: 6px; }
 #result .tries:empty { display: none; }
-#result.part :is(#rtries, #rcheck, #rlimit) { display: none; }
+#result.part #rtries { display: none; }
 #result .ticket-body #rtries { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; padding-top: 9px; }
 body.custom #result .ticket-body #rtries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #result .ticket-body #rtries :is(.kicker, [data-k=setpar]) { grid-column: 1 / -1; }
@@ -747,13 +737,41 @@ body.custom #result .ticket-body #rtries { grid-template-columns: repeat(3, minm
 #result .ticket-body #rtries .rec:not([data-k=setpar]) small { display: none; }
 #result .ticket-body #rtries .rec:is(:hover, :focus-visible) { background: #dcebb8; }
 #result .ticket-body #rtries .rec.new b::before { margin-right: 4px; padding: 1px 3px; }
-#rcheck, #rlimit { margin-top: 12px; display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 1.35; color: var(--mute); }
-#rcheck span, #rlimit span { flex: 1; }
-#rtest { flex: none; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 7px 0; }
-#rtest:hover { color: var(--good); }
-#rlimitb { flex: none; color: var(--ink); font-size: 14px; font-weight: 700; padding: 9px 13px; border: 2px solid var(--ink); border-radius: 8px; }
-#rlimitb:hover { background: var(--ink); color: #faf6e9; }
-#rcheck:not([hidden]) + #rlimit { margin-top: 0; }
+/* Same paths, more people (ui-limit.js): a box per crowd. Its medal is an outline until the player won with that crowd. */
+#rmore h2 { margin: 18px 0 9px; font: 800 19px/1.1 var(--display); letter-spacing: -.02em; }
+#rcrowds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-variant-numeric: tabular-nums; border-radius: 10px; background: #fffdf5; box-shadow: inset 0 0 0 1.5px rgba(29, 43, 41, .16), 0 2px 3px rgba(24, 35, 27, .1); }
+#rcrowds > div { padding: 10px 6px 11px; text-align: center; }
+#rcrowds > div + div { border-left: 2px dashed rgba(29, 43, 41, .24); }
+#rcrowds .who { position: relative; display: block; height: 50px; margin-bottom: 6px; }
+#rcrowds .who i { position: absolute; left: calc(50% - 26px + 15px * var(--x)); bottom: 0; width: 52px; height: 80px; transform: scale(.62); transform-origin: 50% 100%; background: url("assets/visitors.webp") no-repeat; background-position: calc(-52px * var(--col)) calc(-80px * var(--row)); }
+#rcrowds > :not(.won, .holds, .no) .who { filter: grayscale(1); opacity: .42; }
+#rcrowds .no .who i { background-position-y: calc(-80px * (var(--row) - 9)); }
+#rcrowds b { display: block; font: 800 19px/1 var(--display); white-space: nowrap; }
+#rcrowds b small { font: 600 11px/1 Inter, sans-serif; color: var(--mute); }
+#rcrowds > div > span:not(.who) { display: block; margin-top: 4px; font-size: 12px; color: var(--mute); }
+#rcrowds em { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 9px 0 0; padding: 5px 2px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px rgba(29, 43, 41, .2); font-size: 12.5px; font-style: normal; font-weight: 800; white-space: nowrap; color: var(--mute); }
+#rcrowds :not(.won) > em .mdot { background: none; box-shadow: inset 0 0 0 2px currentColor; }
+#rcrowds .won em { background: rgba(142, 179, 125, .3); box-shadow: none; color: var(--ink); }
+#rcrowds .won em.m-bronze { background: rgba(213, 138, 84, .3); }
+#rcrowds .won em.m-silver { background: rgba(150, 162, 178, .3); }
+#rcrowds .won em.m-gold { background: rgba(242, 184, 75, .32); }
+#rcrowds .won em.m-platinum { background: rgba(125, 211, 252, .42); }
+#rcrowds .won em.m-full { background: rgba(255, 90, 60, .16); }
+#rcrowds u { display: block; height: 4px; margin: 8px 4px 0; border-radius: 4px; background: rgba(23, 25, 30, .1); overflow: hidden; }
+#rcrowds u u { width: calc(100% * var(--p, 0)); height: 100%; margin: 0; background: var(--good); }
+#rcrowds .no u u { background: var(--accent); }
+#rcrowds div > small { display: block; min-height: 15px; margin-top: 6px; font-size: 11.5px; line-height: 15px; font-weight: 700; white-space: nowrap; color: var(--mute); }
+#rcrowds :is(.won, .holds) > small { color: var(--good); }
+#rcrowds .no > small { color: var(--accent); }
+#rholds, #rspend { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; padding: 9px 12px; border-radius: 9px; background: rgba(23, 25, 30, .055); font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+#rholds[hidden], #rspend[hidden] { display: none; }
+#rholds b, #rspend b { color: var(--ink); }
+#rspend > b { display: flex; align-items: center; gap: 7px; }
+#rdetails { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+#rdetails:hover { color: var(--good); }
+#rmain:disabled { opacity: .55; }
+#result:has(#rmore:not([hidden])) .acts { gap: 2px; }   /* three buttons in one row */
+#result:has(#rmore:not([hidden])) .acts button:not(:first-child) { padding-inline: 9px; }
 /* How many can it hold (ui-limit.js): a ticket of its own. A cell per step of the crowd: held, being worked out, or where it breaks. */
 #limit { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--paper); border-radius: 16px; box-shadow: var(--lift); overflow: auto; }
 #limit[data-face="test"] .ticket-head { background: #d6dfd2; }
@@ -1001,7 +1019,7 @@ body.custom #hintb { display: none !important; }
 body.challenge #levels > :not(:first-child) { display: none; }
 body.challenge #budget { pointer-events: none; }
 #cresult { margin: 12px 0 0; padding-top: 12px; border-top: 1px dashed #b6b5a3; font-size: 15px; font-weight: 700; line-height: 1.4; }
-body.challenge #result :is(#rmedal, #rcheck, #rlimit, #rtries, #rpar) { display: none; }
+body.challenge #result :is(#rtries, #rpar) { display: none; }
 body.weekly #rplot { display: none; }   /* campaign par does not apply here */
 #intro { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 /* Keep a strip of map available for scrolling beside the route card and camera. */
@@ -1024,6 +1042,7 @@ body.weekly #rplot { display: none; }   /* campaign par does not apply here */
 #rclip { margin: 12px 0 0; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
 #rclip:hover { color: var(--ink); }
 #result.part #rclip { display: none; }
+#result .looks #rclip { text-decoration: none; color: var(--ink); }
 #clip { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 32px; border: 0; background: var(--frame); color: var(--text); font-size: 15px; }
 #clip[open] { display: flex; align-items: center; justify-content: center; gap: 48px; }
 #clipview { height: 100%; aspect-ratio: 9 / 16; }

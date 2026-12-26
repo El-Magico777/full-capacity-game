@@ -20,6 +20,7 @@ addEventListener("keydown", e => {
     game.drag = null; game.sel = null; game.pick = null; $("sites").hidden = true; $("levels").hidden = true;
     if (!$("look").hidden) lookAtSpot(false);
     if (!$("limit").hidden) leaveLimit();
+    else if (!$("rstop").hidden) stopOnTicket();
     holdGhost(false);
     if (document.body.classList.contains("watching")) toggleWatch();
   }

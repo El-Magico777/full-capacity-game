@@ -253,7 +253,7 @@
   <header><h2 id="htitle" data-nl="Zo speel je">How to play</h2><p class="aim">Everyone's coming. <em>Make room.</em></p><button id="hclose2"><span data-nl="Sluiten">Close</span> <kbd>Esc</kbd></button></header>
   <div id="hbody">
     <ol id="hround">
-      <li><b>Build</b><p>Drag paths from the entrances to stages, food and exits. Build freely with no hard budget wall. Raise the crowd above 100% when you want to push a layout harder.</p></li>
+      <li><b>Build</b><p>Drag paths from the entrances to stages, food and exits. Build freely with no hard budget wall. When your paths work, let more people in for a better medal.</p></li>
       <li><b>Run the event</b><p>Start the event and watch how everyone walks. The timeline shows where it got busy. Click it to go to that moment.</p></li>
       <li><b>Keep building</b><p>The result names what went wrong and where. Watch the lead-up, build at that spot and run the event again.</p></li>
     </ol>
@@ -351,16 +351,22 @@
     <div class="ticket-crowd" aria-hidden="true"><i></i><i></i><i></i></div>
   </header>
   <div class="ticket-body">
-    <div id="rmedal" hidden><span id="rmedal-info"></span><span id="rstamp" hidden>Full Capacity</span></div>
     <div id="rgoal"><div><span id="rgoalv"></span><span id="rgap"></span></div><i><u id="rgoalbar"></u></i></div>
     <div id="rchange" hidden></div>
     <div id="routeChange" hidden></div>
     <div id="rparts"></div>
     <p id="rwhy"></p>
     <p id="rpar" title="Par is what a good builder reaches. Cheaper or calmer than par is a record in itself." data-nl-title="Par is wat een goede bouwer haalt. Goedkoper of rustiger dan par is een record op zich." hidden></p>
-    <div id="rcheck" hidden><span id="rchecknote"></span><button id="rtest"></button></div>
-    <div id="rlimit" hidden><span id="rlimitnote"></span><button id="rlimitb">How many can it hold?</button></div>
+    <div id="rmore" hidden>
+      <h2>Same paths. More people.</h2>
+      <div id="rcrowds"></div>
+      <div id="rholds" hidden><span id="rholdsv" role="status"></span><button id="rdetails">Details</button></div>
+      <div id="rspend" hidden></div>
+    </div>
     <div class="acts">
+      <button id="rmain" hidden></button>
+      <button id="rsee" hidden>See why</button>
+      <button id="rstop" hidden>Stop</button>
       <button id="next"></button>
       <button id="again" data-nl="Verder bouwen">Keep building</button>
       <button id="pnext"></button>
@@ -403,7 +409,7 @@
     <p id="lnote"></p>
     <p id="cresult" hidden></p>
     <div class="acts" id="testacts"><button id="lstop">Stop the test</button></div>
-    <div class="acts" id="limitacts"><button id="lsee">See where it breaks</button><button id="lplay"></button><button id="lbuild">Keep building</button><button id="csend"></button><button id="lclip" hidden>Save a clip</button><button id="crival2" hidden></button><button id="lback">Back</button></div>
+    <div class="acts" id="limitacts"><button id="lsee">See where it breaks</button><button id="lplay"></button><button id="lbuild">Keep building</button><button id="csend"></button><button id="crival2" hidden></button><button id="lback">Back</button></div>
     <div class="acts" id="breakacts"><button id="lfix">Keep building</button><button id="lagain">Watch again</button><button id="lnumber">Back</button></div>
   </div>
 </section>

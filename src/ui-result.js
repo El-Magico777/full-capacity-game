@@ -259,35 +259,17 @@ function dedupRecordNets(r) {
   r.nets = next;
 }
 
-// Offer one clear next challenge after a passing campaign run: push the crowd higher with the same layout.
-function offerReplay(base, passed, spent, scale, earned) {
-  const row = $("rcheck"), action = $("rtest"), note = $("rchecknote");
-  row.hidden = base.custom || base.week || !passed;
-  if (row.hidden) return;
-  const nextScale = crowdSizes(base).find(s => s > scale);
-  action.hidden = !nextScale;
-  if (!nextScale) {
-    note.textContent = L(`Max crowd reached (${scaleText(scale)}). Trim cost or compare your records.`);
-    return;
-  }
-  const showFull = fullRevealed(base);
-  if (earned.id === "gold" && scale < 1.25) {
-    note.textContent = L(`Push this layout to ${scaleText(nextScale)} crowd for Platinum (≤ € ${fmt(medalBudget(base, "platinum", nextScale))}).`);
-  } else if (earned.id === "platinum" && showFull && scale < 1.5) {
-    note.textContent = L(`Full Capacity unlocked: pass 150% crowd with ≤ € ${fmt(medalBudget(base, "full", 1.5))}.`);
-  } else if (earned.id === "full") {
-    note.textContent = L(`Full Capacity reached. See if this layout handles ${scaleText(nextScale)} crowd.`);
-  } else {
-    const nextMedal = MEDALS[Math.min(MEDALS.length - 1, medalRank(earned.id) + 1)];
-    const target = medalBudget(base, nextMedal.id, scale);
-    const trim = spent > target && scale >= nextMedal.minScale ? L(`Trim € ${fmt(Math.round(spent - target))} for ${nextMedal.name}, or `) : "";
-    note.textContent = trim + L(`test this layout at ${scaleText(nextScale)} crowd.`);
-  }
-  action.textContent = L(`Try ${scaleText(nextScale)} crowd`);
-  action.onclick = () => {
-    setCrowdScale(nextScale);
-    startEvening();
-  };
+// The records of a campaign site; fresh are the keys of the new ones.
+function renderRecords(base, r, fresh) {
+  const rec = (key, label, value, sub) => `<button class="rec${fresh.includes(key) ? " new" : ""}" data-k="${key}" ${r.nets?.[key] || key === "limit" ? `title="${L("Open this design", "Open dit ontwerp")}"` : "disabled"}><span>${label}${sub ? `<small>${sub}</small>` : ""}</span><b>${value}</b></button>`;
+  const par = (mine, target, text) => (mine <= target ? "✓ par " : "par ") + text;
+  $("rtries").innerHTML = `<div class="kicker">${L("Site records")}${r.passed ? L(" · Open a design") : ""}</div>` + (r.passed
+    ? (r.eff != null ? rec("eff", L("Lowest €/visitor"), fmtPerVisitor(costPerVisitor(r.effCost, base, r.effScale)), `€ ${fmt(r.effCost)} · ${scaleText(r.effScale)}`) : "")
+      + (testedMost(r) ? rec("limit", L("Most people held"), fmt(r.holds.people), `€ ${fmt(r.holds.cost)} · ${scaleText(r.holds.scale)}`)
+        : r.crowd != null ? rec("crowd", L("Biggest crowd"), scaleText(r.crowd), `${fmt(plannedVisitors(base, r.crowd))} ${L("visitors")}`) : "")
+      + (r.calm != null ? rec("calm", L("Calmest", "Rustigst"), rhoText(r.calm), par(r.calm, base.par.calm, rhoText(base.par.calm))) : "")
+      + rec("best", L("Highest score", "Hoogste score"), fmt(r.best))
+    : `<span class="best">${L("Best attempt", "Beste poging")} · ${fmt(r.best)}</span>`);
 }
 
 function showResult() {
@@ -297,7 +279,7 @@ function showResult() {
   const actMiss = missedAct(ev), fieldMiss = missedField(ev);
   const arrival = (t.custom && !train && !t.goal) && arrivalMeter(ev.routes, HEADS);
   const valid = !ev.failed && !ev.stuck && !actMiss && !fieldMiss;
-  const passed = eveningPassed(ev);
+  const passed = eveningPassed(ev), ladder = passed && !base.custom && !challenge;   // ladder: the ticket is about more people (showMore)
   sound.play(passed ? "win" : "fail");
   const r = { ...record(base.id) }, spent = designCost(game.net), rho = ev.peak.rho;
   const visitors = base.custom ? 0 : plannedVisitors(base, scale);
@@ -341,7 +323,7 @@ function showResult() {
       if (!r.passed || score > r.best) { r.best = score; fresh.push("best"); }
       for (const k of fresh) r.nets[k] = saved;
       dedupRecordNets(r);
-    } else if (!r.passed && valid) r.best = Math.max(r.best, Math.round(score / scale));
+    } else if (!r.passed && valid) r.best = Math.max(r.best, Math.round(score / goalGrowth(base, scale)));
     r.passed = r.passed || passed;
     store.set(`cc2-rec-${base.id}`, r);
     syncHints(prevHints);
@@ -358,17 +340,7 @@ function showResult() {
   const fainted = ev.incidents.reduce((n, i) => n + i.count, 0), helped = ev.incidents.reduce((n, i) => n + (i.aid ? i.count : 0), 0);
   const incidents = ev.incidents.length === 1 ? "1 incident" : L(`${ev.incidents.length} incidents`, `${ev.incidents.length} incidenten`);
   $("rscore").textContent = ev.failed ? incidents + (fainted ? L(` · ${heads(fainted)} fainted`, ` · ${heads(fainted)} flauwgevallen`) : "")
-    : base.custom ? base.name : `${base.name} · ${scaleText(scale)} ${L("crowd")} (${fmt(visitors)})`;
-  $("rstamp").hidden = !(earned && earned.stamp);
-  $("rmedal").hidden = !earned;
-  if (earned) {
-    const unlockedLower = newMedal && medalRank(earned.id) >= medalRank("silver") && prevMedalRank < medalRank(earned.id) - 1;
-    const badgeNote = earned.stamp
-      ? L(`${scaleText(scale)} crowd · ${fmtPerVisitor(epv)}/visitor`)
-      : `${fmtPerVisitor(epv)}${L("/visitor")} · € ${fmt(spent)}${scale > 1 ? ` · ${scaleText(scale)}` : ""}`;
-    $("rmedal").className = `m-${earned.id}${newMedal ? " new" : ""}`;
-    $("rmedal-info").innerHTML = `<i class="mdot m-${earned.id}"></i><div><b>${earned.name}${newMedal && earned.id !== "passed" ? ` <em>${L("New!")}</em>` : ""}</b><small>${badgeNote}${unlockedLower ? L(" · lower medals included") : ""}</small></div>`;
-  }
+    : base.custom ? base.name : ladder ? L(`${base.name} · ${fmt(visitors)} people`) : `${base.name} · ${scaleText(scale)} ${L("crowd")} (${fmt(visitors)})`;
   $("rspent").textContent = base.custom
     ? L(`${train || arrival ? `${fmt(score)} points · ` : ""}€ ${fmt(spent)} spent · peak ${rhoText(rho)}`, `${train || arrival ? `${fmt(score)} punten · ` : ""}€ ${fmt(spent)} uitgegeven · piek ${rhoText(rho)}`)
     : L(`€ ${fmt(spent)} spent · ${fmtPerVisitor(epv)}/visitor · ${scaleText(scale)} crowd (${fmt(visitors)}) · peak ${rhoText(rho)}`);
@@ -385,6 +357,12 @@ function showResult() {
     : gap >= 0 ? L(`${fmt(gap)} above the goal`, `${fmt(gap)} boven het doel`) : L(`${fmt(-gap)} short`, `${fmt(-gap)} tekort`);
   $("rgoalbar").style.width = Math.max(0, Math.min(100, have / need * 100)) + "%";
   if (!need) { $("rgoalv").innerHTML = L(`<b>${fmt(score)}</b> points`, `<b>${fmt(score)}</b> punten`); $("rgap").textContent = !valid ? L("does not count", "telt niet") : L("no goal yet", "nog geen doel"); $("rgoalbar").style.width = !valid ? "0%" : "100%"; }
+  // A won evening says that it works and what it cost. Its points are in the report.
+  if (ladder) {
+    $("rspent").textContent = L(`${$("rgoalv").textContent} · `) + $("rspent").textContent;
+    $("rgoalv").innerHTML = `<b>✓</b> ${helped ? L("Safe, thanks to first aid") : train ? L("Safe and on time") : L("Safe and smooth")}`;
+    $("rgap").textContent = L(`€\u00a0${fmt(spent)} spent`);
+  }
   $("rchange").hidden = base.custom || before?.rho === undefined;
   if (!$("rchange").hidden) {
     const change = (better, text) => `<b${better ? ' class="better"' : ""}>${text}</b>`;
@@ -406,15 +384,7 @@ function showResult() {
     title.textContent = base.lesson.title; body.textContent = lesson;
     $("rlesson").replaceChildren(title, body);
   }
-  const rec = (key, label, value, sub) => `<button class="rec${had && fresh.includes(key) ? " new" : ""}" data-k="${key}" ${r.nets?.[key] || key === "limit" ? `title="${L("Open this design", "Open dit ontwerp")}"` : "disabled"}><span>${label}${sub ? `<small>${sub}</small>` : ""}</span><b>${value}</b></button>`;
-  const par = (mine, target, text) => (mine <= target ? "✓ par " : "par ") + text;
-  $("rtries").innerHTML = `<div class="kicker">${L("Site records")}</div>` + (r.passed
-    ? (r.eff != null ? rec("eff", L("Lowest €/visitor"), fmtPerVisitor(costPerVisitor(r.effCost, base, r.effScale)), `€ ${fmt(r.effCost)} · ${scaleText(r.effScale)}`) : "")
-      + (r.holds ? rec("limit", L("Most people held"), fmt(r.holds.people), `€ ${fmt(r.holds.cost)} · ${scaleText(r.holds.scale)}`)
-        : r.crowd != null ? rec("crowd", L("Biggest crowd"), scaleText(r.crowd), `${fmt(plannedVisitors(base, r.crowd))} ${L("visitors")}`) : "")
-      + (r.calm != null ? rec("calm", L("Calmest", "Rustigst"), rhoText(r.calm), par(r.calm, base.par.calm, rhoText(base.par.calm))) : "")
-      + rec("best", L("Highest score", "Hoogste score"), fmt(r.best))
-    : `<span class="best">${L("Best attempt", "Beste poging")} · ${fmt(r.best)}</span>`);
+  renderRecords(base, r, had ? fresh : []);
   boardSort = "eff"; renderBoard(); renderTries(r.tries, base);
   if (base.custom) $("rtries").innerHTML = $("rplot").innerHTML = $("rboard").innerHTML = "";
   $("rterrain").textContent = base.custom ? base.name : `${L("Site", "Terrein")} ${game.index + 1} · ${base.name} · ${scaleText(scale)}`;
@@ -521,18 +491,10 @@ function showResult() {
           `${heads(r.onTime)} op tijd voor ${target.name} om ${clockText(target.at)}. Doel: ${fmt(target.people)}.`);
   } else if (base.custom) {
     $("rwhy").textContent = t.goal ? L("You beat the goal of this site.", "Je haalde het doel van dit terrein.") : L("Everyone got where they were going, and nobody fainted. Make your score the goal, so whoever plays your site must beat it.", "Iedereen kwam aan, en niemand viel flauw. Maak je score het doel: wie je terrein speelt, moet hem dan verslaan.");
-  } else if (earned?.stamp && newMedal) {
-    $("rwhy").textContent = L(`Full Capacity stamp earned at ${scaleText(scale)} crowd (${fmtPerVisitor(epv)}/visitor).`);
-  } else if (newMedal && earned.id !== "passed") {
-    $("rwhy").textContent = next ? L(`${earned.name} earned. On to ${next.name}, or push the crowd further.`) : L(`${earned.name} earned on the final site.`);
-  } else if (had && fresh.includes("eff")) {
-    $("rwhy").textContent = L(`New best efficiency: ${fmtPerVisitor(epv)}/visitor.`);
-  } else if (had && fresh.includes("crowd")) {
-    $("rwhy").textContent = L(`New crowd record: ${scaleText(scale)} (${fmt(visitors)} visitors).`);
   } else if (next) {
-    $("rwhy").textContent = L(`On to ${next.name}.`, `Op naar ${next.name}.`);
+    $("rwhy").textContent = "";   // the boxes say what is next
   } else {
-    const golds = TERRAINS.filter(fullRevealed).length;
+    const golds = TERRAINS.filter(x => medalRank(record(x.id).medal) >= medalRank("gold")).length;
     $("rwhy").textContent = L(`All ${TERRAINS.length} sites done. Gold or better: ${golds}/${TERRAINS.length}.`);
     if (golds) {
       const fulls = TERRAINS.filter(x => record(x.id).medal === "full").length;
@@ -552,14 +514,14 @@ function showResult() {
   $("rgoalset").hidden = !base.custom || !valid || score <= (t.goal || 0);
   $("redit").hidden = !base.custom;
   if (base.custom) siteResult(ev, { score, spent, rho, passed, valid });
-  // Put the records within one click on a win. On failure keep the ticket short.
-  const quick = passed;
-  $(quick ? "rpar" : "rplot").before($("rtries"));
-  if (quick && !base.custom) $("rtries").querySelector(".kicker").textContent += L(" · Open a design");
-  offerReplay(base, passed, spent, scale, earned);
-  offerLimit(base, passed);
+  // A won campaign evening keeps the ticket for the bigger crowds: the comparison, the parts, par and the clip go to the report.
+  $(ladder ? "rspent" : "rgoal").after(...["rchange", "routeChange", "rparts", "rwhy", "rpar"].map($));
+  if (ladder && !next) $("rgoal").after($("rwhy"));   // the last site: what the whole campaign came to
+  (ladder ? $("useb") : $("next").parentElement).after($("rclip"));
+  $(base.custom && passed ? "rpar" : "rplot").before($("rtries"));
+  showMore(base, passed);
   showChallengeTicket(passed);
-  const primary = $(base.custom ? (!$("rgoalset").hidden ? "rgoalset" : "again") : passed ? "next" : "again");
+  const primary = ladder ? $("next").parentElement.firstElementChild : $(base.custom ? (!$("rgoalset").hidden ? "rgoalset" : "again") : passed ? "next" : "again");
   primary.parentElement.prepend(primary);
   const mark = game.failMark;
   if (mark) {
@@ -595,7 +557,8 @@ function showPart() {
   const { have, need, train } = partScore(ev, k), slow = !main && !!need && have < need;
   sound.play(main || slow ? "fail" : "win");
   $("result").classList.add("part"); $("result").classList.toggle("fail", !!main || slow); $("result").classList.toggle("unsafe", !!main);
-  $("result").classList.remove("fullcap"); $("rstamp").hidden = true; $("rmedal").hidden = true;
+  $("result").classList.remove("fullcap");
+  showMore(game.terrain, false);
   $("report").open = false;
   $("result").scrollTop = 0;
   $("rtitle").textContent = main ? L("Not safe!", "Niet veilig!") : slow ? L("Too slow!", "Te langzaam!") : need ? L("Safe and smooth", "Veilig en vlot") : L("Safe", "Veilig");
@@ -802,7 +765,7 @@ $("rtries").onclick = e => { const b = e.target.closest("button.rec"); if (b && 
 function renderTries(tries, t) {
   const pts = tries.filter(x => x.cost !== undefined).map(x => {
     const s = x.scale || 1, parAt = medalBudget(t, "platinum", s) || t.par.cost;
-    return { ...x, nx: x.cost * t.par.cost / parAt, ny: x.score / s };
+    return { ...x, nx: x.cost * t.par.cost / parAt, ny: x.score / goalGrowth(t, s) };
   });
   if (pts.length < 2) { $("rplot").innerHTML = ""; return; }
   const PW = 186, PH = 74, costs = [...pts.map(x => x.nx), t.par.cost], scores = pts.map(x => x.ny);

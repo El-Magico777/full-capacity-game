@@ -702,6 +702,7 @@ const campaignSites = [
       { text: L("Use Wide path to link both entrances to each landing. Check the return trip too."), at: [276, 90] },
     ],
     budget: 25000,
+    wholeGoal: true,   // or bridgesOnly and tunnelsOnly win a bigger crowd (goalGrowth in ui-core.js)
     goal: 2050,
     par: { cost: 14900, calm: 2.5 },
     tools: ["narrow", "wide", "bridge", "ferry"],

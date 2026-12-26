@@ -8,7 +8,7 @@ const CLIP = { w: 1080, h: 1920, fps: 30, seconds: 15, pace: 3, outcome: 4, bitr
 const CLIP_RUN = 30;   // pictures of one half drawn in a row: going to the other design is a lot of work
 const clip = { config: null, job: 0, url: "", studio: Promise.resolve() };   // job: the clip being made, or 0; studio: until the game has its view back
 
-// H.264 plays on every phone and in every app. Probe only when a result or limit screen opens (or openClip runs),
+// H.264 plays on every phone and in every app. Probe only when a result opens (or openClip runs),
 // because VideoEncoder.isConfigSupported takes hundreds of milliseconds right after startup.
 let clipProbe = null;
 function probeClip() {
@@ -21,14 +21,14 @@ function probeClip() {
     }
     return null;
   })();
-  clipProbe.then(config => { clip.config = config; $("rclip").hidden = $("lclip").hidden = !config; });
+  clipProbe.then(config => { clip.config = config; $("rclip").hidden = !config; });
   return clipProbe;
 }
 {
   const watch = new MutationObserver(() => {
-    if (!$("result").hidden || !$("limit").hidden) { watch.disconnect(); probeClip(); }
+    if (!$("result").hidden) { watch.disconnect(); probeClip(); }
   });
-  for (const id of ["result", "limit"]) watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+  watch.observe($("result"), { attributes: true, attributeFilter: ["hidden"] });
 }
 
 // ---------- what the clip shows ----------
@@ -268,4 +268,4 @@ $("clip").onclose = () => {
   clip.url = "";
 };
 for (const id of ["clipstop", "clipclose", "clipquit"]) $(id).onclick = () => $("clip").close();
-$("rclip").onclick = $("lclip").onclick = openClip;
+$("rclip").onclick = openClip;

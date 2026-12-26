@@ -170,7 +170,7 @@ function breakOf(ev) {
   if (train && ev.boarded < train.minimum) return at("train", train.gate);
   return eveningPassed(ev) ? null : tooSlow(ev);
 }
-// Safe, but short of the goal, which grows with the crowd. route is the number of the flow that lost the most points. The spot
+// Safe, but short of the goal, which grows with the crowd (goalGrowth in ui-core.js). route is the number of the flow that lost the most points. The spot
 // is the longest line it stood in (place) when it lost most of its time in lines, else the busiest one of the evening (cause).
 function tooSlow(ev) {
   const loss = r => r.spawned * POINTS_PER_PERSON - r.points, worst = ev.routes.reduce((a, b) => loss(b) > loss(a) ? b : a);

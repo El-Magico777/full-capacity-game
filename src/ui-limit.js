@@ -95,6 +95,8 @@ const holdsAt = async (terrain, netJson, scale, { signal } = {}) => !(await runL
 // The best answer per site: { people, scale, cost, net, at }. Only a design within the Gold budget sets it, because
 // otherwise whoever spends most holds most.
 const bestLimit = id => record(id).holds || null;
+// The records name one crowd: what a test found, or the crowd of a won evening when that is bigger.
+const testedMost = r => !!r.holds && r.holds.scale >= (r.crowd || 1);
 function keepLimit(terrain, netJson, { people, scale, cost, within }) {
   const best = bestLimit(terrain.id);
   if (terrain.custom || !within || !scale || (best && (best.scale > scale || (best.scale === scale && best.cost <= cost)))) return false;
@@ -102,18 +104,153 @@ function keepLimit(terrain, netJson, { people, scale, cost, within }) {
   return true;
 }
 
-// ---------- on the screen ----------
+// ---------- on the ticket of a won evening ----------
+// "Same paths. More people.": three crowds side by side with the price per visitor and the medal each of them gives. One
+// button runs the test and fills them in, and then plays the crowd that gives a better medal.
+// limitRun: the test of the design on the ticket. The evening the ticket is about (event) and its mark, the design (net), how
+// to stop the test (stop), its last news (step), the crowds that broke by scale (breaks), its result, and the break that the
+// player looks at (broke).
+// more: what the ticket is about. best is the rank of the best medal of the site, won holds the crowds these paths won with.
+let limitRun = null, more = null;
+const AIM_MOST = 2;   // no box shows a crowd that is more than twice the planned one, unless the test found that it holds
+const hasTest = t => plannedSimLegs(t) < LIMIT_MOST;
+const stopReason = { unsafe: L("People faint"), points: L("Too slow"), train: L("Miss the train"), field: L("Stage is full"), stuck: L("Stuck inside"), act: L("Miss the act") };
+
+const medalWith = scale => medalFor(more.base, more.spent, scale);
+const betterWith = scale => medalRank(medalWith(scale).id) > more.best;
+// The crowd to play for a better medal, of those that hold: the best medal, with the fewest people that give it.
+const bestOffer = held => [...crowdSizes(more.base).filter(s => s <= held), held].filter(s => s && betterWith(s))
+  .sort((a, b) => medalRank(medalWith(b).id) - medalRank(medalWith(a).id) || a - b)[0];
+// The first bigger crowd that would give a better medal, whether it holds or not.
+const firstAim = () => crowdSizes(more.base).find(s => s > more.scale && s <= AIM_MOST && betterWith(s));
+
+function showMore(base, passed) {
+  const on = passed && !base.custom && !challenge;
+  $("rmore").hidden = !on;
+  if (!on) { more = null; ticketButtons([]); return; }
+  const net = saveNetwork(game.net), scale = game.crowdScale;
+  more = { base, scale, spent: designCost(), best: medalRank(record(base.id).medal),
+    won: new Set([scale, ...boardOf(base.id).filter(b => b.medal && b.net === net).map(b => b.scale || 1)]) };
+  $("rcrowds").dataset.sizes = "";
+  // the same paths keep the answer of their test
+  limitRun = limitRun?.result && limitRun.site === base.id && limitRun.net === net ? { ...limitRun, event: game.ev, mark: game.failMark } : null;
+  paintMore();
+}
+
+// The boxes: this crowd, 125% and 150%. A crowd that gives a better medal takes the place of one that tells less.
+function moreSizes() {
+  const { scale } = more, result = limitRun?.result, held = result?.scale || 0, aim = (result && bestOffer(held)) ?? firstAim();
+  const list = [...new Set([scale < 1.25 ? scale : 1, scale >= 1.25 && scale < 1.5 ? scale : 1.25, Math.max(scale, 1.5), aim ?? scale])].sort((a, b) => a - b);
+  if (list.length > 3) {
+    const idle = result ? list.findLastIndex(s => s > aim && s > held && !limitRun.breaks.has(s)) : -1;
+    list.splice(idle > 0 ? idle : list.findIndex(s => s !== scale && s !== aim), 1);
+  }
+  return list;
+}
+// How a crowd stands: [class, words, how far its evening got from 0 to 1].
+function crowdState(scale) {
+  const run = limitRun, broke = run?.breaks.get(scale), held = run?.result?.scale ?? run?.step.scale ?? 0;
+  if (more.won.has(scale)) return ["won", L("✓ Won"), 1];
+  if (broke) return ["no", stopReason[broke.why], broke.why === "points" ? broke.score / broke.goal : broke.t / run.event.t];
+  if (scale <= held) return ["holds", L("✓ Holds"), 1];
+  if (!run) return ["", "", 0];
+  if (run.result) return ["", L("Not reached"), 0];
+  const now = run.step.running.find(r => r.scale === scale);
+  return ["", now ? L("Trying…") : "", now ? Math.min(1, now.t / run.event.t) : 0];
+}
+const FIGURES = [[35, 9], [7, 22], [52, 9], [20, 9], [44, 22], [12, 9], [29, 22]];   // column and row in assets/visitors.webp
+function crowdBox(scale, k) {
+  const { base, spent } = more, medal = medalWith(scale), n = 3 + 2 * k;
+  const figures = FIGURES.slice(0, n).map(([col, row], i) => `<i style="--col:${col};--row:${row};--x:${i - (n - 1) / 2}"></i>`).join("");
+  return `<div data-s="${scale}" title="${scaleText(scale)} ${L("crowd")}"><span class="who" aria-hidden="true">${figures}</span><b>${fmt(plannedVisitors(base, scale))} <small>${L("people")}</small></b>`
+    + `<span>${L(`${fmtPerVisitor(costPerVisitor(spent, base, scale))} each`)}</span><em class="m-${medal.id}"><i class="mdot m-${medal.id}"></i>${medal.name}</em><u><u></u></u><small></small></div>`;
+}
+function paintMore() {
+  const run = limitRun, { base, spent, scale, best } = more, sizes = moreSizes(), testing = run && !run.result;
+  const held = run?.result?.scale ?? run?.step.scale ?? 0, offer = bestOffer(held), aim = offer ?? firstAim();
+  if ($("rcrowds").dataset.sizes !== sizes.join() || !run) { $("rcrowds").dataset.sizes = sizes.join(); $("rcrowds").innerHTML = sizes.map(crowdBox).join(""); }
+  [...$("rcrowds").children].forEach((box, k) => {
+    const [state, words, part] = crowdState(sizes[k]);
+    set(box, "className", state);
+    set(box.lastElementChild, "textContent", words);
+    box.style.setProperty("--p", part.toFixed(2));
+  });
+  // the question, how far the test is, or its answer
+  $("rholds").hidden = !hasTest(base);
+  if (!run) $("rholdsv").textContent = L("How many people can your paths hold?");
+  else if (testing) {
+    const now = run.step.running.map(r => r.scale);
+    if (now.length) $("rholdsv").textContent = L(`Now trying ${fmt(crowdPeople(base, Math.min(...now)))} people.`) + (plannedSimLegs(base) >= LIMIT_LONG ? L(" This can take a few minutes.") : "");
+  } else $("rholdsv").innerHTML = L(`Your paths hold ${run.result.topped ? "at least " : ""}<b>${fmt(run.result.people)} people</b>`);
+  $("rdetails").hidden = !run?.result;
+  // the other way to a better medal: the same crowd for less money
+  const dearer = MEDALS[medalRank(medalWith(scale).id) + 1], over = dearer && dearer.minScale <= scale && medalRank(dearer.id) > best ? spent - medalBudget(base, dearer.id, scale) : 0;
+  $("rspend").hidden = !(over > 0);
+  if (over > 0) $("rspend").innerHTML = `<span>${(run?.result ? offer : aim) ? L(`Or spend <b>€\u00a0${fmt(over)}</b> less`) : L(`Spend <b>€\u00a0${fmt(over)}</b> less`)}</span><b><i class="mdot m-${dearer.id}"></i>${dearer.name}</b>`;
+
+  const top = offer && (run.result || medalWith(offer).id === "full"), why = run?.result && brokenBox();
+  $("rmain").textContent = top ? L(`Play for ${medalWith(offer).name}`) : testing ? L("Letting people in…") : hasTest(base) ? L("Let more people in") : L(`Try for ${medalWith(aim ?? scale).name}`);
+  $("rmain").disabled = !!testing && !top;
+  $("rmain").onclick = top || !hasTest(base) ? () => { setCrowdScale(top ? offer : aim); startEvening(); } : testOnTicket;
+  ticketButtons(testing ? ["rmain", "rstop"]
+    : run ? offer ? ["rmain", why ? "rsee" : "again", "next"] : why && aim ? ["rsee", "again", "next"] : ["next", why ? "rsee" : "", "again"]
+    : aim ? ["rmain", "again", "next"] : ["next", hasTest(base) ? "rmain" : "", "again"]);
+}
+// The smallest crowd on the ticket that broke: "See why" shows that one.
+const brokenBox = () => moreSizes().map(s => !more.won.has(s) && limitRun.breaks.get(s)).find(Boolean);
+// The buttons of a won evening in order, the first one filled. Without a list the ticket is of another sort and has its own.
+function ticketButtons(ids) {
+  const list = ids.filter(Boolean), acts = $("next").parentElement;
+  for (const id of ["rmain", "rsee", "rstop"]) $(id).hidden = !list.includes(id);
+  $("again").hidden = list.length > 0 && !list.includes("again");
+  if (list.length) $("next").hidden = !list.includes("next");
+  if ([...acts.children].slice(0, list.length).some((b, i) => b.id !== list[i])) acts.prepend(...list.map($));
+}
+
+async function testOnTicket() {
+  const run = newLimitRun();
+  paintMore();
+  $("rstop").focus();
+  const done = await findLimit(run, step => {
+    if (step.scale > run.step.scale) sound.play("tick");
+    run.step = step;
+    paintMore();
+  });
+  if (!done) { if (limitRun === run) stopOnTicket(); return; }
+  sound.play(bestOffer(run.result.scale) ? "win" : "tick");
+  paintMore();
+  renderRecords(more.base, record(more.base.id), run.kept ? ["limit"] : []);
+  $("next").parentElement.firstElementChild.focus();
+}
+function stopOnTicket() { limitRun?.stop.abort(); limitRun = null; if (more) paintMore(); }
+
+// ---------- the test itself, and its card ----------
+function newLimitRun() {
+  game.tested = true; toolsChanged();
+  return limitRun = { site: game.terrain.id, event: game.ev, mark: game.failMark, net: saveNetwork(game.net), stop: new AbortController(), shown: 0,
+    step: { scale: 0, running: [] }, breaks: new Map() };
+}
+// Runs the test and keeps what it found. False when it was stopped, or could not go on.
+async function findLimit(run, onStep) {
+  const t = game.terrain;
+  try {
+    run.result = await runLimit(t, run.net, { signal: run.stop.signal, onStep: step => { if (step.broke) run.breaks.set(step.broke.scale, step.broke); onStep(step); } });
+  } catch (error) {
+    if (run.stop.signal.aborted) return false;
+    console.error(error);
+    refuse(L("The test stopped. Reload the page and try again."), true);
+    return false;
+  }
+  run.best = bestLimit(t.id);
+  run.broke = run.result.broke;
+  game.holds = run.result.scale;
+  run.kept = keepLimit(t, run.net, run.result);
+  return true;
+}
 
 // The card #limit has three faces (data-face): "test" while it runs, "number" with the answer, and "break" at the moment and
-// the spot where it goes wrong. It starts from the ticket of a passed evening and leads back to it.
-// limitRun: that evening (event), its mark and crowd (scale), the design (net), how to stop the test, and its result.
-let limitRun = null;
-
-function offerLimit(base, passed) {
-  const best = bestLimit(base.id);
-  $("rlimit").hidden = base.custom || !passed || plannedSimLegs(base) >= LIMIT_MOST;
-  $("rlimitnote").textContent = best ? L(`Your best here: ${fmt(best.people)} people.`) : L("Find the biggest crowd you pass with.");
-}
+// the spot where it goes wrong. In a challenge the test runs on this card. In the campaign it runs on the ticket, and the
+// card holds the details of the answer.
 function limitFace(face, kicker, title, sub, text, note = "") {
   $("limit").dataset.face = face; $("limit").dataset.side = "";
   $("result").hidden = true; $("limit").hidden = false;
@@ -125,23 +262,11 @@ function closeLimit() { limitRun?.stop.abort(); $("limit").hidden = true; }
 
 async function testLimit() {
   const t = game.terrain, sizes = crowdSizes(t), most = sizes.at(-1), scales = [1, ...stepsBetween(1, most), most], top = scales.length - 1;
-  game.tested = true; toolsChanged();
-  const run = limitRun = { event: game.ev, mark: game.failMark, net: saveNetwork(game.net), stop: new AbortController(), shown: 0 };
-  $("lsteps").innerHTML = scales.map((s, i) => `<i>${i && i !== top && (s % 1 || top - i < 6) ? "" : `<small>${scaleText(s)}</small>`}</i>`).join("");
+  const run = newLimitRun();
   limitFace("test", L("How many can it hold?"), "", "", "", L("The crowd grows until you would not pass. The goal grows with it.") + (plannedSimLegs(t) >= LIMIT_LONG ? L(" This is a big site, so it can take a few minutes.") : ""));
+  $("lsteps").innerHTML = scales.map((s, i) => `<i>${i && i !== top && (s % 1 || top - i < 6) ? "" : `<small>${scaleText(s)}</small>`}</i>`).join("");
   $("lstop").focus();
-  try {
-    run.result = await runLimit(t, run.net, { signal: run.stop.signal, onStep: step => showStep(run, scales, step) });
-  } catch (error) {
-    if (run.stop.signal.aborted) return;
-    console.error(error);
-    leaveLimit();
-    refuse(L("The test stopped. Reload the page and try again."), true);
-    return;
-  }
-  run.best = bestLimit(t.id);
-  game.holds = run.result.scale;
-  run.kept = keepLimit(t, run.net, run.result);
+  if (!await findLimit(run, step => showStep(run, scales, step))) { if (!run.stop.signal.aborted) leaveLimit(); return; }
   sound.play("win");
   showNumber();
   $("limitacts").querySelector("button").focus();
@@ -205,14 +330,17 @@ function showNumber() {
     : best.scale === scale ? L("This equals your record here.") : L(`Your record here is ${fmt(best.people)}.`);
   limitFace("number", topped ? L("Your site holds at least") : L("Your site holds"), L(`${fmt(people)} people`), L(`${scaleText(scale)} crowd · €\u00a0${fmt(cost)}`),
     topped ? L("You pass with every crowd this site gets.") : L(`With ${fmt(crowdPeople(t, broke.scale))} people you do not pass. `) + breakText(broke), note);
-  $("lsee").hidden = topped;
+  // the ticket of the campaign has the steps in its boxes, and buttons of its own for the break and for building
+  $("lsteps").hidden = $("lbuild").hidden = !!more;
+  $("lsee").hidden = topped || !!more && !!brokenBox();
   $("lplay").hidden = !scale || scale === (limitRun.event.terrain.crowdScale || 1);
   $("lplay").textContent = L(`Play at ${scaleText(scale)}`);
   $("limitacts").prepend($(topped ? "lbuild" : "lsee"));
   window.showChallengeActs?.({ ...limitRun.result, net: limitRun.net });   // the challenge adds its button to the card
+  if (more) $("limitacts").prepend(["lplay", "csend", "lback"].map($).find(b => !b.hidden));
 }
 
-const brokeMark = () => limitRun.result.broke && { ...limitRun.result.broke, others: [] };
+const brokeMark = () => limitRun.broke && { ...limitRun.broke, others: [] };
 // Play the evening that failed from shortly before that moment, at its spot. It runs as a lead-up (game.replay): it keeps
 // no attempt, and a few seconds after it goes wrong it stops with the card.
 const BREAK_BEFORE = 60, BREAK_AFTER = 8;
@@ -244,11 +372,13 @@ function restorePassed() {
   game.ev = event; game.failMark = mark;
 }
 function leaveLimit() {
-  if ($("limit").dataset.face === "break") { restorePassed(); view3d.api.overview(); showNumber(); return; }
+  if ($("limit").dataset.face === "break") {
+    restorePassed(); view3d.api.overview();
+    if (!more) { showNumber(); return; }
+  }
   closeLimit();
-  offerLimit(game.terrain, true);
   $("result").hidden = false;
-  $("rlimitb").focus();
+  $("next").parentElement.firstElementChild.focus();
 }
 function buildAtBreak() {
   const broke = brokeMark();
@@ -258,7 +388,9 @@ function buildAtBreak() {
 }
 function markBreak(broke) { game.failMark = broke; lookAtBreak(broke, 14); }
 
-$("rlimitb").onclick = testLimit;
+$("rstop").onclick = stopOnTicket;
+$("rsee").onclick = () => { limitRun.broke = brokenBox(); watchBreak(); };
+$("rdetails").onclick = () => { limitRun.broke = limitRun.result.broke; showNumber(); $("limitacts").querySelector("button:not([hidden])").focus(); };
 $("lstop").onclick = $("lback").onclick = $("lnumber").onclick = leaveLimit;
 $("lsee").onclick = $("lagain").onclick = watchBreak;
 // The crowd of the answer, which may lie between those of the crowd buttons.

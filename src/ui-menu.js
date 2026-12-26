@@ -79,9 +79,9 @@ function renderSites() {
     const m = won && medalOf(r.medal || "passed");
     const st = won
       ? `<span class="smedal m-${m.id}${m.stamp ? " stamp" : ""}"><i class="mdot m-${m.id}"></i>${m.name}</span>`
-        + (r.effCost != null ? `<small>${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p${r.crowd > 1 && !r.holds ? ` · ${scaleText(r.crowd)}` : ""}</small>` : "")
+        + (r.effCost != null ? `<small>${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p${r.crowd > 1 && !testedMost(r) ? ` · ${scaleText(r.crowd)}` : ""}</small>` : "")
       : i === next ? L("Next", "Volgende") : open ? goalText(t) : "";
-    const keys = ["eff", r.holds ? "limit" : "crowd", "calm", "best"].filter(k => k === "limit" || r.nets?.[k]);
+    const keys = ["eff", testedMost(r) ? "limit" : "crowd", "calm", "best"].filter(k => k === "limit" || r.nets?.[k]);
     const labelOf = k => k === "eff" ? `${fmtPerVisitor(costPerVisitor(r.effCost, t, r.effScale || 1))}/p`
       : k === "crowd" ? `${scaleText(r.crowd)} ${L("crowd")}`
       : k === "calm" ? rhoText(r.calm)
