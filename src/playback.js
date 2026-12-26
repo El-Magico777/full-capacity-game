@@ -116,12 +116,12 @@ function noteMotion(ev, firstIncident, snapshotDirections) {
   for (let i = firstIncident; i < ev.incidents.length; i++) remember(ev.incidents[i]);
   remember(ev.peak);
   remember(ev.crossing);
-  for (const route of ev.routes) remember(route.queuePeak);
+  for (const route of ev.routes) { remember(route.queuePeak); remember(route.quayPeak); }
 }
 
-// The two ends use the same insertion order for nodes and edges. Only bridge
-// walkers need a path in the view. Their deck span stays on the page.
-const VIEW_STATES = ["walk", "queue", "settle", "stand", "out"];
+// The two ends use the same insertion order. The view needs a bridge for
+// its deck height and a ferry for its separate counts at the two piers.
+const VIEW_STATES = ["walk", "queue", "settle", "stand", "out", "board", "ride", "land"];
 const VIEW_PROFILES = ["", "regular", "relaxed", "hurried", "unfamiliar", "friends"];
 const POSE_SIZE = 15;
 
@@ -150,7 +150,7 @@ function packPeople(ev, cache, poses, full) {
       poses[j++] = VIEW_STATES.indexOf(p.state); poses[j++] = p.level;
       poses[j++] = p.down ? 1 : 0; poses[j++] = VIEW_PROFILES.indexOf(p.profile);
       poses[j++] = p.at ? cache.nodes.get(p.at) : -1;
-      poses[j++] = p.level === 1 && p.edge ? cache.edges.get(p.edge) : -1;
+      poses[j++] = p.edge && (p.level === 1 || p.edge.kind === "ferry") ? cache.edges.get(p.edge) : -1;
       poses[j++] = p.r;
     }
   }
@@ -181,9 +181,9 @@ function unpackPeople(ev, cache, crowd) {
       p.down = !!poses[j++]; p.profile = VIEW_PROFILES[poses[j++]];
       const at = poses[j++];
       p.at = at < 0 ? "" : cache.nodes[at];
-      const bridge = poses[j++];
-      p.edge = bridge < 0 ? null : cache.edges[bridge];
-      p.path = bridge < 0 ? null : cache.paths[bridge];
+      const edge = poses[j++];
+      p.edge = edge < 0 ? null : cache.edges[edge];
+      p.path = edge < 0 ? null : cache.paths[edge];
       p.r = poses[j++];
     }
   }

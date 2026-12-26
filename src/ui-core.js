@@ -127,6 +127,7 @@ const makeTools = () => ({
   sign: { name: L("Sign", "Bord"), sub: "€ 400", kind: "edge", tip: L("Click a path: a sign that points out this route. People choose it sooner, even if it is a bit longer.", "Klik op een pad: een bord dat deze route aanwijst. Mensen kiezen hem eerder, ook als hij wat langer is.") },
   bridge: { name: L("Footbridge", "Loopbrug"), sub: perHour(KINDS.bridge.cap) + " · € 220/m", kind: "path", tip: L("Drag over water or over another path. Whoever walks under it hinders nobody walking over it. 3 m wide: about " + fmt(KINDS.bridge.cap * PER_HOUR) + " people per hour in one direction.", "Sleep over water of over een ander pad heen. Wie eronder loopt, hindert niemand die erover loopt. 3 m breed: zo'n " + fmt(KINDS.bridge.cap * PER_HOUR) + " mensen per uur in één richting.") },
   widebridge: { name: L("Wide bridge", "Brede brug"), sub: perHour(KINDS.widebridge.cap) + " · € 420/m", kind: "path", tip: L("A footbridge of 6 m: twice as many people as over a plain one, and a divider fits on it. Click a footbridge to make it wide.", "Een loopbrug van 6 m: twee keer zoveel mensen als over een gewone, en er past een scheiding op. Klik op een loopbrug om hem breed te maken.") },
+  ferry: { name: KINDS.ferry.name, sub: L(`${heads(FERRY.rows * FERRY.files)}/trip · € ${KINDS.ferry.price}/m`), kind: "path", tip: L("Drag across the harbour. The boat stops at both ends. A wide path lets up to 80 people board at once. A 3 m path lets 32 aboard.") },
   stairs: { name: KINDS.stairs.name, sub: perHour(KINDS.stairs.cap) + " · € " + KINDS.stairs.price + "/m", kind: "path", tip: L("Drag 10 to 25 m over water or another path. Steps slow people down. One in five visitors needs a route without steps, for example to push a pram.") },
   tunnel: { name: "Tunnel", sub: perHour(KINDS.tunnel.cap) + " · € 320/m", kind: "path", tip: L("Drag under a building, an audience field, water or another path. Expensive, but you get where no path can. Whoever walks in only shows again at the exit.", "Sleep onder een gebouw, een publieksveld, water of een ander pad door. Duur, maar je komt waar geen pad kan komen. Wie erin loopt zie je pas weer bij de uitgang.") },
   ehbo: { name: L("First-aid post", "EHBO-post"), sub: "€ " + fmt(2000), kind: "post", tip: L("Click right beside a path or emergency route. If someone faints, two medics run there along the paths: slowly through a crowd, fast along an emergency route. If they are in time, the event stays safe; it does cost points. The light paths are within reach.", "Klik vlak naast een pad of noodroute. Valt er iemand flauw, dan rennen twee hulpverleners er over de paden heen: door een menigte gaat dat traag, over een noodroute snel. Zijn ze er op tijd, dan blijft de avond veilig; het kost wel punten. De lichte paden zijn binnen bereik.") },
@@ -139,7 +140,7 @@ const TOOLS = makeTools();
 function useHeads(n) { setHeads(n); Object.assign(TOOLS, makeTools()); }
 
 // The tools on the bar: every group is a tab.
-const TOOL_GROUPS = [[L("Paths", "Paden"), ["alley", "narrow", "wide", "boulevard", "bridge", "widebridge", "tunnel", "service", "stairs"]], [L("Traffic", "Verkeer"), ["oneway", "divider", "smallplaza", "plaza", "largeplaza", "sign", "dose"]],
+const TOOL_GROUPS = [[L("Paths", "Paden"), ["alley", "narrow", "wide", "boulevard", "ferry", "bridge", "widebridge", "tunnel", "service", "stairs"]], [L("Traffic", "Verkeer"), ["oneway", "divider", "smallplaza", "plaza", "largeplaza", "sign", "dose"]],
   [L("Facilities", "Voorzieningen"), ["toilet", "stall", "screen", "counter", "zigzag", "shelter", "ehbo"]], [L("Edit", "Aanpassen"), ["move", "erase"]]];
 // A big screen helps where the field of a stage is limited: with room for everyone, nobody needs to watch elsewhere.
 const liveStages = t => t.places.filter(p => p.kind === "stage" && !p.pitch), limitedStage = t => liveStages(t).some(p => p.maxDensity);
@@ -148,8 +149,8 @@ const TOOLSETS = (() => {
   return TERRAINS.map(t => {
     const { tools, rain } = t;
     // a tool for something this terrain does not have stays in the shed: a shelter without rain, a stall without a food court,
-    // a big screen without a limited field. Stair bridges are an option only on sites that offer them.
-    const idle = tool => (tool === "stairs" && !tools.includes(tool)) || (tool === "shelter" && !rain) || (tool === "stall" && !foodCourts(t).length) || (tool === "screen" && !limitedStage(t));
+    // a big screen without a limited field. Sites opt in to stair bridges and ferries.
+    const idle = tool => ((tool === "stairs" || tool === "ferry") && !tools.includes(tool)) || (tool === "shelter" && !rain) || (tool === "stall" && !foodCourts(t).length) || (tool === "screen" && !limitedStage(t));
     const added = tools.filter(tool => !learned.has(tool));
     for (const tool of added) learned.add(tool);
     const order = TOOL_GROUPS.flatMap(g => g[1]), always = tool => tool === "erase" || tool === "move";
@@ -157,7 +158,7 @@ const TOOLSETS = (() => {
   });
 })();
 // A custom site brings its own toolset (site.js), with the shelter tent when it has rain.
-const SITE_TOOLSET = { available: TOOL_GROUPS.flatMap(g => g[1]).filter(tool => tool !== "shelter" && tool !== "stairs"), added: [] };
+const SITE_TOOLSET = { available: TOOL_GROUPS.flatMap(g => g[1]).filter(tool => tool !== "shelter" && tool !== "stairs" && tool !== "ferry"), added: [] };
 // A bigger crowd than planned outgrows any food court and any field, so from then on every site with one offers what
 // holds its queue, and every site with a stage the big screen. So does a site where the player tested how many it holds
 // (ui-limit.js): the design is back at the planned crowd, but the spot to repair broke at a bigger one.
@@ -346,8 +347,12 @@ const netKey = () => `cc2-net-${game.terrain.id}`;
 const RECORD_NAMES = L({ eff: "lowest €/visitor", crowd: "biggest crowd", calm: "calmest", best: "highest score", cheap: "cheapest", limit: "most people held" },
   { eff: "laagste €/bezoeker", crowd: "meeste publiek", calm: "rustigst", best: "hoogste score", cheap: "goedkoopst", limit: "most people held" });
 const density = rho => (rho * ROOM).toFixed(1).replace(".", L(".", ",")), rhoText = rho => density(rho) + " p/m²";
-const unlocked = i => i === 0 || passedAny(TERRAINS[i - 1].id) || passedAny(TERRAINS[i].id) ||
-  !!store.get("cc2-net-" + TERRAINS[i].id, null);
+// The new harbour and the original next site both open after the quay parade.
+function unlocked(i, records) {
+  const passed = j => records ? records[j].passed : passedAny(TERRAINS[j].id);
+  return i === 0 || passed(i - 1) || (TERRAINS[i - 1].id === "de-pont" && passed(i - 2))
+    || passed(i) || !!store.get("cc2-net-" + TERRAINS[i].id, null);
+}
 const goalText = t => t.custom && !t.goal && !t.train ? arrivalGoal(t.site) || L("No goal: keep everyone safe", "Geen doel: hou iedereen veilig") : t.train ? L(`At least ${heads(t.train.minimum)} on time`, `Minstens ${heads(t.train.minimum)} op tijd`) : L(`Goal ${fmt(t.goal)} points`, `Doel ${fmt(t.goal)} punten`);
 
 function toast(text, long, refusal = false) {
@@ -400,15 +405,15 @@ function openTerrain(i, t = TERRAINS[i], from = null) {
   game.hints = 0; $("hint").hidden = true; game.failMark = null; game.peaks = null; game.weak = null; game.partPoints = [];
   game.previousPaths = null;
   matchPreviousPaths();
-  // a new site starts with the common path in hand, so the first drag draws; a design of your own opens to look at
-  game.tool = t.tools.includes("narrow") ? "narrow" : t.tools[0];
+  // Start the harbour with the banks highlighted and the new tool in view, even on a phone.
+  game.tool = !saved && t.tools.includes("ferry") ? "ferry" : t.tools.includes("narrow") ? "narrow" : t.tools[0];
   game.inspect = !!saved;
   resetRoutes();
   if (!t.custom && !challenge) store.set("cc2-terrain", game.terrain.id);
   playStats.open(t);
   $("tname").textContent = game.terrain.name;
-  renderCards();
   setMode(saved && !challenge ? "build" : "intro");
+  renderCards();  // the toolbar must be visible to scroll the selected tool into view
   if (game.first) showFirstCard();
   if (draft) $("istory").textContent += " " + t.easyStart.note + " " + L(`Undo once to get € ${fmt(networkCost(draft))} back.`);
   wholeView();

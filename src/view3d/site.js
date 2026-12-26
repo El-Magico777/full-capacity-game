@@ -8,6 +8,7 @@
 // Map x is x, map y is z, and y is up.
 import * as THREE from "../../vendor/three.module.min.js";
 import * as P from "./props.js";
+import { buildFerry } from "./ferry.js";
 import { surround, waterOn, wallsOn } from "./surround.js";
 
 import { DECK, RAMP, deckHeight, stairFlight } from "./deck.js";
@@ -761,7 +762,7 @@ export function buildNetwork(terrain, net, ground, renderer) {
   const beach = terrain.ground === "beach";
   const city = terrain.ground === "city";
   const path = beach ? F.boardwalk : city ? F.walk : F.path, pathEdge = beach ? F.timberEdge : city ? F.walkEdge : F.pathEdge;
-  Object.assign(s, { doors: new Map(), labels: [], bridges: [] });
+  Object.assign(s, { doors: new Map(), labels: [], bridges: [], ferries: [] });
   const add = s.add;
 
   // ---------- the places that change with the network ----------
@@ -841,6 +842,10 @@ export function buildNetwork(terrain, net, ground, renderer) {
     || plazas.some(n => dist(x, y, n.x, n.y) < plazaR(n) + m);
   for (const e of net.edges.values()) {
     const [a, b] = edgeEnds(net, e), w = KINDS[e.kind].w, l = dist(a.x, a.y, b.x, b.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+    if (e.kind === "ferry") {
+      s.ferries.push(buildFerry(s, net, e, P.M.model, bake));
+      continue;
+    }
     if (e.kind === "service") {
       s.strip(F.service, 0.03, a.x, a.y, b.x, b.y, 2.6);
       for (let t = 0.7; t < l - 0.7; t += 2.8) s.strip(P.M.canvas, 0.035, a.x + ux * t, a.y + uy * t, a.x + ux * (t + 1.4), a.y + uy * (t + 1.4), 0.22);
@@ -1011,7 +1016,7 @@ export function buildNetwork(terrain, net, ground, renderer) {
 
   // ---------- first aid ----------
   for (const q of net.posts) {
-    const link = edgeAt(net, q.x, q.y, POST_LINK);
+    const link = edgeAt(net, q.x, q.y, POST_LINK, true);
     if (link) s.strip(path, 0.04, q.x, q.y, link.x, link.y, 1.2);
     else add(P.box(P.M.red, q.x + 2.2, 0, q.y - 2.3, q.x + 2.8, 3.2, q.y - 1.7));
     add(place(P.firstAidTent(), q.x, q.y));
@@ -1084,6 +1089,7 @@ export function buildNetwork(terrain, net, ground, renderer) {
     mesh.castShadow = kind.name !== "shrub"; mesh.receiveShadow = true; mesh.userData.shared = true; mesh.frustumCulled = false;
     live.push(mesh);
   });
+  for (const boat of s.ferries) live.push(boat.root);
   return s.finish(live);
 }
 

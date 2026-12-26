@@ -13,6 +13,7 @@ const KINDS = {
   narrow: { w: 3, price: 40, cap: 150, name: L("Path", "Pad") },
   wide: { w: 6, price: 90, cap: 290, name: L("Wide path", "Breed pad") },
   boulevard: { w: 9, price: 150, cap: 430, name: "Boulevard" },
+  ferry: { w: 11, price: 30, name: L("Shuttle ferry") },
   stairs: { w: 2.5, price: 95, cap: 80, name: L("Stair bridge"), level: 1, speed: 0.65 },
   bridge: { w: 3, price: 220, cap: 150, name: L("Footbridge", "Loopbrug"), level: 1 },
   widebridge: { w: 6, price: 420, cap: 290, name: L("Wide footbridge", "Brede loopbrug"), level: 1 },
@@ -70,7 +71,7 @@ const ISLAND_R = new Map(Object.entries(PLAZAS).map(([size, p]) => [size, p.isla
 const plazaR = n => PLAZA_R.get(n.plaza), islandR = n => ISLAND_R.get(n.plaza);
 // The small and the middle size go wherever paths meet, as a plaza always did; the large one needs open ground: it
 // fits on point n when it stays clear of buildings and water.
-const plazaFits = (terrain, net, n, size) => !net.pens.some(q => penReach(q, n.x, n.y) < PLAZAS[size].r) && (size !== "large" || (!inBuilding(terrain, n.x, n.y, PLAZAS[size].r - 0.5) && !inWater(terrain, n.x, n.y, PLAZAS[size].r - 0.5)));
+const plazaFits = (terrain, net, n, size) => !ferryLanding(net, n) && !net.pens.some(q => penReach(q, n.x, n.y) < PLAZAS[size].r) && (size !== "large" || (!inBuilding(terrain, n.x, n.y, PLAZAS[size].r - 0.5) && !inWater(terrain, n.x, n.y, PLAZAS[size].r - 0.5)));
 const SNAP = 3;
 const STRIP = 1.5;          // a wide path is four of these; its barrier stands between two of them
 
@@ -78,6 +79,43 @@ const STRIP = 1.5;          // a wide path is four of these; its barrier stands 
 const apart = kind => !!KINDS[kind].level;
 const isBridge = kind => KINDS[kind].level === 1;
 const dist = (ax, ay, bx, by) => Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+
+// A double-ended launch runs to the same timetable whichever way it was drawn.
+// Its bow meets the tip of a pier at each stop. The centre travels the distance in between.
+const FERRY = { pier: 20, length: 10, files: 5, rows: 8, speed: 8, ease: 3, unload: 8, load: 10 };
+const sailTime = length => Math.ceil((length - 2 * FERRY.pier - FERRY.length) / FERRY.speed) + FERRY.ease;
+const ferryLeg = length => FERRY.unload + FERRY.load + sailTime(length);
+function ferryLine(a, b) {
+  const l = dist(a.x, a.y, b.x, b.y), inset = FERRY.pier + FERRY.length / 2;
+  return { a, b, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, l, inset, travel: l - 2 * inset, half: ferryLeg(l) };
+}
+// Distance along the crossing at simulation time t, including acceleration and braking.
+// Both views, recorded attempts and passengers use this same clock.
+function ferryAt(line, t) {
+  const { ease, load, unload } = FERRY, { half, inset, travel } = line;
+  const fromA = (Math.floor(t / half) % 2 === 0) === (line.a.x < line.b.x);
+  const s = Math.max(0, t % half - unload - load), sail = half - unload - load;
+  const k = s < ease ? s * s / (2 * ease) : s > sail - ease ? sail - ease - (sail - s) ** 2 / (2 * ease) : s - ease / 2;
+  const f = k / (sail - ease);
+  return { fromA, center: inset + travel * (fromA ? f : 1 - f) };
+}
+// The widest approach feeds the boarding lanes. On a divided path only the arriving side counts.
+function boardingFiles(net, node) {
+  // A wide spur reached only from the landing cannot feed it. Trace each
+  // approach back to an entrance without going through this landing.
+  const gates = [...net.nodes.values()].filter(n => n.place?.kind === "gate").map(n => n.id);
+  const edges = new Map([...net.edges].filter(([, e]) => e.a !== node.id && e.b !== node.id));
+  const approaches = buildConnectivity({ ...net, edges });
+  let width = 0;
+  for (const e of armsAt(net, node.id)) {
+    const far = e.a === node.id ? e.b : e.a;
+    if (e.kind === "ferry" || !canWalk(e, far) || !approaches.canReach(gates, [far])) continue;
+    const w = KINDS[e.kind].w;
+    width = Math.max(width, e.divided ? w / 2 - doseSide(e, net.nodes.get(far)) : w);
+  }
+  return Math.min(FERRY.files, Math.floor(width / 1.2));
+}
+const ferryLanding = (net, n) => n && edgesAt(net, n.id).some(e => e.kind === "ferry");
 
 // Some sites let the player choose where a place stands (movable: true on the place). net.spots holds those choices:
 // { <place id>: { x, y (its point), turn (quarter turns to the right) } }. Everything reads its places from the terrain,
@@ -209,6 +247,10 @@ function loadNetwork(terrain, json) {
   for (const { id, x, y, access, plaza, dose } of data.nodes) net.nodes.set(id, { id, x, y, access, plaza, dose });
   for (const t of net.toilets) { if (t.kind === "stall") t.serve = stallServe(terrain); net.nodes.get(t.id).place = toiletPlace(t); }
   for (const e of data.edges) net.edges.set(e.id, { oneway: null, divided: false, sign: false, ...e });
+  for (const e of net.edges.values()) if (e.kind === "ferry") {
+    const [a, b] = edgeEnds(net, e).map(node => ({ x: node.x, y: node.y, node }));
+    if (e.curve || e.divided || e.oneway || e.sign || ferryBlock(terrain, net, a, b) || blocksSailing(net, a, b, e.kind, e)) return null;
+  }
   return net;
 }
 
@@ -303,7 +345,7 @@ const penPlaces = (terrain, net) => allPlaces(terrain, net).filter(p => (p.kind 
 function besidePath(net, cost, x, y) {
   let best = null;
   for (const e of net.edges.values()) {
-    if (e.kind === "service" || apart(e.kind)) continue;
+    if (e.kind === "service" || e.kind === "ferry" || apart(e.kind)) continue;
     const [a, b] = edgeEnds(net, e), p = projectOnSegment(x, y, a.x, a.y, b.x, b.y), off = p.d - KINDS[e.kind].w / 2;
     if (off > PEN_NEAR || (best && off > best.off)) continue;
     const l = edgeLength(net, e), toA = canWalk(e, e.b) && cost.has(e.a) ? cost.get(e.a) + p.t * l : Infinity, toB = canWalk(e, e.a) && cost.has(e.b) ? cost.get(e.b) + (1 - p.t) * l : Infinity;
@@ -377,7 +419,7 @@ function penBlock(terrain, net, pen) {
 function standardPen(terrain, net, placeId) {
   const cost = costToTargets(net, [placeId]), node = net.nodes.get(placeId), a = node.place.area, tries = [];
   for (const e of net.edges.values()) {
-    if (e.kind === "service" || apart(e.kind)) continue;
+    if (e.kind === "service" || e.kind === "ferry" || apart(e.kind)) continue;
     for (const from of [e.b, e.a]) {
       const near = net.nodes.get(from === e.b ? e.a : e.b), far = net.nodes.get(from);
       if (!canWalk(e, from) || !cost.has(near.id) || cost.get(near.id) > PEN_REACH - 10) continue;
@@ -397,7 +439,7 @@ function standardPen(terrain, net, placeId) {
 function pathBeside(net, x, y) {
   let edge = null, least = 16;
   for (const e of net.edges.values()) {
-    if (e.kind === "service" || apart(e.kind)) continue;
+    if (e.kind === "service" || e.kind === "ferry" || apart(e.kind)) continue;
     const [a, b] = edgeEnds(net, e), d = projectOnSegment(x, y, a.x, a.y, b.x, b.y).d - KINDS[e.kind].w / 2;
     if (d < least) { least = d; edge = e; }
   }
@@ -515,9 +557,10 @@ function projectOnSegment(px, py, ax, ay, bx, by) {
 }
 
 // The nearest edge whose surface (plus a margin) contains the point; a bridge deck under the point wins, as it is drawn on top.
-function edgeAt(net, x, y, margin = 1) {
+function edgeAt(net, x, y, margin = 1, onFoot = false) {
   let best = null;
   for (const e of net.edges.values()) {
+    if (onFoot && e.kind === "ferry") continue;
     const [a, b] = edgeEnds(net, e), p = projectOnSegment(x, y, a.x, a.y, b.x, b.y), w = KINDS[e.kind].w / 2;
     if (p.d > w + margin) continue;
     if (apart(e.kind)) {
@@ -559,6 +602,11 @@ function snapPoint(net, x, y, r = SNAP) {
   const node = nodeAt(net, x, y, r);
   if (node) return { x: node.x, y: node.y, node };
   const hit = edgeAt(net, x, y, 1);
+  // A path aimed at the deck of a pier joins it at its dry end.
+  if (hit?.edge.kind === "ferry") {
+    const landing = edgeEnds(net, hit.edge).find(n => dist(n.x, n.y, x, y) <= FERRY.pier && hit.d <= KINDS.ferry.w / 2);
+    if (landing) return { x: landing.x, y: landing.y, node: landing };
+  }
   if (hit && hit.t > 0.02 && hit.t < 0.98) return { x: hit.x, y: hit.y, edge: hit.edge };
   for (const n of net.nodes.values()) {
     const p = n.place;
@@ -611,14 +659,53 @@ function onePath(net, a, b) {
   return on(a).some(id => on(b).includes(id));
 }
 
+// The harbour is an open channel between two straight quays. Keep both loading
+// platforms on site and leave enough open water for the whole hull at either end.
+function ferryBlock(terrain, net, a, b) {
+  const water = terrain.water?.find(w => w.channel);
+  if (!water || !terrain.tools?.includes("ferry")) return L("There is no ferry crossing here.");
+  if ([a, b].some(s => s.access || s.node?.place || s.node?.access || s.node?.dose || s.node?.plaza || s.edge && apart(s.edge.kind)))
+    return L("Put the landing on open ground. Link it to the entrance with a path.");
+  const [west, east] = a.x < b.x ? [a, b] : [b, a];
+  if (inWater(terrain, west.x, west.y, 0.5) || inWater(terrain, east.x, east.y, 0.5)) return L("Start and end on dry land beside the water.");
+  if (west.x > water.x0 || east.x < water.x1) return L("Drag across the harbour from one bank to the other.");
+  const { ux, uy } = ferryLine(west, east), reach = FERRY.pier * ux - Math.abs(uy) * KINDS.ferry.w / 2;
+  if (west.x + reach < water.x0 || east.x - reach > water.x1) return L("Move the landings closer to the water. Each pier is 20 m long.");
+  if ([a, b].some(p => p.y < 6 || p.y > H - 6)) return L("Leave 6 m beside the landing for the pier.");
+  const half = KINDS.ferry.w / 2;
+  for (const p of [a, b]) {
+    const reason = blockedBy(terrain, net, p.x, p.y, half, true);
+    if (reason) return reason;
+  }
+  if (net.posts.some(p => projectOnSegment(p.x, p.y, a.x, a.y, b.x, b.y).d < half + 2.5)) return L("A first-aid post is in the way of the pier.");
+  return null;
+}
+
+// A shuttle needs a clear strip of water. Its wheelhouse cannot pass under a footbridge.
+function blocksSailing(net, a, b, kind, moving) {
+  for (const e of net.edges.values()) {
+    if (e === moving || !(e.kind === "ferry" || kind === "ferry" && isBridge(e.kind))) continue;
+    const [c, d] = edgeEnds(net, e), room = (KINDS[kind].w + KINDS[e.kind].w) / 2 + 1;
+    const near = (p, q, r) => projectOnSegment(p.x, p.y, q.x, q.y, r.x, r.y).d < room;
+    if (segmentCross(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y) || near(a, c, d) || near(b, c, d) || near(c, a, b) || near(d, a, b))
+      return L("Leave a clear channel for each boat. Move the crossings farther apart.");
+  }
+  return null;
+}
+
 // Why a path of this kind from a to b (both snap results) cannot be built, or null when it can.
 // Only a bridge may cross water; the same check applies to a new path and to an upgrade of an existing one.
 // A bridge ends on land but its deck reaches over the bank, so a path that joins a bridge end may start over water.
 // upgrade: the path lies there already, so the pens beside it move over (shiftPens).
-function pathBlock(terrain, net, a, b, kind, upgrade) {
+function pathBlock(terrain, net, a, b, kind, upgrade, moving) {
+  if (kind === "ferry") return ferryBlock(terrain, net, a, b) || blocksSailing(net, a, b, kind, moving);
+  if (isBridge(kind) && terrain.tools?.includes("ferry")) {
+    const blocked = blocksSailing(net, a, b, kind);
+    if (blocked) return blocked;
+  }
   const len = dist(a.x, a.y, b.x, b.y), w = KINDS[kind].w, bridge = isBridge(kind);
   const steps = Math.ceil(len / 0.5), entry = s => s.access || (s.node && (s.node.place || s.node.access || s.node.plaza));
-  const deck = (s, x, y) => s.node && dist(x, y, s.x, s.y) < w / 2 + 1.5 && edgesAt(net, s.node.id).some(e => isBridge(e.kind));
+  const deck = (s, x, y) => s.node && dist(x, y, s.x, s.y) < w / 2 + 1.5 && edgesAt(net, s.node.id).some(e => isBridge(e.kind) || e.kind === "ferry");
   for (let i = 0; i <= steps; i++) {
     const x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
     if ((entry(a) && dist(x, y, a.x, a.y) < w / 2 + (a.node && a.node.plaza ? plazaR(a.node) : 1.5)) || (entry(b) && dist(x, y, b.x, b.y) < w / 2 + (b.node && b.node.plaza ? plazaR(b.node) : 1.5))) continue;
@@ -726,6 +813,7 @@ function cycleDivider(net, edge) {
 // in between (see bendPoints).
 // Where a bridge or a tunnel may not begin or end.
 function endsBlock(terrain, net, a, b, kind) {
+  if (a.edge?.kind === "ferry" || b.edge?.kind === "ferry") return L("Join the ferry at a landing on the bank.");
   if (a.edge?.kind === "stairs" || b.edge?.kind === "stairs") return L("Join the path at the foot of the stairs.");
   if (kind === "stairs") {
     const span = dist(a.x, a.y, b.x, b.y);
@@ -779,9 +867,9 @@ function planMove(net, terrain, n, x, y, target = null) {
     const a = join && e.a === n.id ? join : { x: ax, y: ay, node: net.nodes.get(e.a) };
     const b = join && e.b === n.id ? join : { x: bx, y: by, node: net.nodes.get(e.b) };
     cost += (len - edgeLength(net, e)) * (edgeCost(net, e) - (e.sign ? PRICES.sign : 0)) / edgeLength(net, e);
-    reason = reason || (len < 2 ? L("That makes a path too short: pick a spot further away.", "Dan wordt een pad te kort: kies een plek verder weg.") : null) || endsBlock(terrain, net, a, b, e.kind) || pathBlock(terrain, net, a, b, e.kind);
-    if (!apart(e.kind)) for (const o of net.edges.values()) {
-      if (o === e || apart(o.kind) || o.a === e.a || o.a === e.b || o.b === e.a || o.b === e.b) continue;
+    reason = reason || (len < 2 ? L("That makes a path too short: pick a spot further away.", "Dan wordt een pad te kort: kies een plek verder weg.") : null) || endsBlock(terrain, net, a, b, e.kind) || pathBlock(terrain, net, a, b, e.kind, false, e);
+    if (!apart(e.kind) && e.kind !== "ferry") for (const o of net.edges.values()) {
+      if (o === e || o.kind === "ferry" || apart(o.kind) || o.a === e.a || o.a === e.b || o.b === e.a || o.b === e.b) continue;
       if (join && e === arms[0] && (o === join.edge || o.a === join.node?.id || o.b === join.node?.id)) continue;
       const [cx, cy] = where(o.a), [dx, dy] = where(o.b);
       if (segmentCross(ax, ay, bx, by, cx, cy, dx, dy)) reason = reason || L("Then it crosses another path: pick a spot where it does not.", "Dan kruist het een ander pad: kies een plek waar dat niet gebeurt.");
@@ -871,6 +959,7 @@ function planPath(net, terrain, a, b, kind, bends = []) {
   if (a.node && b.node && !bends.length) {
     const e = edgeBetween(net, a.node.id, b.node.id);
     if (e) {
+      if (kind === "ferry" || e.kind === "ferry") return { ok: false, len, cost: 0, reason: L("Remove the existing crossing first.") };
       if (kind === "stairs") {
         const reason = e.curve ? L("A stair bridge needs a straight span.") : endsBlock(terrain, net, a, b, kind);
         if (reason) return { ok: false, len, cost: 0, reason };
@@ -880,6 +969,7 @@ function planPath(net, terrain, a, b, kind, bends = []) {
       return { ok: !reason, upgrade: e, len, cost: extra, reason };
     }
   }
+  if (kind === "ferry" && bends.length) return { ok: false, len, cost: 0, reason: L("A ferry sails in a straight line.") };
   if (len < 2 && !bends.length) return { ok: false, len, cost: 0, reason: null };
   if (!bends.length && onePath(net, a, b)) return { ok: false, len, cost: 0, reason: L("This path is already there: click it with another kind of path to change it.", "Dit pad ligt er al: klik erop met een ander soort pad om het te veranderen.") };
   const pts = [a, ...bends.map(([x, y]) => ({ x, y })), b];
@@ -961,7 +1051,7 @@ function layPath(net, terrain, a, b, kind, curve) {
   const A = nodeFor(a), B = nodeFor(b);
   const pa = net.nodes.get(A), pb = net.nodes.get(B);
   const crossings = [], ends = new Set([A, B]);
-  if (!apart(kind)) {
+  if (!apart(kind) && kind !== "ferry") {
     for (const n of net.nodes.values()) {
       if (ends.has(n.id)) continue;
       const p = projectOnSegment(n.x, n.y, pa.x, pa.y, pb.x, pb.y);
@@ -971,7 +1061,7 @@ function layPath(net, terrain, a, b, kind, curve) {
     }
     for (const c of crossings) ends.add(c.node);
     for (const e of net.edges.values()) {
-      if (apart(e.kind) || ends.has(e.a) || ends.has(e.b)) continue;
+      if (e.kind === "ferry" || apart(e.kind) || ends.has(e.a) || ends.has(e.b)) continue;
       const [c, d] = edgeEnds(net, e), hit = segmentCross(pa.x, pa.y, pb.x, pb.y, c.x, c.y, d.x, d.y);
       if (hit) crossings.push({ ...hit, e });
     }
@@ -1304,12 +1394,12 @@ function looseFacilities(terrain, net, graph = null) {
   if (net.posts.length) {
     const placed = graph.over(terrain.places.flatMap(p => graph.accessOf(p.id)));
     for (const q of net.posts) {
-      const link = edgeAt(net, q.x, q.y, POST_LINK);
+      const link = edgeAt(net, q.x, q.y, POST_LINK, true);
       if (link && (link.edge.kind === "service" || placed.has(link.edge.a))) continue;
       // a post is not joined by a path of its own: the line shows the path it should stand by
       let join = null;
       for (const e of net.edges.values()) {
-        if (e.kind === "service" || !placed.has(e.a)) continue;
+        if (e.kind === "service" || e.kind === "ferry" || !placed.has(e.a)) continue;
         const [c, d] = edgeEnds(net, e), p = projectOnSegment(q.x, q.y, c.x, c.y, d.x, d.y);
         if (!join || p.d < join.d) join = { from: [q.x, q.y], to: [p.x, p.y], d: p.d };
       }

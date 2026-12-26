@@ -48,7 +48,7 @@ function renderTitle() {
   const recs = TERRAINS.map(t => record(t.id));
   const passed = recs.filter(r => r.passed).length;
   const last = TERRAINS.findIndex(t => t.id === store.get("cc2-terrain", ""));
-  const openAt = i => i === 0 || recs[i - 1].passed || recs[i].passed || !!store.get("cc2-net-" + TERRAINS[i].id, null);
+  const openAt = i => unlocked(i, recs);
   // go on where the player was, or with the first terrain after it that is not passed yet
   let next = last >= 0 && openAt(last) ? last : 0;
   while (recs[next].passed && TERRAINS[next + 1]) next++;
@@ -70,7 +70,7 @@ const SITE_COLUMNS = CHAPTERS.map(c => [c.title]);
 
 function renderSites() {
   const recs = TERRAINS.map(t => record(t.id));
-  const openList = TERRAINS.map((t, i) => i === 0 || recs[i - 1].passed || recs[i].passed || !!store.get("cc2-net-" + t.id, null));
+  const openList = TERRAINS.map((t, i) => unlocked(i, recs));
   const next = TERRAINS.findIndex((t, i) => openList[i] && !recs[i].passed);
   const passed = recs.filter(r => r.passed).length;
   const atLeast = id => recs.filter(r => medalRank(r.medal) >= medalRank(id)).length;

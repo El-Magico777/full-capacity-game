@@ -127,14 +127,44 @@ function clipCamera(halves, spot, h) {
   return cameras[0].from;
 }
 
+// A peak on land often catches just the tail of a boatload. For a successful
+// single attempt follow the fullest crossing into port and watch it empty.
+function ferryArrival(rec, net) {
+  if (!rec.passed) return null;
+  let best = null, most = 0;
+  for (const e of net.edges.values()) if (e.kind === "ferry") {
+    const line = ferryLine(...edgeEnds(net, e).sort((a, b) => a.x - b.x));
+    for (let t = line.half; t < rec.end; t += line.half) {
+      const { center, fromA } = ferryAt(line, t - 1);
+      const x = line.a.x + line.ux * center, y = line.a.y + line.uy * center;
+      let riders = 0;
+      recordedCrowd(rec, t - 1, (i, px, py, hd, flags) => {
+        if (flags & REC_RIDE && dist(px, py, x, y) <= FERRY.length / 2) riders++;
+      });
+      if (riders > most) { most = riders; best = { t, ferry: line, dir: fromA ? 1 : -1 }; }
+    }
+  }
+  return best;
+}
+
 // Works out what to show and gives the picture of every moment: halves, each with its place on the picture.
-function clipFilm() {
+function clipFilm(net) {
   const { last, first } = ghost, wrong = clipPair(first, last), base = game.terrain;
-  const spot = wrong || crushes(last)[0] || busyMoments(last)[0] || { t: last.end / 2, x: W / 2, y: H / 2 };
+  const spot = wrong || crushes(last)[0] || ferryArrival(last, net) || busyMoments(last)[0] || { t: last.end / 2, x: W / 2, y: H / 2 };
   const recs = wrong ? [first, last] : [last], h = CLIP.h / recs.length, length = CLIP.seconds * CLIP.pace;
-  const from = clamp(spot.t - length * 0.6, 0, Math.max(0, Math.min(...recs.map(rec => rec.end)) - length)), end = CLIP.seconds - CLIP.outcome;
+  const from = clamp(spot.t - length * (spot.ferry ? 0.5 : 0.6), 0, Math.max(0, Math.min(...recs.map(rec => rec.end)) - length)), end = CLIP.seconds - CLIP.outcome;
   const film = { spot, halves: recs.map((rec, i) => ({ rec, y: i * h, h, moves: { t: from, who: [] }, name: attemptName(rec, wrong && !i), outcome: clipOutcome(rec) })),
-    shot(s) { return { ...clipMove(this.camera, s / CLIP.seconds), t: from + s * CLIP.pace, clock: s }; },
+    shot(s) {
+      const t = from + s * CLIP.pace, camera = clipMove(this.camera, s / CLIP.seconds);
+      if (spot.ferry) {
+        const { a, ux, uy } = spot.ferry;
+        // Look a few metres up the pier while the gates are open.
+        const docked = clamp((t - spot.t) / (FERRY.unload + FERRY.load), 0, 1);
+        const d = ferryAt(spot.ferry, t).center + spot.dir * FERRY.length / 2 * Math.sin(docked * Math.PI);
+        camera.x = a.x + ux * d; camera.z = a.y + uy * d;
+      }
+      return { ...camera, t, clock: s };
+    },
     words(g, s) {
       for (const half of this.halves) {
         const y = clipPlate(g, half.name, half.y + (half.y ? 110 : 150), 112, CLIP_FRAME, CLIP_INK);
@@ -146,7 +176,9 @@ function clipFilm() {
       else if (wrong) { clipLine(g, L("Same crowd. Different paths."), y - 26, "head", 72); clipLine(g, L(`${base.name} · ${fmt(clipPeople())} people`), y + 38, "text", 38); }
       else { clipLine(g, base.name, y - 26, "head", 72); clipLine(g, L(`${fmt(clipPeople())} people have to get through`), y + 38, "text", 38); }
     } };
-  film.camera = clipCamera(film.halves, spot, h);
+  film.camera = spot.ferry
+    ? { w: CLIP.w, h, dist: 34, pitch: 0.56, yaw: Math.atan2(spot.ferry.uy, spot.ferry.ux) + Math.PI / 2 - spot.dir * 0.5 }
+    : clipCamera(film.halves, spot, h);
   return film;
 }
 
@@ -202,7 +234,8 @@ async function openClip() {
   const job = clip.job = performance.now(), stopped = () => clip.job !== job, video = $("clipvideo"), canvas = $("clipcanvas");
   await ghost.kept; await ghost.ready; await clip.studio;
   if (stopped()) return;
-  if (!ghost.last || !loadNetwork(game.terrain, ghost.last.net)) { clip.job = 0; refuse(L("There is no evening to make a clip of yet.")); return; }
+  const net = ghost.last && loadNetwork(game.terrain, ghost.last.net);
+  if (!net) { clip.job = 0; refuse(L("There is no evening to make a clip of yet.")); return; }
   $("clip").showModal();
   const done = part => { $("clipbar").style.width = part * 100 + "%"; $("clippart").textContent = Math.floor(part * 100) + "%"; };
   $("clipnote").textContent = "";
@@ -213,7 +246,7 @@ async function openClip() {
   try {
     await Promise.all([view3d.api.openStudio(), ...Object.values(clipFonts).map(font => document.fonts.load(font))]);
     if (stopped()) return;
-    const film = clipFilm();
+    const film = clipFilm(net);
     $("clipnote").textContent = film.halves.length > 1 ? L("The same spot at the same time, in your first and your last attempt.") : L("Play this site again and the clip can compare two attempts.");
     file = await makeClip(film, canvas, stopped, done);
   }

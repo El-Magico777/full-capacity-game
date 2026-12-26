@@ -187,9 +187,12 @@ function breakText(broke) {
 }
 function breakAdvice(broke) {
   const { why, cause } = broke, t = game.terrain, place = breakPlace(broke);
+  if (broke.files) return quayAdvice(broke);
   if (cause) return causeText({ ...cause, edge: cause.edge && game.net.edges.get(cause.edge.id), shared: cause.shared?.map(k => flowName(t.flows[k])) }, broke.t);
   if (why === "field") return toolset().available.includes("screen") ? L("A big screen elsewhere takes part of that crowd.") : L("Only so many people fit in front of a stage.");
   if (place && (why === "stuck" || why === "points")) return queueAdvice(place, limitBudget(t) - limitRun.result.cost);
+  if (why === "stuck" && t.tools?.includes("ferry") && game.ev.people.some(p => p.edge?.kind === "ferry" && dist(p.x, p.y, broke.x, broke.y) < 2))
+    return L("The last group is still crossing the harbour. Give part of this crowd a second ferry.");
   return why === "stuck" ? L("Most of them are here. Give them a wider or a shorter way.") : L("Give them a wider or a shorter way there.");
 }
 

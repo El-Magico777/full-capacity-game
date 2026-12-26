@@ -9,6 +9,10 @@ function diagnose(ev, spot) {
   const net = ev.net;
   if (spot.queue) return spot.queue.startsWith("dose:") ? { why: "dose" } : { why: "queue", place: spot.queue };
   const near = ev.people.filter(p => p.state === "walk" && p.edge && dist(p.x, p.y, spot.x, spot.y) < 5), ways = new Map();
+  if (ev.ferries) {
+    const held = near.filter(p => p.atQuay);
+    if (held.length > near.length * 0.4) return { why: "queue", ferryFiles: boardingFiles(net, net.nodes.get(held[0].next)) };
+  }
   for (const p of near) {
     const w = ways.get(p.edge) || { e: p.edge, n: 0 };
     w.n++;
@@ -170,8 +174,11 @@ function breakOf(ev) {
 // is the longest line it stood in (place) when it lost most of its time in lines, else the busiest one of the evening (cause).
 function tooSlow(ev) {
   const loss = r => r.spawned * POINTS_PER_PERSON - r.points, worst = ev.routes.reduce((a, b) => loss(b) > loss(a) ? b : a);
-  const inLine = worst.queuePeak && worst.lost[0] === Math.max(...worst.lost), { t, x, y, place, cause } = inLine ? worst.queuePeak : ev.peak;
-  return { why: "points", t, x, y, place, cause, route: ev.routes.indexOf(worst), score: eveningScore(ev), goal: ev.terrain.goal };
+  const line = worst.quayPeak || worst.queuePeak;
+  const spot = line && worst.lost[0] === Math.max(...worst.lost) ? line : ev.peak;
+  const { t, x, y, place, cause } = spot;
+  const quay = spot.files ? { files: spot.files, waiting: spot.waiting } : null;
+  return { why: "points", t, x, y, place, cause, ...quay, route: ev.routes.indexOf(worst), score: eveningScore(ev), goal: ev.terrain.goal };
 }
 
 self.onmessage = async ({ data }) => {

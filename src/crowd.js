@@ -687,6 +687,7 @@ function newEvening(terrain, net, seed = 7) {
         rows, nc, cw: w / nc, mine: first + (from === a ? 0 : rows * nc), theirs: first + (from === a ? rows * nc : 0) };
     };
     ev.paths.set(e, [direction(a, b), direction(b, a)]);
+    if (e.kind === "ferry") openFerry(ev, e);
   }
   // how many people walk in each column of each metre of path, and their speeds along it added up
   ev.columns = { n: new Float32Array(columns), v: new Float32Array(columns) };
@@ -714,8 +715,13 @@ function newEvening(terrain, net, seed = 7) {
   return ev;
 }
 
-// Compare walks in metres at normal speed. The area available to the crowd stays physical.
-const walkLength = (e, length) => e.kind === "stairs" ? length / KINDS.stairs.speed : length;
+// Compare walks in metres at normal speed.
+const walkLength = (e, length) => e.kind === "stairs" ? length / KINDS.stairs.speed
+  // Walking across the piers and deck, sailing and waiting half a round trip on average.
+  : e.kind === "ferry" ? 2 * FERRY.pier + FERRY.length + 1.3 * (sailTime(length) + ferryLeg(length)) : length;
+// Walkers who avoid a crowd judge a crossing by how many people share
+// one boatload. A longer stretch of water gives them no extra room.
+const routeArea = (e, length) => e.kind === "ferry" ? FERRY.rows * FERRY.files : length * KINDS[e.kind].w;
 const routesFor = (ev, p) => p.stepFree ? ev.stepFree : ev;
 
 // Precompute a contracted reverse-adjacency routing graph once per evening.
@@ -727,9 +733,9 @@ function buildRouteGraph(ev) {
   const edges = [], edgeIdx = new Map(), inc = Array.from({ length: N }, () => []);
   for (const e of net.edges.values()) {
     if (e.kind === "service") continue;
-    const a = idx.get(e.a), b = idx.get(e.b), l = edgeLength(net, e), w = KINDS[e.kind].w;
+    const a = idx.get(e.a), b = idx.get(e.b), l = edgeLength(net, e);
     const ei = edges.length;
-    const rec = { id: e.id, a, b, l: walkLength(e, l), invArea: 1 / (l * w), fwd: !e.oneway || e.oneway === e.a, rev: !e.oneway || e.oneway === e.b };
+    const rec = { id: e.id, a, b, l: walkLength(e, l), invArea: 1 / routeArea(e, l), fwd: !e.oneway || e.oneway === e.a, rev: !e.oneway || e.oneway === e.b };
     edges.push(rec);
     edgeIdx.set(e.id, ei);
     inc[a].push(ei); inc[b].push(ei);
@@ -1649,7 +1655,7 @@ function ordinaryLeg(ev, table, u, previous, adaptive = false) {
   for (const o of ev.adj.get(u) || []) {
     if (!canWalk(o.e, u)) continue;
     const l = walkLength(o.e, o.l);
-    const c = (adaptive ? l / pace((ev.load.get(o.e.id) || 0) / (o.l * KINDS[o.e.kind].w)) : l) + reachCost(table, o.v);
+    const c = (adaptive ? l / pace((ev.load.get(o.e.id) || 0) / routeArea(o.e, o.l)) : l) + reachCost(table, o.v);
     if (o.v === previous) { back = o; continue; }
     if (c < bc) { bc = c; best = o; }
   }
@@ -1742,12 +1748,102 @@ function signEffect(terrain, net, edge) {
   return { turns: [...turns.values()], covered: [...covered] };
 }
 
+// A quay has boarding lanes on the right. Once they fill, people back up on the
+// approach, where they slow other walkers and may need first aid like any crowd.
+function openFerry(ev, e) {
+  const line = ferryLine(...edgeEnds(ev.net, e));
+  const docks = ev.paths.get(e).map((path, i) => {
+    const files = boardingFiles(ev.net, path.a);
+    return path.dock = { line, fromA: i === 0, files, room: Math.floor((FERRY.pier - 1) / 0.9) * files, waiting: [] };
+  });
+  (ev.ferries ||= []).push({ line, docks });
+}
+
+function quaySlot(p, k) {
+  const { a, ux, uy, dock } = p.path;
+  const s = FERRY.pier - 1 - 0.9 * Math.floor(k / dock.files), side = k % dock.files + 0.5;
+  p.tx = a.x + ux * s - uy * side; p.ty = a.y + uy * s + ux * side;
+  p.hd = Math.atan2(uy, ux);
+}
+
+// The last ten seconds at the landing are for boarding. Fill from the bow
+// back. Leave anyone who cannot walk to their spot in those ten seconds in line.
+function stepFerries(ev, now) {
+  for (const { line, docks } of ev.ferries) {
+    const at = ferryAt(line, now + STEP);
+    line.center = at.center;
+    if (now % line.half !== FERRY.unload) continue;
+    const dock = docks[at.fromA ? 0 : 1], { files, waiting } = dock;
+    let k = 0, left = 0;
+    for (const p of waiting) {
+      if (p.gone) continue;
+      const { a, ux, uy } = p.path;
+      const seat = (FERRY.rows - 1) / 2 - Math.floor(k / files), side = k % files + 0.5 - files / 2;
+      const s = line.inset + seat, walk = dist(p.x, p.y, a.x + ux * s - uy * side, a.y + uy * s + ux * side);
+      if (p.down || k >= files * FERRY.rows || walk > 1.5 * FERRY.load) {
+        quaySlot(p, left); waiting[left++] = p;
+        continue;
+      }
+      p.state = "board"; p.start = now; p.sx = p.x; p.sy = p.y;
+      p.seat = seat; p.side = side; k++;
+    }
+    waiting.length = left;
+  }
+}
+
+// Keep the same person in the evening, on the gangway and on deck. The landing
+// stays put even when the boat leaves before the last person reaches the bank.
+function crossWater(ev, p, tick) {
+  const { a, ux, uy, l, dock } = p.path, { line, fromA } = dock;
+  const age = tick * STEP + STEP - p.start, ashore = age - line.half + FERRY.unload;
+  let s = (fromA ? line.center : l - line.center) + p.seat, side = p.side;
+  if (ashore > 1e-8) {
+    p.state = "land";
+    s = l - line.inset + p.seat + 1.45 * ashore;
+    side += FERRY.files / 2 * Math.min(1, ashore / 6) * Math.max(0, Math.min(1, (l - s) / 5));
+  } else if (age > FERRY.load + 1e-8) p.state = "ride";
+  const x = a.x + ux * s - uy * side, y = a.y + uy * s + ux * side;
+  if (p.state === "board") {
+    p.x = p.sx + (x - p.sx) * age / FERRY.load;
+    p.y = p.sy + (y - p.sy) * age / FERRY.load;
+  } else { p.x = x; p.y = y; }
+  p.hd = p.face = Math.atan2(uy, ux);
+  if (p.state !== "ride") p.stride += dist(p.x, p.y, p.prevX, p.prevY);
+  if (s >= l) {
+    p.state = "walk"; p.edge = null; p.vx = p.vy = p.ax = p.ay = p.rho = 0;
+    atNode(ev, p, p.next);
+  }
+}
+
+function noteQuays(ev) {
+  for (const { docks } of ev.ferries) for (const dock of docks) {
+    let peak;
+    for (const p of dock.waiting) {
+      const r = ev.routes[p.r], waiting = dock.waiting.length;
+      if (!r || waiting <= (r.quayPeak?.waiting || 0)) continue;
+      const { a, ux, uy } = p.path, x = a.x + ux * 10, y = a.y + uy * 10;
+      peak ??= { t: ev.t, x, y, waiting, files: dock.files, shot: localShot(ev, x, y) };
+      r.quayPeak = peak;
+    }
+  }
+}
+
 // At node u: arrived, or choose the next path.
 function atNode(ev, p, u) {
   const net = ev.net;
   if (p.passed === u) p.passed = null;
   if (ev.access.get(p.dest).includes(u)) { if (p.extra) extraReach(ev, p); else reach(ev, p); return; }
-  const best = nextLeg(ev, p, u);
+  const best = p.atQuay || nextLeg(ev, p, u);
+  if (best?.e.kind === "ferry") {
+    const dock = ev.paths.get(best.e)[u === best.e.a ? 0 : 1].dock;
+    if (dock.waiting.length >= dock.room) {
+      // Keep the chosen turn, including a sign the visitor has already read.
+      p.atQuay = best; p.vx = p.vy = 0;
+      if (p.r >= 0) (p.lost ||= [0, 0, 0, 0])[0] += STEP;
+      return;
+    }
+    p.atQuay = null;
+  }
   // No way on: wait for a path to open.
   if (!best) { p.node = u; p.next = u; p.edge = null; p.ring = null; return; }
   if (!p.extra) {
@@ -1757,6 +1853,12 @@ function atNode(ev, p, u) {
   }
   const n = net.nodes.get(u);
   p.node = u; p.next = best.v; p.edge = best.e; p.path = ev.paths.get(best.e)[u === best.e.a ? 0 : 1]; p.ring = null;
+  if (p.path.dock) {
+    p.state = "queue"; p.q = ""; p.qi = p.qk = p.level = 0;
+    const line = p.path.dock.waiting;
+    quaySlot(p, line.length); line.push(p);
+    return;
+  }
   if (n.plaza) {
     // a plaza works like a roundabout: everyone walks round the island anticlockwise, each in their own lane. They
     // leave it in the lane of the path they take, so a stream goes off as wide as it came on, and they ease from
@@ -1925,6 +2027,7 @@ function stepEvening(ev) {
     for (const p of done) { ev.queues.get(p.q).busy--; p.gone = false; served(ev, p); }
   }
 
+  if (ev.ferries) stepFerries(ev, now);
   walk(ev, ev.people);
   compactGone(ev.people);
 
@@ -1984,6 +2087,7 @@ function walk(ev, list) {
     if (p.gone || p.state === "stand") continue;
     p.prevX = p.x; p.prevY = p.y;
     if (p.down) { p.vx = p.vy = 0; continue; }
+    if (p.state === "board" || p.state === "ride" || p.state === "land") { crossWater(ev, p, tick); continue; }
     let tx, ty;
     if (p.state === "walk") {
       const nx = p.edge ? p.path.b : net.nodes.get(p.next);
@@ -2056,7 +2160,7 @@ function walk(ev, list) {
     const ex = tx - p.x, ey = ty - p.y, d = hypot(ex, ey) || 1;
     // the crowd around them does not make anyone faster than the crowd ahead allows
     const queue = p.state === "queue";
-    let v = queue ? movesUp(ev, p, d) ? p.entering ? Math.min(p.v0, 2 * d) : Math.min(p.qi > p.qk ? 1.1 : 0.8, d) : 0 : p.v0 * pace(p.rho);
+    let v = queue ? movesUp(ev, p, d) ? p.entering ? Math.min(p.v0, 2 * d) : Math.min(p.path?.dock ? p.v0 : p.qi > p.qk ? 1.1 : 0.8, d) : 0 : p.v0 * pace(p.rho);
     if (p.state === "walk" && p.edge?.kind === "stairs") v *= KINDS.stairs.speed;
     // Ease off for a nearby friend on the same stretch. Never hold up a queue
     // or walk backwards to find a partner separated by a checkpoint.
@@ -2381,6 +2485,17 @@ function pavedGrid(net, places, queues) {
   for (const e of net.edges.values()) {
     if (e.kind === "service") continue;
     const [a, b] = edgeEnds(net, e), r = KINDS[e.kind].w / 2;
+    if (e.kind === "ferry") {
+      const { ux, uy } = ferryLine(a, b);
+      for (const [n, k] of [[a, 1], [b, -1]]) {
+        const d = FERRY.pier + r;
+        mark(0, n.x - d, n.y - d, n.x + d, n.y + d, (x, y) => {
+          const s = ((x - n.x) * ux + (y - n.y) * uy) * k;
+          return s >= 0 && s <= FERRY.pier && Math.abs((x - n.x) * uy - (y - n.y) * ux) < r;
+        });
+      }
+      continue;
+    }
     mark(KINDS[e.kind].level || 0, Math.min(a.x, b.x) - r, Math.min(a.y, b.y) - r, Math.max(a.x, b.x) + r, Math.max(a.y, b.y) + r, (x, y) => projectOnSegment(x, y, a.x, a.y, b.x, b.y).d <= r);
   }
   for (const n of net.nodes.values()) if (n.plaza) mark(0, n.x - plazaR(n), n.y - plazaR(n), n.x + plazaR(n), n.y + plazaR(n), (x, y) => { const d = dist(x, y, n.x, n.y); return d <= plazaR(n) && d >= islandR(n); });
@@ -2473,7 +2588,7 @@ function separate(ev) {
     const p = people[i], px = p.x, py = p.y;
     p.ax = 0; p.ay = 0; p.square = false;
     // whoever waits in line outside the terrain is in nobody's way
-    if (px < 0 || py < 0 || px >= gw || py >= gh) { cell[i] = -1; continue; }
+    if (p.state === "ride" || p.state === "board" || p.state === "land" || px < 0 || py < 0 || px >= gw || py >= gh) { cell[i] = -1; continue; }
     const c = (py | 0) * gw + (px | 0);
     cell[i] = c; next[i] = head[c]; head[c] = i; cellCount[c]++;
     const k = p.level * gridSize + c;
@@ -2603,7 +2718,7 @@ function measure(ev) {
   const cells = new Map(), hot = new Map(), DRAIN = 3, fresh = [];
   const queues = new Map();
   for (const p of ev.people) {
-    if (p.state === "stand" || p.entering || p.orderly) continue;
+    if (p.state === "stand" || p.entering || p.orderly || p.state === "ride" || p.state === "board") continue;
     const key = cell2(p.x, p.y) + p.level * 500000;
     cells.set(key, (cells.get(key) || 0) + 1);
     // a counter or gate queue; the people a dosing gate holds wait there on purpose
@@ -2673,6 +2788,7 @@ function measure(ev) {
     if (dist(x, y, i.x, i.y) < 7) hot.set(key, 0);
   }
   ev.hot = hot; ev.cells = cells;
+  if (ev.ferries) noteQuays(ev);
   // Keep the longest service queue each route encountered. Several routes can share the same snapshot.
   for (const [id, q] of ev.queues) {
     if (!q.svc.time || !q.list.length) continue;
@@ -2733,7 +2849,7 @@ const measured = (pts, short) => {
   return { pts, len, stop: Math.max(0, len[len.length - 1] - short) };
 };
 // The emergency services use every path, their own routes (kind "service") by preference, whatever its direction.
-const helpCost = (net, e) => edgeLength(net, e) * (e.kind === "service" ? 0.4 : 1);
+const helpCost = (net, e) => e.kind === "ferry" ? Infinity : edgeLength(net, e) * (e.kind === "service" ? 0.4 : 1);
 function helpWay(ev, fromId, table) {
   const pts = [];
   for (let u = fromId, n = 0; n < 300; n++) {
@@ -2774,6 +2890,7 @@ function aidTimes(adj, from, secs) {
     for (const n of open) if (u === null || time.get(n) < time.get(u)) u = n;
     open.delete(u);
     for (const o of adj.get(u) || []) {
+      if (o.e.kind === "ferry") continue;
       const t = time.get(u) + secs(o.e);
       if (t < (time.has(o.v) ? time.get(o.v) : Infinity)) { time.set(o.v, t); via.set(o.v, u); open.add(o.v); }
     }
@@ -2784,6 +2901,7 @@ function aidTimes(adj, from, secs) {
 function nearestOnNetwork(net, x, y, level) {
   let best = null;
   for (const e of net.edges.values()) {
+    if (e.kind === "ferry") continue;
     const [a, b] = edgeEnds(net, e), p = projectOnSegment(x, y, a.x, a.y, b.x, b.y);
     if (level !== undefined) {
       // The ramps meet the ground; the middle of a span does not.
@@ -2800,7 +2918,7 @@ function nearestOnNetwork(net, x, y, level) {
 // way over the network through the crowd as it is now, and off it at the point nearest to the spot. With the seconds
 // that will take (eta); null for a post that stands at no path.
 function footRoute(ev, post, f) {
-  const net = ev.net, from = edgeAt(net, post.x, post.y, POST_LINK), to = nearestOnNetwork(net, f.x, f.y, f.level);
+  const net = ev.net, from = edgeAt(net, post.x, post.y, POST_LINK, true), to = nearestOnNetwork(net, f.x, f.y, f.level);
   if (!from || !to) return null;
   const secs = e => { const l = edgeLength(net, e); return l / (EHBO_SPEED * (e.kind === "service" ? 1 : aidPace((ev.load.get(e.id) || 0) / (l * KINDS[e.kind].w || 1)))); };
   const off = (from.d + to.d) / EHBO_SPEED, ends = [[post.x, post.y], [from.x, from.y]], tail = [[to.x, to.y], [f.x, f.y]];
@@ -2816,10 +2934,11 @@ function footRoute(ev, post, f) {
 // For the builder: the stretches of path a team from a post at (x, y) reaches in time when nobody is in its way, each as
 // [x0, y0, x1, y1]; none when no path passes the spot.
 function aidReach(net, x, y) {
-  const from = edgeAt(net, x, y, POST_LINK), out = [];
+  const from = edgeAt(net, x, y, POST_LINK, true), out = [];
   if (!from) return out;
   const secs = e => edgeLength(net, e) / EHBO_SPEED, left = EHBO_WITHIN - from.d / EHBO_SPEED, { time } = aidTimes(adjacency(net), from, secs);
   for (const e of net.edges.values()) {
+    if (e.kind === "ferry") continue;
     const [a, b] = edgeEnds(net, e), s = secs(e) || 1e-3, at = k => [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k];
     // how far along it they get from either end, as a share of its length
     const fromA = Math.max(0, Math.min(1, (left - (time.has(e.a) ? time.get(e.a) : Infinity)) / s)), fromB = Math.max(0, Math.min(1, (left - (time.has(e.b) ? time.get(e.b) : Infinity)) / s));
@@ -2868,7 +2987,7 @@ function stepMedics(ev, dt) {
     const cos = Math.cos(m.hd), sin = Math.sin(m.hd);
     let ahead = 0, hemmed = false;
     for (const p of ev.people) {
-      if (p.down) continue;
+      if (p.down || p.edge?.kind === "ferry") continue;
       const dx = p.x - m.x, dy = p.y - m.y;
       if (Math.abs(dx) > 10 || Math.abs(dy) > 10) continue;
       const along = dx * cos + dy * sin, side = dy * cos - dx * sin;

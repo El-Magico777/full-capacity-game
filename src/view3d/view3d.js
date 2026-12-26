@@ -4,6 +4,7 @@
 // Three.js r170 (MIT licence, Copyright 2010-2024 Three.js Authors), vendored as one file in vendor/.
 import * as THREE from "../../vendor/three.module.min.js";
 import { buildGround, buildNetwork, dispose, surfaces, deckHeight } from "./site.js";
+import { moveFerries, ferryHeight, ferryLabels, deckPose } from "./ferry.js";
 import { loadFigures } from "./figures.js";
 import { ambulance, M, GLOWS, BUILD_ONLY, TOP_ONLY } from "./props.js";
 import { trailDirections, recentTrails } from "./flow.js";
@@ -36,8 +37,8 @@ scene.add(dynamic);
 
 // ---------- where people are ----------
 const BODY_TOP = 1.9;   // the camera stays this far above whatever is under it, over the heads of the crowd
-function groundAt(x, z, decks = bridges) {
-  let h = 0;
+function groundAt(x, z, decks = bridges, boats = site.ferries) {
+  let h = boats.length ? ferryHeight(boats, x, z) : 0;
   for (const s of site.pitches) h = Math.max(h, s.height(x, z));
   for (const b of decks) {
     const p = projectOnSegment(x, z, b.a.x, b.a.y, b.b.x, b.b.y);
@@ -52,7 +53,7 @@ function elevation(p, x = p.x, y = p.y) {
     const { a, b, l } = p.path.span;
     return deckHeight(projectOnSegment(x, y, a.x, a.y, b.x, b.y).t, l, p.edge.kind === "stairs") + 0.05;
   }
-  let h = 0;
+  let h = site.ferries.length ? ferryHeight(site.ferries, x, y) : 0;
   for (const s of site.pitches) h = Math.max(h, s.height(x, y));
   return h;
 }
@@ -98,7 +99,7 @@ function twinsOf(p, x, y, time, hd = p.hd) {
     if (stands) for (let i = 0; i < TWINS; i++) { const a = p.c * 97 % 1 * 2 * Math.PI + i * 2.4, r = near * Math.sqrt(i + 1); off[i * 2] = Math.cos(a) * r; off[i * 2 + 1] = Math.sin(a) * r; }
     s.key = key; s.still = false;
   } else if (s.still && s.x === x && s.y === y && (stands || Math.abs(s.hd - hd) < 0.02)) return s.xy;
-  const k = dt >= 0 && dt < 3 ? 1 - Math.exp(-dt * (2.5 + p.c * 1.5)) : 1, off = s.off, tw = s.xy;   // k 1: new here, or the evening jumped
+  const k = p.state !== "ride" && dt >= 0 && dt < 3 ? 1 - Math.exp(-dt * (2.5 + p.c * 1.5)) : 1, off = s.off, tw = s.xy;   // k 1: new here, or the evening jumped
   if (!stands) {
     const u = Math.cos(hd), v = Math.sin(hd);
     for (let i = 0; i < TWINS; i++) { const b = backOf(p.c, i), r = besideOf(p.c, i); off[i * 2] = -u * b - v * r; off[i * 2 + 1] = -v * b + u * r; }
@@ -172,9 +173,11 @@ const covered = (x, y) => site.covers.some(c => x > c.x0 && x < c.x1 && y > c.y0
 const FLAT = [];
 const paceOf = speed => speed > 0.12 ? Math.min(1, speed / 1.2) : 0;
 function recorded({ rec, t }, decks, show) {
+  const boats = held ? site.ferries : laid.network.ghosts || FLAT;
   recordedCrowd(rec, t, (i, x, y, hd, flags, speed) => {
+    if (flags & REC_RIDE) [x, y, hd] = deckPose(boats, x, y, hd, rec.seed[i]);
     const level = flags & REC_LEVEL, under = level === 2 || covered(x, y);
-    show(x, y, under ? 0 : level ? groundAt(x, y, decks) + 0.05 : groundAt(x, y, FLAT), hd, rec.seed[i], speed, flags, under, i);
+    show(x, y, under ? 0 : level ? groundAt(x, y, decks) + 0.05 : groundAt(x, y, FLAT, boats), hd, rec.seed[i], speed, flags, under, i);
   });
 }
 // It walks along: only who is on the way, because its audience would hide the field. walked: how far each of them came
@@ -217,12 +220,16 @@ function placePeople(fraction, shows, extra) {
   const angry = p => (ev.hot.get(cell2(p.x, p.y) + p.level * 500000) || 0) >= 8 || recent.some(i => dist(p.x, p.y, i.x, i.y) < 8);
   // now and then an angry fist goes up
   const fist = (p, isAngry) => isAngry && Math.sin(time * 5 + p.c * 40) > 0.2 && (p.c * 7) % 1 < 0.5 ? 1 : 0;
-  const lift = site.pitches.length > 0, hasCovers = site.covers.length > 0;
+  const lift = site.pitches.length > 0 || site.ferries.length > 0, hasCovers = site.covers.length > 0;
   const cityLines = extra.trails && terrain.ground === "city" && terrain.walls?.length;
   const allFar = eye.position.y - (lift ? 20 : 0) >= figures.farDist;
   const moving = (p, isAngry = false) => {
     const dx = p.x - p.prevX, dy = p.y - p.prevY, rest = 1 - fraction, travel = Math.hypot(dx, dy);
     let x = p.x - dx * rest, y = p.y - dy * rest, walked = p.stride - rest * travel, walk = travel > 0.012 ? Math.min(1, travel / 0.12) : 0, hd = p.hd;
+    if (p.state === "ride") {
+      [x, y, hd] = deckPose(site.ferries, x, y, hd, p.c);
+      walk = 0; walked = p.stride;
+    }
     // Late walkers already exist outside the field. Route the first leg from
     // the same vehicle or pavement instead of walking through its model.
     let approachHeight = 0;
@@ -619,6 +626,7 @@ function labels(extra, watching) {
   tagCount = 0;
   const evening = extra.mode === "evening", waits = [];
   if (evening && !watching && !held) {
+    if (site.ferries.length) ferryLabels(site.ferries, ev.people, tag);
     // a queue that keeps people waiting a minute or more, and what a metering gate lets through and holds
     for (const [id, q] of ev.queues) {
       const open = !q.svc.time, wait = q.list.length / q.svc.servers * q.svc.time * CLOCK_SCALE / 60;
@@ -1047,14 +1055,33 @@ function pointAt(sx, sy) {
   ray.setFromCamera(NDC.set(sx / view.w * 2 - 1, -(sy / view.h) * 2 + 1), eye);
   return ray.ray.intersectPlane(ground, new THREE.Vector3());
 }
-function moveCamera(dt, keys) {
-  const fwd = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0), right = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
-  if (fwd || right) {
+// The free camera, behind the title and the ticket, moves by the rules of the map camera (moveView in camera.js).
+// Its yaw counts the other way round.
+const free = {
+  pan(dx, dy) {
+    freeHand();
+    const m = cam.dist * 2 * Math.tan(camera.fov * Math.PI / 360) / view.h, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    cam.target.x -= (dx * s + dy * c) * m; cam.target.z += (dx * c - dy * s) * m;
+  },
+  drag(x0, y0, x1, y1) {
+    freeHand(); orbitPlace(); camera.updateMatrixWorld();
+    const r = host.getBoundingClientRect(), a = pointAt(x0 - r.left, y0 - r.top), b = pointAt(x1 - r.left, y1 - r.top);
+    if (a && b && Math.max(a.distanceTo(camera.position), b.distanceTo(camera.position)) < 1500) { cam.target.x += a.x - b.x; cam.target.z += a.z - b.z; }
+  },
+  turn(yaw, tilt) { cam.touched++; cam.yaw -= yaw; cam.pitch = Math.max(0.05, Math.min(1.53, cam.pitch + tilt)); },
+  zoom(factor, sx, sy) {
     cam.touched++;
-    if (cam.follow) { cam.follow = null; showMode(); }
-    const v = Math.max(8, cam.dist * 0.8) * dt, fx = -Math.cos(cam.yaw), fz = -Math.sin(cam.yaw);
-    cam.target.x += (fx * fwd - fz * right) * v; cam.target.z += (fz * fwd + fx * right) * v;
-  }
+    const r = host.getBoundingClientRect(), at = pointAt(sx - r.left, sy - r.top), before = cam.dist;
+    if (at && !cam.follow && at.distanceTo(camera.position) < 1500) cam.target.lerp(at, 1 - 1 / factor);
+    cam.dist = Math.max(3, Math.min(900, cam.dist / factor));
+    return cam.dist !== before;
+  },
+};
+function freeHand() {
+  cam.touched++;
+  if (cam.follow) { cam.follow = null; showMode(); }
+}
+function moveCamera(dt) {
   // on the way to a spot the player asked for (fly in the api), until the player takes the camera again
   if (cam.fly && cam.fly.touched !== cam.touched) cam.fly = null;
   if (cam.fly) {
@@ -1076,49 +1103,24 @@ function moveCamera(dt, keys) {
 let drag = null;
 canvas.addEventListener("contextmenu", e => e.preventDefault());
 // While building the pointer is ui-build.js's and builder.js's: they read the site through the camera of camera.js.
+// Otherwise there is no tool in hand, so the left button moves the map as the right one does (cameraDrag in ui-build.js).
 canvas.addEventListener("pointerdown", e => {
   if (above) return;
   cam.touched++;
-  drag = { button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, from: pointAt(e.offsetX, e.offsetY) };
+  drag = { button: e.button, sx: e.clientX, sy: e.clientY, moved: false };
   canvas.setPointerCapture(e.pointerId);
 });
-canvas.addEventListener("pointermove", e => {
-  if (!drag || above) return;
-  if (game.mode === "evening") { cameraDrag(drag, e); return; }
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-  // the left button moves the view; the right button (or Shift with the left) turns it
-  if (drag.button !== 0 || e.shiftKey) { cam.yaw += dx * 0.005; cam.pitch = Math.max(0.05, Math.min(1.53, cam.pitch + dy * 0.005)); }
-  else if (drag.from && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 4) {
-    // the ground point under the pointer stays under the pointer
-    if (cam.follow) { cam.follow = null; showMode(); }
-    orbitPlace();
-    const now = pointAt(e.offsetX, e.offsetY);
-    if (now) { cam.target.x += drag.from.x - now.x; cam.target.z += drag.from.z - now.z; }
-  }
-});
+canvas.addEventListener("pointermove", e => { if (drag && !above) cameraDrag(drag, e); });
 canvas.addEventListener("pointerup", e => {
   // a click without dragging follows whoever is under the pointer
-  if (drag && !drag.moved && drag.button === 0 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) {
-    const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, 2.5);
+  if (drag && !above && !drag.moved && drag.button === 0) {
+    const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, byFinger() ? Math.max(2.5, 24 * at.distanceTo(eye.position) / view.h) : 2.5);
     if (p) follow(p);
   }
   drag = null;
 });
 canvas.addEventListener("pointercancel", () => { drag = null; });
 addEventListener("blur", () => { drag = null; });
-canvas.addEventListener("wheel", e => {
-  if (above || game.mode === "evening") return;
-  e.preventDefault(); cam.touched++;
-  const f = Math.exp(e.deltaY * 0.0012), at = pointAt(e.offsetX, e.offsetY);
-  // zoom towards the point under the pointer
-  if (at && !cam.follow && at.distanceTo(camera.position) < 1500) cam.target.lerp(at, 1 - f);
-  cam.dist = Math.max(3, Math.min(900, cam.dist * f));
-}, { passive: false });
-canvas.addEventListener("dblclick", e => {
-  if (above || game.mode === "evening") return;
-  const at = pointAt(e.offsetX, e.offsetY);
-  if (at) { cam.follow = null; cam.target.copy(at); showMode(); }
-});
 addEventListener("keydown", e => {
   if (above || e.ctrlKey || e.metaKey || e.target.matches("input, select")) return;
   const k = e.key.toLowerCase();
@@ -1184,7 +1186,7 @@ let base = null, own = null, attempt = null, laid = null, netKey = "";
 function raise(n) {
   const network = buildNetwork(terrain, n, base, renderer);
   scene.add(network.root); look.adopt(network.root);
-  return { net: n, network, bridges: network.bridges, site: { ...base, doors: network.doors, labels: [...base.labels, ...network.labels] } };
+  return { net: n, network, bridges: network.bridges, site: { ...base, ferries: network.ferries, doors: network.doors, labels: [...base.labels, ...network.labels] } };
 }
 function raze(d) { if (d?.network) { scene.remove(d.network.root); dispose(d.network); } }
 function lay(d) {
@@ -1421,6 +1423,7 @@ export default {
     const redraw = key !== topKey;
     if (redraw) {
       topKey = key;
+      if (terrain.tools?.includes("ferry")) moveFerries(laid.network, 0);
       mapCamera(map, r);
       draw();
     }
@@ -1451,6 +1454,8 @@ export default {
     showMode(); orbitPlace();
   },
   overview() { overview(); orbitPlace(); },
+  free,
+  hold() { cam.fly = null; },
   // Fly to a point of the site and look at it from close by.
   fly(x, y) {
     takeCamera();
@@ -1472,12 +1477,16 @@ export default {
   // whether the crowd shows yet; minute, the clock.
   // ghost: an earlier attempt at a moment (ghostView in ui-ghost.js), walking along or, with hold, on the map with its own
   // design instead of this evening; wrong: where the last attempt goes wrong around now; both null without.
-  frame(evening, fraction, real, keys, extra) {
+  frame(evening, fraction, real, extra) {
     const t0 = performance.now();
     ev = evening;
     held = extra.ghost?.hold ? extra.ghost : null;
     if (held) visit(held.rec); else goHome();
     lay(held ? attemptSite(held.rec) : own);
+    if (terrain.tools?.includes("ferry")) {
+      const ghost = !held && extra.ghost;
+      moveFerries(laid.network, held?.t ?? extra.spot?.t ?? ev.t - (1 - fraction) * STEP, ghost, ghost && attemptOf(ghost.rec).net);
+    }
     if (held) extra = { ...extra, trails: null };
     resize(false);
     const watching = document.body.classList.contains("watching"), title = extra.mode === "title";
@@ -1492,7 +1501,7 @@ export default {
     const map = extra.map;
     if (map && !cam.follow) {
       if (cam.fly) {
-        moveCamera(real, keys);
+        moveCamera(real);
         focusView(cam.target.x, cam.target.z, cam.dist, cam.pitch);
       }
       cam.target.set(map.cx, 0, map.cy);
@@ -1502,7 +1511,7 @@ export default {
     } else if (held) marker.visible = false;   // whoever is followed waits in this evening, and the camera with them
     else {
       if (eye !== camera) { eye = camera; look.setCamera(eye); }
-      moveCamera(real, keys);
+      moveCamera(real);
       if (map) focusView(cam.target.x, cam.target.z, cam.dist, cam.pitch);
     }
     placePeople(fraction, shows, extra);

@@ -6,7 +6,9 @@
 const REC_GRID = 5;      // positions are kept to a fifth of a metre
 const REC_DRIFT = 0.45;  // how far (m, each way) a straight walk between two kept positions may be from the real one
 const REC_LEVEL = 3, REC_STAND = 4, REC_DOWN = 8, REC_AWAY = 16, REC_OUT = 32;   // flags of a kept position: the level (0-2), standing in an audience, fainted, out of sight until the next one, and out through a gate and down the road
+const REC_RIDE = 64;    // the boat moves, the passenger stands still
 const REC_COLS = 13;
+const poseFlags = p => p.level | (p.state === "stand" ? REC_STAND : p.state === "ride" ? REC_RIDE : 0) | (p.down ? REC_DOWN : 0);
 let recordRuns = 0;
 
 function newRecorder() {
@@ -29,7 +31,7 @@ function newRecorder() {
     S[o] = t; S[o + 1] = x; S[o + 2] = y; S[o + 6] = S[o + 8] = -Infinity; S[o + 7] = S[o + 9] = Infinity; S[o + 12] = keys++;
   }
   function see(o, t, p) {
-    const x = p.x, y = p.y, f = p.level | (p.state === "stand" ? REC_STAND : 0) | (p.down ? REC_DOWN : 0);
+    const x = p.x, y = p.y, f = poseFlags(p);
     if (t - S[o + 3] > 1) {   // back after a while out of every list
       if (S[o + 3] > S[o]) keep(o, S[o + 3], S[o + 4], S[o + 5], S[o + 10] | REC_AWAY, S[o + 11]); else F[S[o + 12]] |= REC_AWAY;
       keep(o, t, x, y, f, p.hd);
@@ -72,7 +74,7 @@ function newRecorder() {
       known++; seeds.push(p.c);
       if (o + REC_COLS > S.length) S = wider(S);
       S[o + 12] = -1;
-      const f = p.level | (p.state === "stand" ? REC_STAND : 0) | (p.down ? REC_DOWN : 0);
+      const f = poseFlags(p);
       keep(o, t, p.x, p.y, f, p.hd);
       S[o + 3] = t; S[o + 4] = p.x; S[o + 5] = p.y; S[o + 10] = f; S[o + 11] = p.hd;
     } else {
@@ -231,7 +233,8 @@ function recordedCrowd(rec, time, show) {
       const dt = t[e] - t[k], u = dt ? (time - t[k]) / dt : 0;
       const dx = (xe - xk) / REC_GRID, dy = (ye - yk) / REC_GRID;
       const speed = dt ? Math.sqrt(dx * dx + dy * dy) / dt : 0;
-      show(i, xk / REC_GRID + dx * u, yk / REC_GRID + dy * u, speed > 0.05 ? Math.atan2(dy, dx) : h[k] * REC_HEADING, f[k], speed);
+      const walk = f[k] & REC_RIDE ? 0 : speed;
+      show(i, xk / REC_GRID + dx * u, yk / REC_GRID + dy * u, walk > 0.05 ? Math.atan2(dy, dx) : h[k] * REC_HEADING, f[k], walk);
     }
   }
 }

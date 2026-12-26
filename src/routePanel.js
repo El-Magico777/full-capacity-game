@@ -288,7 +288,10 @@ function routeFocus() {
 
 // Follow decreasing shortest-path costs, respecting one-way paths, separate field openings and mandatory gates.
 function previewLeg(from, destinations) {
-  const net = routeGraphNow().graph.net, costs = costToTargets(net, destinations.flatMap(id => accessNodes(net, id)));
+  const net = routeGraphNow().graph.net;
+  // Include the time spent waiting for the boat when comparing a ferry with a walk.
+  const length = e => e.kind === "service" ? Infinity : e.kind === "ferry" ? walkLength(e, edgeLength(net, e)) : edgeLength(net, e);
+  const costs = costToTargets(net, destinations.flatMap(id => accessNodes(net, id)), length);
   let u = accessNodes(net, from).filter(id => costs.has(id)).sort((a, b) => costs.get(a) - costs.get(b))[0];
   const points = [];
   while (u !== undefined) {
@@ -299,7 +302,7 @@ function previewLeg(from, destinations) {
     for (const e of edgesAt(net, u)) {
       if (!canWalk(e, u)) continue;
       const v = e.a === u ? e.b : e.a;
-      if (costs.get(v) < costs.get(u) && Math.abs(costs.get(v) + edgeLength(net, e) - costs.get(u)) < 1e-6) {
+      if (costs.get(v) < costs.get(u) && Math.abs(costs.get(v) + length(e) - costs.get(u)) < 1e-6) {
         next = v; break;
       }
     }

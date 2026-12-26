@@ -165,6 +165,18 @@ function drawSnap(s, color = AMBER) {
 // With a path tool: the points where a path joins a gate, a food court, toilets or a hall. A field takes a path
 // anywhere along its edge.
 function drawAnchors(net, terrain) {
+  if (terrain.tools?.includes("ferry")) {
+    if (game.tool === "ferry" && !game.inspect) {
+      const { x0, x1 } = terrain.water.find(w => w.channel);
+      const half = FERRY.pier / 2;
+      markBands([x0 - half, x1 + half].map(x => [[x, 6], [x, H - 6]]), FERRY.pier - 1, "rgba(50,232,206,.48)");
+    }
+    for (const e of net.edges.values()) if (e.kind === "ferry") {
+      const line = edgeEnds(net, e).map(n => [n.x, n.y]);
+      markLine(line, ink("rgba(255,255,255,.7)", 1.4, "3 10"));
+      for (const [x, y] of line) markCircle(x, y, 4, ink(EDGE, 1.5, "", "#fff"));
+    }
+  }
   // Tall city blocks hide the connecting alleys and the railway hides the underpass.
   if (terrain.id === "kerstmarkt" || terrain.id === "de-onderdoorgang" || terrain.id === "eerste-hulp") {
     for (const e of net.edges.values()) if (e.given && (e.kind === "alley" || e.kind === "narrow")) {
@@ -196,13 +208,18 @@ function drawLoose(net) {
   }
 }
 
+const ferryFrequency = length => L(`Every ${Math.round(2 * ferryLeg(length) * CLOCK_SCALE / 60)} min`);
+
 // A path being dragged: as wide as it will be, amber when it can be built and red when not. At its end a card says
 // what it is, costs and carries, or why it cannot be built; and when the plan knows them, what is left of the budget
 // after it (plan.left), what its end clicks onto (plan.joins), or what lies near an end that joins nothing
 // (plan.near: a thin line to it). A plan without a cost is free (the site builder).
 function drawGhost(a, b, kind, plan) {
   const ok = plan.ok, points = [[a.x, a.y], ...(plan.bends || []), [b.x, b.y]], k = KINDS[kind], color = ok ? AMBER : RED;
-  markBands([points], k.w, TINT[color]);
+  if (kind === "ferry" && plan.len > 0) {
+    const { ux, uy } = ferryLine(a, b), pier = Math.min(FERRY.pier, plan.len / 2);
+    markBands([[points[0], [a.x + ux * pier, a.y + uy * pier]], [points[1], [b.x - ux * pier, b.y - uy * pier]]], k.w, TINT[color]);
+  } else markBands([points], k.w, TINT[color]);
   fine(markLine, color, "7 6", points);
   drawSnap(a, color); drawSnap(b, color);
   if (plan.near) { fine(markLine, "#fff", "2 3", [[b.x, b.y], [plan.near.x, plan.near.y]]); markCircle(plan.near.x, plan.near.y, 7, ink("#fff", 1.5, "3 2")); }
@@ -212,7 +229,7 @@ function drawGhost(a, b, kind, plan) {
   drawCard(`<b class="k">${k.name} · ${k.w} m ${L("wide", "breed")}</b>` + (plan.reason ? `<p class="why">${plan.reason}</p>`
     : row(L("Length", "Lengte"), `${Math.round(plan.len)} m`) + (cost === undefined ? "" : row(cost < 0 ? L("Refund", "Terug") : L("Cost", "Prijs"), `€ ${fmt(Math.abs(cost))}`)
       + (plan.opens ? `<p class="note">${L(`incl. € ${fmt(plan.opens * PRICES.entry)} for a new opening`, `incl. € ${fmt(plan.opens * PRICES.entry)} voor een nieuwe opening`)}</p>` : ""))
-      + (k.cap ? row(L("Carries", "Kan aan"), perHour(k.cap)) : "")
+      + (kind === "ferry" ? row(L("Each bank"), ferryFrequency(plan.len)) : k.cap ? row(L("Carries", "Kan aan"), perHour(k.cap)) : "")
       + (plan.left < Infinity ? "<hr>" + row(L("Budget left after", "Budget over daarna"), `€ ${fmt(Math.round(budgetOf()) - Math.round(networkCost(game.net) + plan.cost))}`) : "")
       + (plan.joins ? `<p class="snap">${plan.joins}</p>` : plan.near ? `<p class="near">${plan.near.text}</p>` : "")), toS(b.x, b.y), ok, toS(a.x, a.y));
 }

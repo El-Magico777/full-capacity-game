@@ -6,6 +6,7 @@ import * as THREE from "../../vendor/three.module.min.js";
 import { renderer, chosen, fits } from "./renderer.js";
 import { peopleMaps } from "./impostor.js";
 import { buildGround, buildNetwork, dispose, surfaces, deckHeight } from "./site.js";
+import { moveFerries, ferryHeight, ferryLabels, deckPose } from "../view3d/ferry.js";
 import { loadFigures } from "./figures.js";
 import { createNear } from "./near.js";
 import { M, GLOWS, BUILD_ONLY, TOP_ONLY, screenPicture } from "./props.js";
@@ -44,8 +45,8 @@ scene.add(dynamic);
 
 // ---------- where people are ----------
 const BODY_TOP = 1.9;   // the camera stays this far above whatever is under it, over the heads of the crowd
-function groundAt(x, z, decks = bridges) {
-  let h = 0;
+function groundAt(x, z, decks = bridges, boats = site.ferries) {
+  let h = boats.length ? ferryHeight(boats, x, z) : 0;
   for (const s of site.pitches) h = Math.max(h, s.height(x, z));
   for (const b of decks) {
     const p = projectOnSegment(x, z, b.a.x, b.a.y, b.b.x, b.b.y);
@@ -60,7 +61,7 @@ function elevation(p, x = p.x, y = p.y) {
     const { a, b, l } = p.path.span;
     return deckHeight(projectOnSegment(x, y, a.x, a.y, b.x, b.y).t, l, p.edge.kind === "stairs") + 0.05;
   }
-  let h = 0;
+  let h = site.ferries.length ? ferryHeight(site.ferries, x, y) : 0;
   for (const s of site.pitches) h = Math.max(h, s.height(x, y));
   return h;
 }
@@ -110,7 +111,7 @@ function twinsOf(p, x, y, time, hd = p.hd) {
     for (let i = 0; i < TWINS; i++) { s.side[i * 2] = backOf(p.c, i); s.side[i * 2 + 1] = besideOf(p.c, i); s.colors[i] = twinColor(p.c, i); }
     s.key = key; s.still = false;
   } else if (s.still && s.x === x && s.y === y && (stands || Math.abs(s.hd - hd) < 0.02)) return s.xy;
-  const k = dt >= 0 && dt < 3 ? 1 - Math.exp(-dt * (2.5 + p.c * 1.5)) : 1, off = s.off, tw = s.xy;   // k 1: new here, or the evening jumped
+  const k = p.state !== "ride" && dt >= 0 && dt < 3 ? 1 - Math.exp(-dt * (2.5 + p.c * 1.5)) : 1, off = s.off, tw = s.xy;   // k 1: new here, or the evening jumped
   if (!stands) {
     const u = Math.cos(hd), v = Math.sin(hd);
     for (let i = 0; i < TWINS; i++) { const b = s.side[i * 2], r = s.side[i * 2 + 1]; off[i * 2] = -u * b - v * r; off[i * 2 + 1] = -v * b + u * r; }
@@ -184,9 +185,11 @@ const covered = (x, y) => site.covers.some(c => x > c.x0 && x < c.x1 && y > c.y0
 const FLAT = [];
 const paceOf = speed => speed > 0.12 ? Math.min(1, speed / 1.2) : 0;
 function recorded({ rec, t }, decks, show) {
+  const boats = held ? site.ferries : laid.network.ghosts || FLAT;
   recordedCrowd(rec, t, (i, x, y, hd, flags, speed) => {
+    if (flags & REC_RIDE) [x, y, hd] = deckPose(boats, x, y, hd, rec.seed[i]);
     const level = flags & REC_LEVEL, under = level === 2 || covered(x, y);
-    show(x, y, under ? 0 : level ? groundAt(x, y, decks) + 0.05 : groundAt(x, y, FLAT), hd, rec.seed[i], speed, flags, under, i);
+    show(x, y, under ? 0 : level ? groundAt(x, y, decks) + 0.05 : groundAt(x, y, FLAT, boats), hd, rec.seed[i], speed, flags, under, i);
   });
 }
 // It walks along: only who is on the way, because its audience would hide the field. walked: how far each of them came
@@ -220,7 +223,7 @@ function attemptCrowd() {
     if (!figures.visible(x, h, y, 2.8)) return;
     if (aid.busy) ({ x, y } = aid.aside(x, y));
     figures.add(x, y, h, hd + (moves && !walked ? glance(c, time) : 0), c, walked, walk, 0, under, true);
-    one.c = c; one.hd = hd; one.state = stands ? "stand" : "walk";
+    one.c = c; one.hd = hd; one.state = stands ? "stand" : flags & REC_RIDE ? "ride" : "walk";
     const tw = twinsOf(one, x, y, time);
     for (let k = 0; k < TWINS; k++) {
       let tx = tw[k * 2], ty = tw[k * 2 + 1];
@@ -250,11 +253,15 @@ function placePeople(fraction, shows, extra) {
   const angry = p => (ev.hot.get(cell2(p.x, p.y) + p.level * 500000) || 0) >= 8 || recent.some(i => dist(p.x, p.y, i.x, i.y) < 8);
   // now and then an angry fist goes up
   const fist = (p, isAngry) => isAngry && Math.sin(time * 5 + p.c * 40) > 0.2 && (p.c * 7) % 1 < 0.5 ? 1 : 0;
-  const fell = crowd.incidents?.length > 0, lift = site.pitches.length > 0, hasCovers = site.covers.length > 0;
+  const fell = crowd.incidents?.length > 0, lift = site.pitches.length > 0 || site.ferries.length > 0, hasCovers = site.covers.length > 0;
   const cityLines = extra.trails && terrain.ground === "city" && terrain.walls?.length;
   const moving = (p, isAngry = false) => {
     const dx = p.x - p.prevX, dy = p.y - p.prevY, rest = 1 - fraction, travel = Math.hypot(dx, dy);
     let x = p.x - dx * rest, y = p.y - dy * rest, walked = p.stride - rest * travel, walk = travel > 0.012 ? Math.min(1, travel / 0.12) : 0, hd = p.hd;
+    if (p.state === "ride") {
+      [x, y, hd] = deckPose(site.ferries, x, y, hd, p.c);
+      walk = 0; walked = p.stride;
+    }
     // Late walkers already exist outside the field. Route the first leg from
     // the same vehicle or pavement instead of walking through its model.
     let approachHeight = 0;
@@ -636,6 +643,7 @@ function labels(extra, watching, fraction) {
   tagCount = 0;
   const evening = extra.mode === "evening", waits = [];
   if (evening && !watching && !held) {
+    if (site.ferries.length) ferryLabels(site.ferries, ev.people, tag);
     // a queue that keeps people waiting a minute or more, and what a metering gate lets through and holds
     for (const [id, q] of ev.queues) {
       const open = !q.svc.time, wait = q.list.length / q.svc.servers * q.svc.time * CLOCK_SCALE / 60;
@@ -1255,7 +1263,7 @@ let base = null, own = null, attempt = null, laid = null, netKey = "", grounds =
 function raise(n) {
   const network = buildNetwork(terrain, n, base, renderer);
   scene.add(network.root); look.adopt(network.root);
-  return { net: n, network, bridges: network.bridges, site: { ...base, doors: network.doors, screens: network.screens, labels: [...base.labels, ...network.labels] } };
+  return { net: n, network, bridges: network.bridges, site: { ...base, ferries: network.ferries, doors: network.doors, screens: network.screens, labels: [...base.labels, ...network.labels] } };
 }
 function raze(d) { if (d?.network) { scene.remove(d.network.root); dispose(d.network); } }
 function lay(d) {
@@ -1571,6 +1579,7 @@ function studioSees(rec, points, from, solid) {
 function shoot({ rec, t, moves, clock: at, ...from }) {
   clock = at; held = { rec, t, moves };
   visit(rec); lay(attemptSite(rec));
+  if (site.ferries.length) moveFerries(laid.network, t);
   const minute = t / 60, shows = activeShows(minute), places = new Map(allPlaces(terrain, net).map(p => [p.id, p]));
   ev = { ...blank, t, places, pitches: terrain.places.filter(p => p.pitch) };
   dynamic.visible = true; overlays.visible = groundMarks.visible = marker.visible = false;
@@ -1628,6 +1637,7 @@ export default {
     const redraw = key !== topKey;
     if (redraw) {
       topKey = key;
+      if (terrain.tools?.includes("ferry")) moveFerries(laid.network, 0);
       mapCamera(map, r);
       draw();
     } else watch.idle();
@@ -1688,6 +1698,10 @@ export default {
     held = extra.ghost?.hold ? extra.ghost : null;
     if (held) visit(held.rec); else goHome();
     lay(held ? attemptSite(held.rec) : own);
+    if (terrain.tools?.includes("ferry")) {
+      const ghost = !held && extra.ghost;
+      moveFerries(laid.network, held?.t ?? extra.spot?.t ?? ev.t - (1 - fraction) * STEP, ghost, ghost && attemptOf(ghost.rec).net);
+    }
     if (held) extra = { ...extra, trails: null };
     resize(false);
     const watching = document.body.classList.contains("watching"), title = extra.mode === "title";

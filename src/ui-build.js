@@ -76,7 +76,8 @@ function undoRedo(from, to) {
   changed();
 }
 
-function setShape(shape) { if (game.tool === "stairs") return; game.shape = shape; store.set("cc2-shape", shape); renderCards(); }
+const straightOnly = () => game.tool === "stairs" || game.tool === "ferry";
+function setShape(shape) { if (straightOnly()) return; game.shape = shape; store.set("cc2-shape", shape); renderCards(); }
 function setDose(rate) { game.dose = rate; store.set("cc2-dose", rate); renderCards(); }
 
 function pickTool(tool) {
@@ -91,7 +92,7 @@ $("inspect").onclick = () => {
 
 // The tile of tool k, the i-th of its tab: for a path a bar as thick as the path is wide, then its name, what it
 // carries and costs, and the key that picks it.
-const toolTile = (k, tool, on, i, flag = "") => `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${KINDS[k] ? `<i style="height:${Math.round(KINDS[k].w * 1.5)}px"></i>` : ""}<span><b>${tool.name}${KINDS[k] ? ` · ${KINDS[k].w} m` : ""}${flag}</b><small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
+const toolTile = (k, tool, on, i, flag = "") => `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${KINDS[k] ? `<i style="height:${Math.round(KINDS[k].w * 1.5)}px"></i>` : ""}<span><b>${tool.name}${KINDS[k] && k !== "ferry" ? ` · ${KINDS[k].w} m` : ""}${flag}</b><small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
 
 function renderCards() {
   document.body.classList.toggle("inspecting", !!game.inspect);
@@ -101,7 +102,7 @@ function renderCards() {
   bar.innerHTML = tabs.map(([name, tools]) => `<button role="tab" aria-selected="${tools === shown}"${tools !== shown && tools.some(isNew) ? ' class="new"' : ""}>${name}</button>`).join("");
   [...bar.children].forEach((b, i) => { b.onclick = () => { const [name, tools] = tabs[i]; pickTool(tools.includes(game.picked[name]) ? game.picked[name] : tools[0]); }; });
   const shape = $("shape");
-  shape.hidden = game.tool === "stairs" || (TOOLS[game.tool].kind !== "path" && game.tool !== "dose");
+  shape.hidden = straightOnly() || (TOOLS[game.tool].kind !== "path" && game.tool !== "dose");
   shape.innerHTML = '<span class="label">' + (game.tool === "dose" ? L("Per hour", "Per uur") + "</span>" +DOSES.map(r => `<button data-dose="${r}" class="${game.dose === r ? "on" : ""}" aria-pressed="${game.dose === r}" title="${L(`The gate lets at most ${fmt(r * PER_HOUR)} people per hour through`, `Het hek laat hoogstens ${fmt(r * PER_HOUR)} mensen per uur door`)}">${fmt(r * PER_HOUR)}</button>`).join("") : L("Shape", "Vorm") + "</span>" + Object.entries(SHAPES).map(([k, [name, text, key]]) => `<button data-shape="${k}" class="${game.shape === k ? "on" : ""}" aria-pressed="${game.shape === k}" title="${text} (${key})">${name}</button>`).join(""));
   for (const b of shape.querySelectorAll("button")) b.onclick = () => b.dataset.dose ? setDose(+b.dataset.dose) : setShape(b.dataset.shape);
   const box = $("cards"), tip = $("tip"), scrolled = box.scrollLeft;
@@ -188,7 +189,7 @@ const SHAPES = {
   vrij: L(["Free", "The path follows your drag", "F"], ["Vrij", "Het pad volgt je sleepbeweging", "V"]),
 };
 function dragBends(d) {
-  if (game.tool === "stairs") return [];
+  if (straightOnly()) return [];
   if (game.shape === "vrij") return bendPoints(d.a, d.b, d.trail, slack());
   const l = dist(d.a.x, d.a.y, d.b.x, d.b.y);
   if (game.shape === "recht" || l < 1) return [];
@@ -214,7 +215,9 @@ function dragTo(d, x, y) {
   }
   if (game.tool === "service") { d.a = alongPath(d.from, d.b); d.b = alongPath(d.b, d.a); }
   const a = d.a, b = d.b, l = dist(a.x, a.y, b.x, b.y);
-  if ((game.tool !== "stairs" && game.shape !== "recht") || b.node || b.edge || b.access || l < 3) return;
+  // Across a 200 m harbour, a small angle can move the landing a long way.
+  if (game.tool === "ferry" && Math.abs(a.y - b.y) > 3) return;
+  if ((!straightOnly() && game.shape !== "recht") || b.node || b.edge || b.access || l < 3) return;
   const angle = Math.atan2(b.y - a.y, b.x - a.x), off = dir => Math.abs(Math.atan2(Math.sin(angle - dir), Math.cos(angle - dir)));
   const [ref, snapped] = clickDirs(a).reduce((best, c) => off(c[1]) < off(best[1]) ? c : best);
   if (off(snapped) > TURN_CLICK) return;
@@ -279,7 +282,10 @@ function currentPlan(d) {
   if (plan.ok && left < 0) plan = { ...plan, ok: false, reason: tooDear(plan.cost) };
   // over water: the tool that crosses it, when this site has one
   const bridge = BRIDGES.find(k => k !== "stairs" && toolset().available.includes(k));
-  if (!plan.ok && plan.reason && !isBridge(game.tool) && bridge && [d.a, d.b].every(e => !inWater(game.terrain, e.x, e.y, 0.5)) && pathBlock(game.terrain, game.net, d.a, d.b, bridge) === null && pathBlock(game.terrain, game.net, d.a, d.b, game.tool) !== null)
+  const harbour = toolset().available.includes("ferry") && game.terrain.water?.find(w => w.channel);
+  if (!plan.ok && plan.reason && PAVED.includes(game.tool) && harbour && Math.min(d.a.x, d.b.x) <= harbour.x0 && Math.max(d.a.x, d.b.x) >= harbour.x1)
+    plan = { ...plan, reason: plan.reason + " " + L("Try Shuttle ferry on the Paths tab.") };
+  else if (!plan.ok && plan.reason && game.tool !== "ferry" && !isBridge(game.tool) && bridge && [d.a, d.b].every(e => !inWater(game.terrain, e.x, e.y, 0.5)) && pathBlock(game.terrain, game.net, d.a, d.b, bridge) === null && pathBlock(game.terrain, game.net, d.a, d.b, game.tool) !== null)
     plan = { ...plan, reason: plan.reason + " " + L(`A ${KINDS[bridge].name.toLowerCase()} can cross here (Paths tab).`, `Een ${KINDS[bridge].name.toLowerCase()} kan hier oversteken (tab Paden).`) };
   return { ...plan, left, joins: joinText(d.b), near: plan.reason || game.tool === "service" ? null : nearMiss(d.b) };
 }
@@ -292,7 +298,7 @@ function nearMiss(s) {
   const take = (x, y, what) => { const d = dist(s.x, s.y, x, y); if (d < NEAR_MISS && (!best || d < best.d)) best = { x, y, d, what }; };
   for (const n of game.net.nodes.values()) if (n.place && hasDot(n.place)) take(n.x, n.y, n.place.look === "screen" ? L("the white dot of the big screen") : n.place.kind === "toilet" ? L("the white dot of the toilets", "de witte stip van de toiletten") : n.place.kind === "shelter" ? L("the white dot of the tent", "de witte stip van de tent") : n.place.look === "stall" ? L("the white dot of the food stall") : L(`the white dot of ${n.place.name}`, `de witte stip van ${n.place.name}`));
   for (const p of allPlaces(game.terrain, game.net)) if (p.field) { const e = fieldEdge(p, s.x, s.y); take(e.x, e.y, p.built ? L("the field of the big screen") : L(`the edge of ${p.name}`, `de rand van ${p.name}`)); }
-  const hit = edgeAt(game.net, s.x, s.y, NEAR_MISS);
+  const hit = edgeAt(game.net, s.x, s.y, NEAR_MISS, true);
   if (hit) take(hit.x, hit.y, L("a path", "een pad"));
   if (!best) return null;
   const metres = Math.max(1, Math.round(best.d));
@@ -300,6 +306,7 @@ function nearMiss(s) {
 }
 // What the end of a path being drawn clicks onto, in words.
 function joinText(s) {
+  if (s.node && ferryLanding(game.net, s.node)) return L("Joins the ferry landing");
   const field = s.access || (s.node && s.node.access && game.net.nodes.get(s.node.access).place);
   if (field) return L(`Clicks onto the field of ${field.name}`, `Klikt vast op het veld van ${field.name}`);
   if (s.node && s.node.place) return L(`Clicks onto ${s.node.place.name}`, `Klikt vast op ${s.node.place.name}`);
@@ -412,6 +419,7 @@ function dividerProblem(edge) {
 }
 let trafficCache = null;
 function trafficPlan(edge, tool) {
+  if (edge.kind === "ferry") return { reason: L("The boat always goes both ways. Set traffic on the paths to the landing.") };
   const net = game.net, budget = budgetOf();
   if (trafficCache?.edge === edge && trafficCache.gen === game.gen && trafficCache.tool === tool && trafficCache.budget === budget) return trafficCache;
   const bad = tool === "divider" && dividerProblem(edge);
@@ -463,12 +471,14 @@ function clickTool(x, y) {
     edit(() => cycleTraffic(net, hit.edge, tool));
     if (game.net === net) toast(TOOLS[tool].name + ": " + plan.next);
   } else if (tool === "sign") {
+    if (hit?.edge.kind === "ferry") { refuse(L("Put the sign on a path to the landing.")); return; }
     if (hit) edit(() => { hit.edge.sign = !hit.edge.sign; });
   } else if (tool === "dose") {
     // on a gate: the rate picked now, or with that rate already the other way round, and after that it goes
     const gate = nodeAt(net, x, y, 3);
     if (gate && gate.dose) { edit(() => { if (gate.dose.rate !== game.dose) gate.dose.rate = game.dose; else if (gate.dose.turned) removeDose(net, gate); else gate.dose = { rate: game.dose, dir: gate.dose.dir.map(v => -v), turned: true }; }); return; }
     if (!hit || hit.edge.kind === "service") { refuse(L("A metering gate stands on a path: click a path.", "Een doseerhek staat op een pad: klik op een pad.")); return; }
+    if (hit.edge.kind === "ferry") { refuse(L("Put the metering gate on the path before the landing.")); return; }
     if (hit.edge.kind === "stairs") { refuse(L("Place the metering gate on the path before the stairs.")); return; }
     const [a, b] = edgeEnds(net, hit.edge), l = dist(a.x, a.y, b.x, b.y), at = projectOnSegment(x, y, a.x, a.y, b.x, b.y);
     if (Math.min(at.t, 1 - at.t) * l < 5) { refuse(L("Put the gate some way from the end of the path: people wait on the path before it.", "Zet het hek een stuk van het eind van het pad af: de mensen wachten op het pad ervoor.")); return; }
@@ -478,13 +488,14 @@ function clickTool(x, y) {
   } else if (TOOLS[tool].size) {
     const n = junctionAt(x, y), size = TOOLS[tool].size;
     if (!n) { refuse(L("No paths meet here: click a junction or a corner.", "Hier komen geen paden samen: klik op een kruising of een hoek.")); return; }
+    if (ferryLanding(net, n)) { refuse(L("Leave the ferry landing clear. Put the plaza farther back.")); return; }
     if (n.plaza !== size && !plazaFits(game.terrain, net, n, size)) { refuse(L("This plaza does not fit here: a building, a queue pen or water is in the way. Pick a smaller plaza or another junction.", "Een groot plein past hier niet: er staat een gebouw of water in de weg. Kies een kleiner plein of een andere kruising.")); return; }
     // the size in hand; with that size already, the plaza goes
     edit(() => { n.plaza = n.plaza === size ? false : size; });
   } else if (tool === "ehbo") {
     if (blockedBy(game.terrain, net, x, y, 2.5, false)) { refuse(L("There is no room for a first-aid post here: pick an open spot.", "Hier is geen plek voor een EHBO-post: kies een open plek.")); return; }
     if (edgeAt(net, x, y, 2.5)) { refuse(L("There is a path there: put the first-aid post beside it.", "Daar ligt een pad: zet de EHBO-post ernaast.")); return; }
-    if (!edgeAt(net, x, y, POST_LINK)) { refuse(L("A first-aid post must stand by a path or emergency route: put it right beside one.", "Een EHBO-post moet aan een pad of noodroute staan: zet hem er vlak naast.")); return; }
+    if (!edgeAt(net, x, y, POST_LINK, true)) { refuse(L("A first-aid post must stand by a path or emergency route: put it right beside one.", "Een EHBO-post moet aan een pad of noodroute staan: zet hem er vlak naast.")); return; }
     if (!net.posts.some(q => dist(q.x, q.y, x, y) < 6)) edit(() => { net.posts.push({ x, y }); });
     if (!looseNow().some(f => f.kind === "ehbo" && f.at[0] === x && f.at[1] === y)) return;
     toast(L("This post stands by a path that joins no route yet. Connect that path, or the medics cannot reach anyone."), true);
@@ -685,7 +696,7 @@ function pathCard(edge, run) {
   };
   const one = kinds.length < 2 && L("one width", "één breedte"), back = priced(copy => { for (const id of ids) removeEdge(copy, id); });
   let lanesHtml = "";
-  if (k.w >= DIVIDABLE && toolset().available.includes("divider")) {
+  if (edge.kind !== "ferry" && k.w >= DIVIDABLE && toolset().available.includes("divider")) {
     const [, , sign] = canonicalEnds(net, run), cur = dividerState(net, edge, run), [toB, toA] = dividerLabels(net, run).map(buildText);
     const total = k.w / STRIP, half = total / 2, nB = half - (cur ?? 0) / STRIP, nA = total - nB;
     const splitBtn = (key, shift, sub) => {
@@ -712,9 +723,21 @@ function pathCard(edge, run) {
   const peak = measured && lastPeak(edges), len = edges.reduce((s, e) => s + edgeLength(net, e), 0);
   const narrow = kinds[i - 1], warning = narrow && removesDivider(edge, narrow)
     ? `<p class="state bad">${L(`Narrow: ${k.w} → ${KINDS[narrow].w} m. Removes the divider.`, `Smaller: ${k.w} → ${KINDS[narrow].w} m. De scheiding vervalt.`)}</p>` : "";
-  return `<div class="head"><b>${k.name} · ${k.w} m</b><span>${Math.round(len)} m ${L("long", "lang")}${k.cap ? " · " + perHour(k.cap) : ""}</span></div>${warning}<div class="acts">`
-    + turn(kinds[i + 1], edge.kind === "stairs" ? L("Use ramps") : L("Widen", "Breder"), one || L("widest", "breedst"))
-    + turn(narrow, narrow === "stairs" ? L("Add steps") : L("Narrow", "Smaller"), one || L("narrowest", "smalst"))
+  let header;
+  if (edge.kind === "ferry") {
+    const [west, east] = edgeEnds(net, edge).sort((a, b) => a.x - b.x);
+    const landing = (node, label) => {
+      const files = boardingFiles(net, node);
+      return `<span>${label}<small>${files ? L(`${heads(files * FERRY.rows)}/trip`) : L("No way in")}</small></span>`;
+    };
+    header = `<div class="head"><b>${k.name}</b><span>${ferryFrequency(len)}</span></div><div class="acts">`
+      + landing(west, L("West")) + landing(east, L("East"));
+  } else {
+    header = `<div class="head"><b>${k.name} · ${k.w} m</b><span>${Math.round(len)} m ${L("long", "lang")}${k.cap ? " · " + perHour(k.cap) : ""}</span></div>${warning}<div class="acts">`
+      + turn(kinds[i + 1], edge.kind === "stairs" ? L("Use ramps") : L("Widen", "Breder"), one || L("widest", "breedst"))
+      + turn(narrow, narrow === "stairs" ? L("Add steps") : L("Narrow", "Smaller"), one || L("narrowest", "smalst"));
+  }
+  return header
     + `<span>${L("Move", "Verplaats")}<small>${grips(net, run).length ? L("drag a square", "sleep een vierkantje") : L("ends are fixed", "einden liggen vast")}</small></span>`
     + `<button data-cost="${back}" title="${L("Remove this path (Del)", "Haal dit pad weg (Del)")}">${L("Remove", "Weg")}<small>${price(back)}</small></button></div>`
     + lanesHtml
@@ -753,7 +776,7 @@ function drawSelected() {
   const held = !!game.pointer && ends.some(n => onGrip(n, ...game.pointer));
   set(stage.style, "cursor", held ? "grab" : "");
   if (!pcard.hidden) placeCard(edge, run, line, w);
-  if (KINDS[edge.kind].w >= DIVIDABLE && toolset().available.includes("divider")) {
+  if (edge.kind !== "ferry" && KINDS[edge.kind].w >= DIVIDABLE && toolset().available.includes("divider")) {
     const [, , sign] = canonicalEnds(net, run);
     drawLaneArrows(net, run, sign);
   }
@@ -1071,6 +1094,7 @@ function suggestedSign(edge) {
 }
 
 function signCaption(hit) {
+  if (hit.edge.kind === "ferry") return L("Put the sign on a path to the landing.");
   if (hit.edge.sign) return L("Remove sign");
   const { turns, covered } = suggestedSign(hit.edge);
   if (!turns.length) return covered.length ? L("Already signed · no extra pull") : L("No changed turn on planned routes");
@@ -1081,7 +1105,7 @@ function signCaption(hit) {
 }
 
 function drawSignEffect(edge) {
-  if (edge.sign) return;
+  if (edge.sign || edge.kind === "ferry") return;
   for (const { node, toward } of suggestedSign(edge).turns) {
     const dx = toward.x - node.x, dy = toward.y - node.y, length = Math.hypot(dx, dy) || 1;
     const r = Math.max(8 / scaleAt(node.x, node.y), 2.5), arrow = Math.min(length, 2 * r);
@@ -1178,7 +1202,7 @@ function drawHover() {
 let keysHtml = "";
 function keyStrip() {
   const d = game.drag, kind = TOOLS[game.tool].kind, key = (keys, text) => `<span>${keys.map(k => `<kbd>${k}</kbd>`).join("")}${text}</span>`;
-  const shapes = game.tool === "stairs" ? "" : key(Object.values(SHAPES).map(s => s[2]), L("Shape", "Vorm")), click = L("Click", "Klik"), drag = L("Drag", "Sleep");
+  const shapes = straightOnly() ? "" : key(Object.values(SHAPES).map(s => s[2]), L("Shape", "Vorm")), click = L("Click", "Klik"), drag = L("Drag", "Sleep");
   const cancel = key(["Esc"], L("Cancel", "Annuleer")) + key([L("Right-click", "Rechtsklik")], L("Cancel", "Annuleer"));
   const turn = key(["R"], L("Turn"));
   if (d) return (d.spot || d.obj?.kind === "screen" ? turn : "") + cancel + (d.node || d.obj || d.box || d.pen || d.spot ? "" : shapes);

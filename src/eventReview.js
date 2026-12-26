@@ -6,6 +6,15 @@ function designLesson(ev) {
   const mid = e => { const [a, b] = ends(e); return [(a.x + b.x) / 2, (a.y + b.y) / 2]; };
   const spansX = (e, x) => { const [a, b] = ends(e); return Math.min(a.x, b.x) < x && Math.max(a.x, b.x) > x; };
   const exits = ev.access.get("podium")?.filter(n => ev.adj.get(n)?.length).length;
+  if (id === "de-pont") {
+    const used = edges.filter(e => ev.edgeUse.has(e.id));
+    const boats = used.filter(e => e.kind === "ferry").length;
+    if (boats > 1) return L(`The crowd split across ${boats} ferries. More people could board at once.`);
+    if (boats && used.some(e => isBridge(e.kind) && edgeLength(net, e) < 60))
+      return L("The short bridge saved a walk around the inlet. The boat saved the long walk across the harbour.");
+    const peak = ev.routes.map(r => r.quayPeak).filter(Boolean).sort((a, b) => b.waiting - a.waiting)[0];
+    if (peak) return L(`At the busiest landing ${heads(peak.waiting)} people lined up. Up to ${heads(peak.files * FERRY.rows)} could board each trip.`);
+  }
   if (id === "het-knelpunt" && exits > 1) {
     return L("You gave the stage another way out. Splitting the crowd can take pressure off a shared path just as widening it can.", "Het podium kreeg een extra uitgang. Het publiek opsplitsen kan een gedeeld pad net zo goed ontlasten als verbreden.");
   }
@@ -387,6 +396,13 @@ function queueAdvice(place, left) {
 }
 
 // Where the last walkers were found need not be where they lost time.
+function quayAdvice(peak) {
+  const count = heads(peak.files * FERRY.rows);
+  return L(`At ${clockText(peak.t / 60)}, ${heads(peak.waiting)} people lined up ${whereText(peak.x, peak.y)}. Up to ${count} could board each trip. `)
+    + (peak.files < FERRY.files ? L("Widen the path into this landing to open more boarding lanes.")
+      : L("Try a second crossing or a shorter walk to the landing."));
+}
+
 function clearanceReport(ev, left) {
   const { n, place, waiting } = ev.stuck;
   const reason = L(`Time ran out with ${heads(n)} people still on site. `, `Bij het eindsignaal waren er nog ${heads(n)} mensen op het terrein. `);
@@ -401,6 +417,10 @@ function clearanceReport(ev, left) {
     return reason + L("Food court could not serve everyone in time. ") + queueAdvice(ev.places.get("eten"), left);
   }
   const worst = ev.routes.filter(r => r.spawned).sort((a, b) => lossOf(b) - lossOf(a))[0];
+  if (worst?.quayPeak) {
+    game.failMark = { ...worst.quayPeak, others: [] };
+    return reason + quayAdvice(worst.quayPeak);
+  }
   if (worst?.queuePeak && worst.arrived && worst.lost[0] > 0 && worst.lost[0] === Math.max(...worst.lost)) {
     const peak = worst.queuePeak, counter = ev.places.get(peak.place);
     game.failMark = { ...peak, others: [] };
@@ -423,7 +443,8 @@ function routeTimes(r) {
   if (field) slow.push(L(`${eventDuration(field)} in the field`, `${eventDuration(field)} op het veld`));
   if (slow.length) times[0] += L(` (including estimated slowdown: ${slow.join(", ")})`,
     ` (waarvan geschat oponthoud: ${slow.join(", ")})`);
-  if (queue) times.push(L(`${eventDuration(queue)} in line`, `${eventDuration(queue)} in de rij`));
+  if (queue && r.quayPeak) times.push(L(`${eventDuration(queue)} in line for the boat`));
+  else if (queue) times.push(L(`${eventDuration(queue)} in line`, `${eventDuration(queue)} in de rij`));
   if (service) times.push(L(`${eventDuration(service)} at service`, `${eventDuration(service)} bij de balie`));
   if (r.flow.to === "@shelter") times.push(L(`last arrival ${clockText(r.lastArrival / 60)}`, `laatste aankomst ${clockText(r.lastArrival / 60)}`));
   if (r.delayChange) times.push(r.delayChange < 0

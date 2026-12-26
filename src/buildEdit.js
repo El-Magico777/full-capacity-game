@@ -58,7 +58,7 @@ function objectMovePlan(d) {
     const area = { x0: x - 2.5, y0: y - 2, x1: x + 2.5, y1: y + 2 };
     const reason = blockedBy(game.terrain, net, x, y, 2.5, false) ? L("There is no room for a first-aid post here: pick an open spot.", "Hier is geen plek voor een EHBO-post: kies een open plek.")
       : edgeAt(net, x, y, 2.5) ? L("There is a path there: put the first-aid post beside it.", "Daar ligt een pad: zet de EHBO-post ernaast.")
-      : !edgeAt(net, x, y, POST_LINK) ? L("A first-aid post must stand by a path or emergency route: put it right beside one.", "Een EHBO-post moet aan een pad of noodroute staan: zet hem er vlak naast.")
+      : !edgeAt(net, x, y, POST_LINK, true) ? L("A first-aid post must stand by a path or emergency route: put it right beside one.", "Een EHBO-post moet aan een pad of noodroute staan: zet hem er vlak naast.")
       : net.posts.some(q => q !== o.id && dist(q.x, q.y, x, y) < 6) ? L("Another first-aid post stands there.") : null;
     const copy = { ...net, posts: net.posts.map(q => q === o.id ? { x, y } : q) };
     plan = { ok: !reason, reason, cost: 0, move: null, area, loose: !reason && looseFacilities(game.terrain, copy).some(f => f.kind === "ehbo" && f.at[0] === x && f.at[1] === y) };

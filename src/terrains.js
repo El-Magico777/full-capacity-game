@@ -688,6 +688,56 @@ const campaignSites = [
     shows: [{ name: L("Quay parade"), t0: 4, t1: 13, color: "#8b5cf6" }, { name: L("Tram rush"), t0: 13, t1: 17, color: "#247b74" }],
   },
   {
+    id: "de-pont",
+    name: L("Across the harbour"),
+    startHour: 11,
+    ground: "harbour",
+    w: 320, h: 180,
+    story: L("It’s open day at the docks. Visitors need a quick ride to the shipyard and the boat show. Some only cross the little inlet. At noon the main crowd heads back."),
+    tool: { name: L("Shuttle ferry"), text: L("Drag Shuttle ferry from one bank to the other. Connect paths to both landings. A wide path opens all five boarding lanes.") },
+    lesson: { title: L("Make room for a boatload"), text: L("A ferry brings people ashore in waves. Leave room for the next group to wait and for a full boat to empty.") },
+    hints: [
+      { text: L("The harbour is a long walk. Try a shuttle ferry between the two long banks."), at: [160, 90] },
+      { text: L("Put a landing halfway between the two entrances on each side. Leave a little space between the white dot and the water."), at: [44, 90] },
+      { text: L("Use Wide path to link both entrances to each landing. Check the return trip too."), at: [276, 90] },
+    ],
+    budget: 25000,
+    goal: 2050,
+    par: { cost: 14900, calm: 2.5 },
+    tools: ["narrow", "wide", "bridge", "ferry"],
+    places: [
+      { id: "tram", kind: "gate", name: L("Tram stop"), x: 5, y: 65, color: "#2f6fdc", label: [15, 57], transport: "tram" },
+      { id: "market", kind: "gate", name: L("Fish market"), x: 5, y: 115, color: "#12a0a0", label: [16, 123] },
+      { id: "yard", kind: "gate", name: L("Shipyard"), x: 315, y: 65, color: "#e0457b", label: [305, 57] },
+      { id: "show", kind: "gate", name: L("Boat show"), x: 315, y: 115, color: "#e8833a", label: [305, 123] },
+    ],
+    water: [
+      { kind: "rect", x0: 54, x1: 266, y0: -30, y1: 210, channel: true },
+      { kind: "rect", x0: -10, x1: 14, y0: 84, y1: 96 },
+    ],
+    walls: [
+      { x0: 4, x1: 24, y0: 22, y1: 33 }, { x0: 9, x1: 31, y0: 150, y1: 166 },
+      { x0: 296, x1: 316, y0: 17, y1: 36 }, { x0: 289, x1: 314, y0: 149, y1: 162 },
+    ],
+    decor: [
+      { kind: "festoon", points: [[286, 130], [299, 130], [314, 130]] },
+      { kind: "festoon", points: [[4, 130], [18, 130], [32, 130]] },
+    ],
+    // Compare each trip with the time visitors have for it. A long walk across
+    // the harbour costs time even if a bridge has room for everyone.
+    flows: [
+      { from: "tram", to: "yard", rate: 14, t0: 0, t1: 4, within: 140 },
+      { from: "market", to: "show", rate: 11, t0: 0, t1: 4, within: 140 },
+      { from: "show", to: "market", rate: 6, t0: 1, t1: 4.5, within: 140 },
+      { from: "yard", to: "tram", rate: 14, t0: 5, t1: 9, within: 140 },
+      { from: "show", to: "market", rate: 11, t0: 5, t1: 9, within: 140 },
+      { from: "tram", to: "yard", rate: 6, t0: 5, t1: 8.5, within: 140 },
+      { from: "tram", to: "market", rate: 14, t0: 2, t1: 4, within: 36 },
+      { from: "market", to: "tram", rate: 14, t0: 6, t1: 8, within: 36 },
+    ],
+    shows: [{ name: L("Open docks"), t0: 0, t1: 5 }, { name: L("Return trips"), t0: 5, t1: 9 }],
+  },
+  {
     id: "twee-podia",
     startHour: 19,
     lesson: { title: L("A sign spreads the crowd", "Een bord verdeelt het publiek"), text: L("Without a sign most visitors take the shortest way. Put a sign on the longer route. Then part of the crowd picks that way, and the short path gets calmer.", "Zonder bord nemen de meeste bezoekers de kortste weg. Zet een bord op de langere route. Dan kiest een deel van het publiek die weg en wordt het rustiger op het korte pad.") },
@@ -1731,7 +1781,7 @@ const campaignSites = [
 const CHAPTERS = [
   { title: L("Crowd basics"), ids: ["het-knelpunt", "eerste-avond", "oude-straat", "vol-veld", "de-rij", "twee-kanten-op", "de-sluiproute"] },
   { title: L("Crossings and shelter"), ids: ["het-plein", "een-tent", "het-fort", "dorpsfeest", "de-brug", "de-bui", "de-pendel", "strandfestival"] },
-  { title: L("Managing crowds"), ids: ["stadsloop", "eerste-hulp", "twee-podia", "de-onderdoorgang", "de-huldiging", "kerstmarkt", "protest", "de-oversteek"] },
+  { title: L("Managing crowds"), ids: ["stadsloop", "eerste-hulp", "de-pont", "twee-podia", "de-onderdoorgang", "de-huldiging", "kerstmarkt", "protest", "de-oversteek"] },
   { title: L("Major events"), ids: ["beurs", "stadion", "megafestival", "driedaags", "expo", "grachtengordel", "dubbele-wissel"] },
 ];
 const TERRAINS = CHAPTERS.flatMap(({ title, ids }) => ids.map(id => {
@@ -1794,6 +1844,7 @@ const SITE_PARTS = {
   "strandfestival": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.385 }, { name: L("Seaside set", "Strandoptreden"), t0: 8.3, share: 0.226 }, { name: L("Departure", "Vertrek"), t0: 15.5, share: 0.389 }],
   "stadsloop": [{ name: L("Finish", "Finish"), t0: 0 }, { name: L("To the train", "Naar de trein"), t0: 10.5 }],
   "eerste-hulp": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.114 }, { name: L("Quay parade", "Parade langs de kade"), t0: 3.5, share: 0.489 }, { name: L("Tram rush", "Tramdrukte"), t0: 13, share: 0.397 }],
+  "de-pont": [{ name: L("Open docks"), t0: 0, share: 0.294 }, { name: L("Return trips"), t0: 5, share: 0.706 }],
   "twee-podia": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.296 }, { name: L("East stage", "Oostpodium"), t0: 8, share: 0.234 }, { name: L("Finale"), t0: 11.65, share: 0.47 }],
   "de-onderdoorgang": [{ name: L("Departure", "Vertrek"), t0: 0 }],
   "de-huldiging": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.336 }, { name: L("Team bus"), t0: 6.5, share: 0.299 }, { name: L("Departure", "Vertrek"), t0: 12, share: 0.365 }],

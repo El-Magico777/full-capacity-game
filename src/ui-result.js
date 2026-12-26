@@ -27,6 +27,11 @@ function placeBeyond(end, other, net = game.net) {
 function whereAt(x, y, net = game.net) {
   const near = nearestPlace(x, y, net), hit = edgeAt(net, x, y, 3);
   if (dist(x, y, near.x, near.y) < 8) return [near.name, L(`at ${near.name}`, `bij ${near.name}`)];
+  if (hit?.edge.kind === "ferry") {
+    const [a, b] = edgeEnds(net, hit.edge);
+    if (Math.min(dist(x, y, a.x, a.y), dist(x, y, b.x, b.y)) > FERRY.pier + 1) return [KINDS.ferry.name, L("on the boat")];
+    return x < (a.x + b.x) / 2 ? [L("West landing"), L("at the west landing")] : [L("East landing"), L("at the east landing")];
+  }
   if (hit?.edge.kind === "stairs") return [KINDS.stairs.name, L("on the stair bridge")];
   if (hit && isBridge(hit.edge.kind)) return [L("Footbridge", "Loopbrug"), L("on the footbridge", "op de loopbrug")];
   if ([...net.nodes.values()].some(n => n.plaza && dist(x, y, n.x, n.y) < plazaR(n))) return [L("Plaza", "Plein"), L("on the plaza", "op het plein")];
@@ -95,6 +100,13 @@ function foodQueueAdvice() {
 
 // Use the paths these crowds actually took. A place can work in more than one spot.
 function placementAdvice(ev, worst) {
+  if (ev.terrain.id === "de-pont" && worst) {
+    if (worst.quayPeak) return { spot: worst.quayPeak, text: quayAdvice(worst.quayPeak) };
+    if ([...worst.edgeUse.keys()].some(id => edgeLength(ev.net, ev.net.edges.get(id)) > 200))
+      return { text: L("The walk across the harbour took too long. Give this crowd a shuttle ferry between the two banks.") };
+    if (["tram", "market"].includes(worst.flow.from) && ["tram", "market"].includes(worst.flow.to))
+      return { text: L("The walk between the tram and the market took too long. Try a short footbridge over the inlet.") };
+  }
   if (ev.terrain.id === "dorpsfeest") {
     const fries = ev.routes.find(r => r.flow.to === "friet");
     const late = ev.routes.find(r => r.flow.from === "west" && r.flow.t0 === fries.flow.t0);
@@ -123,6 +135,9 @@ function causeText(cause, at) {
   const has = tool => toolset().available.includes(tool), name = id => game.ev.places.get(id).name, own = game.terrain.tools;
   // Its campaign advice assumes the original mix of crowds and tools.
   const campaign = !game.terrain.week && game.terrain.id;
+  if (cause?.ferryFiles !== undefined) return cause.ferryFiles < FERRY.files
+    ? L("The ferry queue backed up onto the path. Widen the path into the landing to let more people board.")
+    : L("The ferry queue backed up onto the path. Give some of this crowd a second crossing.");
   if (campaign === "eerste-hulp" && game.ev.failed?.y > 68)
     return L("Both quays empty towards the same tram stop. Widen the final approach or split the crowd before it reaches the junction.", "Beide kades lopen leeg naar dezelfde tramhalte. Verbreed het laatste stuk of verdeel de drukte al vóór de kruising.");
   if (campaign === "eerste-hulp" && game.ev.failed)
@@ -652,6 +667,7 @@ function lookAtSpot(on, spot) {
     $("editspot").hidden = false;
     $("lookwhat").textContent = look === ev.stuck && !look.waiting ? L("The last people were still walking here", "Hier liepen de laatste mensen nog")
       : look.route && look.n ? crossingText(ev)
+      : look.files ? L(`${clockText(look.t / 60)} · ${heads(look.waiting)} waiting ${whereText(look.x, look.y)}`)
       : look.waiting ? L(`${clockText(look.t / 60)} · ${heads(look.waiting)} waiting at ${ev.places.get(look.place).name}`, `${clockText(look.t / 60)} · ${heads(look.waiting)} wachtenden bij ${ev.places.get(look.place).name}`)
       : look.shot ? `${clockText(look.t / 60)} · ${look.down ? L("Dangerous crowding", "Gevaarlijke drukte") : L("Crowd density", "Drukte")} · ${rhoText(look.rho)}` : L("The busiest spot of the event", "De drukste plek van de avond");
     if (look === ev.blame && look !== ev.incidents[0]) {

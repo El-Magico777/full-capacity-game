@@ -30,6 +30,8 @@ function tapTool(x, y) {
 // Whether a drag from here builds something with the tool in hand.
 function fingerBuilds(x, y) {
   const kind = TOOLS[game.tool].kind;
+  // A new landing starts on an empty bank. Drag on the water to pan.
+  if (game.tool === "ferry") return !inWater(game.terrain, x, y, 0);
   // a field starts a path near its edge, where the path joins it; from the middle of a large one the map moves
   if (kind === "path") { const s = dragPoint(x, y); return !!(s.node || s.edge || s.access && dist(s.x, s.y, x, y) * scaleAt(x, y) < 1.5 * FINGER); }
   if (kind === "pen") return !!edgeAt(game.net, x, y, 12) && !penOver(game.net, x, y);
