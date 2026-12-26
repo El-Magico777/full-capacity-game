@@ -39,7 +39,7 @@ const shownFlows = (t = activeTerrain()) => [...t.flows].sort((a, b) => b.rate *
 // A route that does not connect yet: show where it breaks off, with rings on the two ends that come nearest each other
 // or on the place no path reaches yet. The camera goes there when that is out of sight.
 function showGap(from, to, label) {
-  const net = game.net, targets = to === "@toilet" || to === "@shelter" ? net.toilets.filter(b => (b.kind || "toilet") === to.slice(1)).map(b => b.id) : [to];
+  const net = routeGraphNow().graph.net, targets = to === "@toilet" || to === "@shelter" ? net.toilets.filter(b => (b.kind || "toilet") === to.slice(1)).map(b => b.id) : [to];
   if (!targets.length) { toast(L(`${label}: first place ${to === "@shelter" ? "a shelter tent" : "toilets"}.`, `${label}: zet eerst ${to === "@shelter" ? "een schuiltent" : "toiletten"} neer.`), true); return; }
   // every point a set of places reaches over the paths, whichever way they run
   const reach = ids => {
@@ -53,7 +53,12 @@ function showGap(from, to, label) {
   const a = reach(from), b = reach(targets), bare = nodes => nodes.every(n => !edgesAt(net, n.id).length);
   const name = id => { const p = net.nodes.get(id).place; return p.kind === "toilet" ? L("the toilets", "de toiletten") : p.kind === "shelter" ? L("the shelter tent", "de schuiltent") : p.name; };
   let at = [], text;
-  if (a.some(n => b.includes(n))) text = L("one-way blocks this route. Reverse the arrow or allow both ways.", "eenrichting blokkeert deze route. Keer de pijl om of sta beide kanten toe.");
+  if (net !== game.net && routeConnected(game.net, { from: from[0], to }, buildConnectivity(game.net, true))) {
+    text = L("One in five visitors needs a route without steps. Add a path or change the stairs to a footbridge with ramps.");
+    const stairs = [...game.net.edges.values()].find(e => e.kind === "stairs" && edgeEnds(net, e).some(n => a.includes(n)) && edgeEnds(net, e).some(n => b.includes(n)));
+    if (stairs) at = edgeEnds(net, stairs);
+  }
+  else if (a.some(n => b.includes(n))) text = L("one-way blocks this route. Reverse the arrow or allow both ways.", "eenrichting blokkeert deze route. Keer de pijl om of sta beide kanten toe.");
   else if (bare(a)) { at = [net.nodes.get(from[0])]; text = L(`no path leaves ${name(from[0])} yet.`, `vanaf ${name(from[0])} loopt nog geen pad.`); }
   else if (bare(b)) { at = [net.nodes.get(targets[0])]; text = L(`no path leads to ${name(targets[0])} yet.`, `naar ${name(targets[0])} loopt nog geen pad.`); }
   else {
@@ -113,7 +118,7 @@ function warmupHint(t, lines, open) {
 
 // Budget bar reference ceiling: the budget of a custom site, Gold in a challenge, or Bronze threshold on campaign sites.
 function barCeiling(t = game.terrain) {
-  return t.custom ? budgetOf() : challenge ? limitBudget(t) : medalBudget(t, "bronze", game.crowdScale);
+  return t.custom || t.week ? budgetOf() : challenge ? limitBudget(t) : medalBudget(t, "bronze", game.crowdScale);
 }
 
 // Next medal hint for the top bar: always one short actionable target.
@@ -181,7 +186,7 @@ function renderPanels() {
   const flows = shownFlows(t), open = new Set(ev ? [] : flows.filter(f => !isConnected(f)));
   if (!inEvening) {
     const rawSpent = networkCost(game.net), spent = designCost(game.net), budget = budgetOf();
-    if (base.custom) {
+    if (base.custom || base.week) {
       const room = budget - rawSpent;
       set($("crowd"), "hidden", true);
       set($("blabel"), "textContent", "Budget");
@@ -190,7 +195,7 @@ function renderPanels() {
       set($("bar").style, "width", rawSpent && Number.isFinite(budget) ? Math.min(100, rawSpent / budget * 100) + "%" : "0%");
       set($("budget"), "className", room < 0 ? "cell over" : "cell");
       set($("budget"), "title", budget === Infinity ? L("Build what you like", "Bouw wat je wilt") : room >= 0 ? L(`€ ${fmt(Math.round(budget) - spent)} left`, `€ ${fmt(Math.round(budget) - spent)} over`) : L("Over site budget"));
-      set($("lvl"), "textContent", L("Custom site", "Eigen terrein"));
+      set($("lvl"), "textContent", base.week ? L(`Weekly puzzle · ${fmt(crowdPeople(base, 1))} people`) : L("Custom site", "Eigen terrein"));
       set($("levels"), "innerHTML", "");
     } else {
       const scale = game.crowdScale, scales = crowdScalesFor(base), si = scales.indexOf(scale);
@@ -216,7 +221,7 @@ function renderPanels() {
     }
     const r = base.custom ? siteRecord(base.site) : record(base.id);
     if (t.custom && !t.goal && !t.train) set($("goalv"), "innerHTML", arrivalGoal(t.site) || L("No goal yet <small>· keep everyone safe</small>", "Nog geen doel <small>· hou iedereen veilig</small>"));
-    else if (base.custom) set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· passed${t.train ? "" : ` with ${fmt(r.best)}`}</small>`, ` <small>· gehaald${t.train ? "" : ` met ${fmt(r.best)}`}</small>`) : ""));
+    else if (base.custom || base.week) set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed && !(base.week && challengeNote("own")) ? L(` <small>· passed${t.train ? "" : ` with ${fmt(r.best)}`}</small>`, ` <small>· gehaald${t.train ? "" : ` met ${fmt(r.best)}`}</small>`) : ""));
     else set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· ${r.medal ? medalOf(r.medal).name : "passed"}${r.limit ? ` · holds ${fmt(r.limit.people)}` : r.crowd > 1 ? ` · ${scaleText(r.crowd)} max` : ""}</small>`) : ""));
     if (challenge) showChallengeBar(designCost(game.net));
     set($("undo"), "disabled", !game.undo.length); set($("redo"), "disabled", !game.redo.length);

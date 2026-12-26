@@ -595,7 +595,7 @@ const rollAt = (ev, id) => ev.siteRolls?.get(id) || ev.R;
 function newEvening(terrain, net, seed = 7) {
   terrain = placedTerrain(terrain, net.spots);
   const places = new Map(allPlaces(terrain, net).map(p => [p.id, p]));
-  const adj = adjacency(net);
+  const adj = adjacency(net), stepFree = stepFreeNetwork(net);
   GW = Math.ceil(W); GH = Math.ceil(H);
   const queues = new Map(), audiences = new Map();
   const { flows } = terrain;
@@ -615,11 +615,11 @@ function newEvening(terrain, net, seed = 7) {
     }
     const svc = (p.maxDensity && audience ? { servers: 1, time: 0 } : null) || serviceOf(net, p) || (mouth && flows.some(f => f.from === p.id) ? { servers: Math.max(1, Math.round(mouth / LANE)), time: 0 } : null);
     if (svc) {
-      const shape = queueShape(net, p);
+      const shape = queueShape(stepFree, p);
       const q = { svc, shape, list: [], busy: 0, mouth };
       // paths that leave a gate together start on the same ground: that is as wide as the widest of them
       if (mouth && !svc.time) shape.throat = Math.max(...armsAt(net, p.id).map(e => KINDS[e.kind].w)) / mouth;
-      if (!shape.gate && !audience) { q.track = queueTrack(net, p, svc); q.joined = q.out = 0; }
+      if (!shape.gate && !audience) { q.track = queueTrack(stepFree, p, svc); q.joined = q.out = 0; }
       if (p.approach && shape.line) q.capacity = q.track ? Math.max(1, q.track.onSite) : Math.max(1, Math.floor((shape.line.len.at(-1) - 3) / 0.6)) * svc.servers;
       if (terrain.custom && (terrain.site.fixed || p.maxDensity || (p.checkIn && !p.approach))) openLine(q);
       if (audience) openAudience(net, p, q, audience);
@@ -704,10 +704,19 @@ function newEvening(terrain, net, seed = 7) {
   });
   separateSiteRolls(ev);
   ev.routeGraph = buildRouteGraph(ev);
+  if (stepFree !== net) {
+    // Same loads and destinations, but no steps in the route tables, signs or next turns.
+    ev.stepFree = { net: stepFree, adj: adjacency(stepFree), places, access: ev.access, tables: new Map(), load: ev.load };
+    ev.stepFree.routeGraph = buildRouteGraph(ev.stepFree);
+  }
   reroute(ev);
   ev.stalls = stallsFor(ev); ev.screens = screensFor(ev);
   return ev;
 }
+
+// Compare walks in metres at normal speed. The area available to the crowd stays physical.
+const walkLength = (e, length) => e.kind === "stairs" ? length / KINDS.stairs.speed : length;
+const routesFor = (ev, p) => p.stepFree ? ev.stepFree : ev;
 
 // Precompute a contracted reverse-adjacency routing graph once per evening.
 // Degree-2 curve nodes between junctions are collapsed into chains for Dijkstra
@@ -720,7 +729,7 @@ function buildRouteGraph(ev) {
     if (e.kind === "service") continue;
     const a = idx.get(e.a), b = idx.get(e.b), l = edgeLength(net, e), w = KINDS[e.kind].w;
     const ei = edges.length;
-    const rec = { id: e.id, a, b, l, invArea: 1 / (l * w), fwd: !e.oneway || e.oneway === e.a, rev: !e.oneway || e.oneway === e.b };
+    const rec = { id: e.id, a, b, l: walkLength(e, l), invArea: 1 / (l * w), fwd: !e.oneway || e.oneway === e.a, rev: !e.oneway || e.oneway === e.b };
     edges.push(rec);
     edgeIdx.set(e.id, ei);
     inc[a].push(ei); inc[b].push(ei);
@@ -880,7 +889,7 @@ function destPlaces(ev, to) {
 // How far every node is from every destination: by length (habit), by length for people who follow signs, and
 // counting the crowd.
 function reroute(ev) {
-  const net = ev.net, load = ev.load, g = ev.routeGraph;
+  const load = ev.load, g = ev.routeGraph;
   load.clear();
   g.edgeLoad.fill(0);
   for (let i = 0; i < ev.people.length; i++) {
@@ -890,6 +899,17 @@ function reroute(ev) {
     if (ei !== undefined) g.edgeLoad[ei]++;
     load.set(e.id, (load.get(e.id) || 0) + 1);
   }
+  refreshCosts(ev);
+  if (ev.stepFree) {
+    const graph = ev.stepFree.routeGraph;
+    for (let i = 0; i < graph.E; i++) graph.edgeLoad[i] = load.get(graph.edges[i].id) || 0;
+    refreshCosts(ev.stepFree);
+  }
+  ev.nextReroute = ev.t + REROUTE;
+}
+
+function refreshCosts(ev) {
+  const net = ev.net, g = ev.routeGraph;
   if (!ev.tables.size) {
     const anySign = [...net.edges.values()].some(e => e.sign);
     updateGraphWeights(g, false);
@@ -906,7 +926,6 @@ function reroute(ev) {
   for (const id of ev.places.keys()) {
     solveDistances(g, g.placeTargets.get(id), ev.tables.get(id).crowd._d);
   }
-  ev.nextReroute = ev.t + REROUTE;
 }
 
 // Half of the people who walk by habit follow the signs, the one further out of their way than the other; the rest
@@ -918,7 +937,7 @@ const signGroup = p => {
   return p.adaptive || u >= 1 ? -1 : Math.floor(u * SIGN_STEPS);
 };
 const tableFor = (ev, p) => {
-  const t = ev.tables.get(p.dest);
+  const t = routesFor(ev, p).tables.get(p.dest);
   if (p.adaptive) return t.crowd;
   return t.follow?.[signGroup(p)]?.cost || t.habit;
 };
@@ -930,8 +949,9 @@ const tableFor = (ev, p) => {
 function signedCosts(ev, plain, pull) {
   const into = new Map(), signs = [], cost = new Map(plain), steps = new Map();
   const at = id => reachCost(plain, id);
-  for (const [u, v, e, l] of walkSteps(ev.net)) {
-    if (l === Infinity) continue;
+  for (const [u, v, e, length] of walkSteps(ev.net)) {
+    if (length === Infinity) continue;
+    const l = walkLength(e, length);
     if (!into.has(v)) into.set(v, []);
     const leg = { e, v, l };
     into.get(v).push([u, leg]);
@@ -972,12 +992,13 @@ const reachCost = (table, id) => table.has(id) ? table.get(id) : Infinity;
 
 // Which of several destinations (toilets, exits) is best for someone at (x, y) who can set off from the
 // given nodes: close by, and with a short queue once they get there, so whoever is on the way to it counts too.
-function pickDest(ev, ids, starts, x, y) {
+function pickDest(ev, ids, starts, p) {
+  const { x, y } = p, { tables } = routesFor(ev, p);
   const coming = new Map();
   for (const p of ev.people) if (p.state === "walk") coming.set(p.dest, (coming.get(p.dest) || 0) + 1);
   let best = ids[0], bc = Infinity;
   for (const id of ids) {
-    const t = ev.tables.get(id).habit, q = ev.queues.get(id);
+    const t = tables.get(id).habit, q = ev.queues.get(id);
     // A short approach can hide much of the queue. Those people arrived
     // first too; a full pen isn't a shortcut to a faster toilet or exit.
     const wait = q ? ((q.list.length + heldCount(q) + (coming.get(id) || 0)) / q.svc.servers) * q.svc.time * 1.3 : 0;
@@ -992,7 +1013,7 @@ function pickDest(ev, ids, starts, x, y) {
 function newPerson(ev, r, x, y, R = ev.R) {
   const c0 = R() * 6.28;
   return { r, dest: "", home: "", x, y, prevX: x, prevY: y, stride: 0, vx: 0, vy: 0, v0: 1.1 + R() * 0.4, f: R() * 1.8 - 0.9, c: R(), state: "walk",
-    profile: "", partner: null, signChoice: undefined, signed: "", signSteps: null,
+    stepFree: false, profile: "", partner: null, signChoice: undefined, signed: "", signSteps: null,
     node: "", next: "", edge: null, path: null, ring: null, ri: 0, adaptive: R() < ADAPTIVE, level: 0, born: ev.t, free: 0,
     rho: 0, hx: 0, hy: 0, square: false, ax: 0, ay: 0, meet: 0, q: "", until: 0, tx: 0, ty: 0, at: "", go: Infinity,
     gone: false, entering: false, slot: 0, lane: 0, around: null, ai: 0, qi: 0, qk: 0, qn: 0, way: null, court: "", hd: c0, lost: null,
@@ -1033,7 +1054,7 @@ function chooseFood(ev, p, fromId) {
   const court = p.dest, speed = ev.mix ? p.v0 : 1.3, walks = [];
   let best = court, least = Infinity;
   for (const id of [court, ...ev.stalls.get(court)]) {
-    const walk = wayOut(ev, p, fromId, ev.tables.get(id).habit)[1] / speed, { svc, list } = ev.queues.get(id);
+    const walk = wayOut(ev, p, fromId, routesFor(ev, p).tables.get(id).habit)[1] / speed, { svc, list } = ev.queues.get(id);
     const ahead = list.length + heldCount(ev.queues.get(id)) + (ev.coming.get(id) || 0), wait = Math.max(0, ahead * svc.time / svc.servers - walk);
     walks.push(walk);
     const c = walk + wait + (p.c * 1013 * walks.length % 1 * 2 - 1) * TASTE;
@@ -1061,7 +1082,7 @@ function chooseShow(ev, p, fromId) {
   const stage = p.dest, speed = ev.mix ? p.v0 : 1.3, walks = [];
   let best = stage, least = Infinity;
   for (const id of [stage, ...ev.screens.get(stage)]) {
-    const walk = wayOut(ev, p, fromId, ev.tables.get(id).habit)[1] / speed, a = ev.audiences.get(id);
+    const walk = wayOut(ev, p, fromId, routesFor(ev, p).tables.get(id).habit)[1] / speed, a = ev.audiences.get(id);
     const full = (a.inside + (ev.coming.get(id) || 0)) / Math.min(a.limit, a.area * COMFY / (ev.terrain.heads || HEADS));
     walks.push(walk);
     const c = walk + FULL_TOLL * full * full * full + (full >= 1 ? 1e4 : 0) + (id === stage ? 0 : SCREEN_TOLL) + (p.c * 1013 * walks.length % 1 * 2 - 1) * TASTE;
@@ -1160,6 +1181,7 @@ function visitorProfile(ev, r, p, previous) {
     p.partner = leader.partner || leader;
     leader.partner = p;
     p.profile = leader.profile = "friends";
+    p.stepFree = leader.stepFree;
     p.v0 = leader.v0;
     p.adaptive = false;
     p.signChoice = leader.signChoice;
@@ -1219,7 +1241,7 @@ function spawn(ev, ri) {
   const p = newPerson(ev, ri, from.x, from.y, R), there = f.to === "@toilet" || f.to === "@shelter";
   let at = from.id;   // where they set off: the place itself, or the stall where they ate
   // toilets and shelters count only when there is a way back from them; with nowhere to go, nobody leaves
-  const ids = destPlaces(ev, f.to).filter(id => !there || reachCost(ev.tables.get(f.from).habit, id) < Infinity);
+  const ids = destPlaces(ev, f.to).filter(id => !there || reachCost((ev.stepFree || ev).tables.get(f.from).habit, id) < Infinity);
   if (!ids.length) return;
   if (from.kind === "stage" || from.kind === "hall" || from.kind === "food") {
     // the people who leave a place are the ones standing or sitting there
@@ -1227,7 +1249,7 @@ function spawn(ev, ri) {
     // nobody left there: nobody leaves
     if (!mine || !mine.length) return;
     const k = Math.floor(R() * mine.length), q = mine[k];
-    p.x = q.x; p.y = q.y; p.c = q.c; p.hd = p.face = q.hd; at = q.at || at;
+    p.x = q.x; p.y = q.y; p.c = q.c; p.stepFree = q.stepFree; p.hd = p.face = q.hd; at = q.at || at;
     mine.splice(k, 1);
     const si = ev.standing.indexOf(q);
     if (si >= 0) ev.standing.splice(si, 1);
@@ -1235,7 +1257,10 @@ function spawn(ev, ri) {
     leaveAudience(ev, q);
     if (ev.mix) visitorProfile(ev, r, p, q);
   }
-  p.dest = ids.length > 1 ? pickDest(ev, ids, ev.access.get(at), p.x, p.y) : ids[0];
+  // One visitor in five needs a step-free trip. Keep that choice on later walks
+  // without drawing another random number or assigning a rule to a flow.
+  if (ev.stepFree && from.kind === "gate") p.stepFree = approachSeed(r, r.spawned) * 13 % 1 < 0.2;
+  p.dest = ids.length > 1 ? pickDest(ev, ids, ev.access.get(at), p) : ids[0];
   if (ev.mix && from.kind === "gate") visitorProfile(ev, r, p);
   if (f.rush) p.v0 *= f.rush;
   if (there) p.home = at;
@@ -1244,10 +1269,10 @@ function spawn(ev, ri) {
   // the same visitor as the one drawn on their way to the gate (approachSeed)
   if (from.kind === "gate") p.c = approachSeed(r, r.spawned);
   // the time it takes without any crowd, by the shortest way: signs change choices, not this
-  const first = ev.tables.get(f.via || p.dest).habit;
+  const { tables } = routesFor(ev, p), first = tables.get(f.via || p.dest).habit;
   let cost = from.kind === "gate" ? reachCost(first, from.id) : wayOut(ev, p, at, first)[1];
   if (f.via) {
-    cost += reachCost(ev.tables.get(p.dest).habit, f.via);
+    cost += reachCost(tables.get(p.dest).habit, f.via);
     if (f.outbound) p.exit = p.dest;
     else p.onward = p.dest;
     p.dest = f.via;
@@ -1354,7 +1379,8 @@ function departureGates(terrain, from) {
 }
 
 function goHome(ev, p, fromId) {
-  const reachable = (id, at) => ev.access.get(at).some(n => reachCost(ev.tables.get(id).habit, n) < Infinity);
+  const { tables } = routesFor(ev, p);
+  const reachable = (id, at) => ev.access.get(at).some(n => reachCost(tables.get(id).habit, n) < Infinity);
   // the gates the people of a place leave by, as far as there is a path to them from there
   const gates = (at, origin = at) => {
     if (!ev.gatesByOrigin.has(origin)) ev.gatesByOrigin.set(origin, departureGates(ev.terrain, origin));
@@ -1366,7 +1392,7 @@ function goHome(ev, p, fromId) {
   p.court = "";
   if (!to.length) to = [...ev.places.values()].filter(q => q.id !== fromId && (q.kind === "stage" || q.kind === "hall") && reachable(q.id, fromId) && gates(q.id).length).map(q => q.id);
   p.r = -1; p.at = ""; p.gone = false; p.state = "walk";
-  p.dest = to.length ? pickDest(ev, to, from, p.x, p.y) : destPlaces(ev, "@exit")[0];
+  p.dest = to.length ? pickDest(ev, to, from, p) : destPlaces(ev, "@exit")[0];
   setOff(ev, p, fromId);
 }
 
@@ -1622,7 +1648,8 @@ function ordinaryLeg(ev, table, u, previous, adaptive = false) {
   let best = null, bc = Infinity, back = null;
   for (const o of ev.adj.get(u) || []) {
     if (!canWalk(o.e, u)) continue;
-    const c = (adaptive ? o.l / pace((ev.load.get(o.e.id) || 0) / (o.l * KINDS[o.e.kind].w)) : o.l) + reachCost(table, o.v);
+    const l = walkLength(o.e, o.l);
+    const c = (adaptive ? l / pace((ev.load.get(o.e.id) || 0) / (o.l * KINDS[o.e.kind].w)) : l) + reachCost(table, o.v);
     if (o.v === previous) { back = o; continue; }
     if (c < bc) { bc = c; best = o; }
   }
@@ -1630,6 +1657,7 @@ function ordinaryLeg(ev, table, u, previous, adaptive = false) {
 }
 
 function nextLeg(ev, p, u) {
+  ev = routesFor(ev, p);
   const tables = ev.tables.get(p.dest);
   if (p.adaptive) return ordinaryLeg(ev, tables.crowd, u, p.node, true);
   if (tables.follow && p.signed !== p.dest) {
@@ -1674,7 +1702,7 @@ function signEffect(terrain, net, edge) {
   }
   for (const f of terrain.homePlan || []) for (const to of departureGates(terrain, f.from)) add(f.from, to);
   for (const [dest, sources] of starts) {
-    const targets = access.get(dest), habit = costToTargets(net, targets);
+    const targets = access.get(dest), habit = costToTargets(net, targets, e => e.kind === "service" ? Infinity : walkLength(e, edgeLength(net, e)));
     if (!habit.has(edge.a) && !habit.has(edge.b)) continue;
     before.tables.set(dest, { habit, follow: hasSigns ? SIGN_PULLS.map(p => signedCosts(before, habit, p)) : null });
     after.tables.set(dest, { habit, follow: SIGN_PULLS.map(p => signedCosts(after, habit, p)) });
@@ -2029,6 +2057,7 @@ function walk(ev, list) {
     // the crowd around them does not make anyone faster than the crowd ahead allows
     const queue = p.state === "queue";
     let v = queue ? movesUp(ev, p, d) ? p.entering ? Math.min(p.v0, 2 * d) : Math.min(p.qi > p.qk ? 1.1 : 0.8, d) : 0 : p.v0 * pace(p.rho);
+    if (p.state === "walk" && p.edge?.kind === "stairs") v *= KINDS.stairs.speed;
     // Ease off for a nearby friend on the same stretch. Never hold up a queue
     // or walk backwards to find a partner separated by a checkpoint.
     const partner = p.partner;
@@ -2209,7 +2238,7 @@ function stepLife(ev) {
     else {
       const home = ev.terrain.site?.fixed ? departureGates(ev.terrain, at)
         : ev.routes.map(r => r.flow.to).filter((to, i) => ev.routes[i].flow.from === at && gate(to));
-      p.dest = pickDest(ev, home.length ? home : destPlaces(ev, "@exit"), out, p.x, p.y);
+      p.dest = pickDest(ev, home.length ? home : destPlaces(ev, "@exit"), out, p);
     }
     p.at = ""; setOff(ev, p, at);
   }
@@ -2246,19 +2275,19 @@ function extra(ev, x, y) {
 
 // Some visitors explore another venue even when a food stall is closer.
 function stroll(ev, from, like) {
-  const out = ev.access.get(from.id), back = ev.tables.get(from.id).habit;
+  const { tables } = routesFor(ev, like), out = ev.access.get(from.id), back = tables.get(from.id).habit;
   const near = [...ev.places.values()].filter(q => q !== from && (q.kind === "food" || q.kind === "stage" || q.kind === "hall")
-    && out.some(n => reachCost(ev.tables.get(q.id).habit, n) < STROLL_MAX) && ev.access.get(q.id).some(n => reachCost(back, n) < STROLL_MAX));
+    && out.some(n => reachCost(tables.get(q.id).habit, n) < STROLL_MAX) && ev.access.get(q.id).some(n => reachCost(back, n) < STROLL_MAX));
   if (!near.length) return;
   const food = near.filter(q => q.kind === "food"), venues = near.filter(q => q.kind !== "food");
   const to = venues.length && (!food.length || ev.L() < 0.32) ? venues : food;
   const p = extra(ev, like.x, like.y);
-  p.c = like.c; p.home = from.id; p.spot = [like.x, like.y]; p.dest = to[Math.floor(ev.L() * to.length)].id;
+  p.c = like.c; p.stepFree = like.stepFree; p.home = from.id; p.spot = [like.x, like.y]; p.dest = to[Math.floor(ev.L() * to.length)].id;
   p.outing = to === venues ? "explore" : "snack";
   if (ev.L() < 0.28) {
     const q = extra(ev, like.x + 0.45, like.y);
     p.friend = q; q.friend = p;
-    q.dest = p.dest; q.home = p.home; q.spot = [q.x, q.y];
+    q.stepFree = p.stepFree; q.dest = p.dest; q.home = p.home; q.spot = [q.x, q.y];
     q.socialPace = p.socialPace = Math.min(p.v0, q.v0);
     q.outing = p.outing = "friends";
     setOff(ev, q, from.id);

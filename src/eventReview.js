@@ -394,6 +394,12 @@ function clearanceReport(ev, left) {
   if (facility) {
     return reason + L(`${heads(waiting)} were still waiting at ${facility.name}. `, `Bij ${facility.name} wachtten nog ${heads(waiting)} mensen. `) + queueAdvice(facility, left);
   }
+  // The last diners can be at the counters already, with nobody left in line.
+  const lunch = ev.terrain.id === "de-rij" && ev.routes.find(r => r.flow.to === "eten" && r.spawned > r.arrived && r.queuePeak?.place === "eten");
+  if (lunch) {
+    game.failMark = { ...lunch.queuePeak, others: [] };
+    return reason + L("Food court could not serve everyone in time. ") + queueAdvice(ev.places.get("eten"), left);
+  }
   const worst = ev.routes.filter(r => r.spawned).sort((a, b) => lossOf(b) - lossOf(a))[0];
   if (worst?.queuePeak && worst.arrived && worst.lost[0] > 0 && worst.lost[0] === Math.max(...worst.lost)) {
     const peak = worst.queuePeak, counter = ev.places.get(peak.place);

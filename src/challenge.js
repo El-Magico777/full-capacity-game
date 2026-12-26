@@ -8,6 +8,29 @@ const CHALLENGE_VERSION = 1, CHALLENGE_NAME = 20;
 // Characters of a code, and of the text in it. The largest reference design takes under 2,000 and 7,000.
 const CHALLENGE_LONGEST = 16000, CHALLENGE_TEXT = 100000;
 
+// A week starts on Monday at 00:00 UTC. Keep the date, not the position in the rotation, in links and saves.
+const FIRST_MONDAY = Date.UTC(2026, 11, 21), WEEK_MS = 7 * 86400000;
+function weekOf(time = Date.now()) {
+  const monday = new Date(FIRST_MONDAY + Math.floor((time - FIRST_MONDAY) / WEEK_MS) * WEEK_MS);
+  return monday.getUTCFullYear() >= 1 && monday.getUTCFullYear() <= 9999 ? monday.toISOString().slice(0, 10) : "2026-12-21";
+}
+function weeklyPuzzle(week) {
+  const time = Date.parse(week + "T00:00:00Z");
+  if (!Number.isFinite(time) || weekOf(time) !== week) return null;
+  const index = (time - FIRST_MONDAY) / WEEK_MS, count = WEEKS.length;
+  return { ...WEEKS[(index % count + count) % count], week, key: "week-" + week };
+}
+
+// Work on a copy. At 100% it has the fixed crowd for this puzzle. Campaign lessons and hints give away another puzzle.
+function weeklyTerrain(t, puzzle) {
+  const { rates, budget, goal, shares } = puzzle;
+  return { ...t, week: puzzle.week, budget, hints: [], hardHints: [], lesson: null, easyStart: null,
+    toolset: { available: TOOLSETS[TERRAINS.indexOf(t)].available, added: [] },
+    flows: t.flows.map((f, i) => ({ ...f, rate: rates[i] })),
+    goal: t.train ? null : goal, train: t.train && { ...t.train, minimum: goal },
+    parts: t.parts.map((p, i) => ({ ...p, share: shares?.[i] })) };
+}
+
 // A name to show as text: one line of at most 20 characters, without marks that turn the text around it.
 const challengeName = text => [...String(text).replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim()].slice(0, CHALLENGE_NAME).join("").trim();
 
@@ -70,11 +93,19 @@ function couldBuild(terrain, net) {
 }
 
 // c: { site (its id), people, scale (that crowd against the planned one), net (as saveNetwork writes it), name? }. The cost is not in it: that follows from the design.
-const challengeCode = async c => await packText(JSON.stringify([c.site, c.people, c.scale, challengeName(c.name || ""), ...packDesign(c.net)]), "deflate") + "." + CHALLENGE_VERSION;
+const challengeCode = async c => (c.week ? c.week + "/" : "") + await packText(JSON.stringify([c.site, c.people, c.scale, challengeName(c.name || ""), ...packDesign(c.net)]), "deflate") + "." + CHALLENGE_VERSION;
 
 // The challenge in a code, with the cost of its design, or { problem } with a sentence for the player.
 async function readChallenge(code) {
   const broken = { problem: L("This challenge link is incomplete or damaged. Ask for it again.") };
+  // A date alone opens the puzzle. An optional challenge code after it carries a friend's design.
+  const [, week, designCode] = /^(\d{4}-\d\d-\d\d)(?:\/(.+))?$/.exec(code) || [];
+  const puzzle = week && weeklyPuzzle(week);
+  if (week) {
+    if (!puzzle || !TERRAINS.some(t => t.id === puzzle.site)) return broken;
+    if (!designCode) return puzzle;
+    code = designCode;
+  }
   const [, packed, version] = /^([\w-]+)\.(\d+)$/.exec(code) || [];
   if (!packed || code.length > CHALLENGE_LONGEST) return broken;
   if (+version > CHALLENGE_VERSION) return { problem: L("This challenge needs a newer version of the game. Reload the page and open the link again.") };
@@ -87,13 +118,16 @@ async function readChallenge(code) {
   if (!Number.isInteger(people) || people < 1 || typeof scale !== "number" || typeof name !== "string") return broken;
   // the crowds a limit test can end on (ui-limit.js); the biggest one differs per site
   const most = crowdSizes(terrain).at(-1), scales = [1, ...stepsBetween(1, most), most], changed = L("The site may have changed since.");
-  if (!scales.includes(scale) || people > crowdPeople(terrain, most)) return { problem: L("The number in this challenge is not possible on this site.") + " " + changed };
+  if (puzzle) {
+    if (site !== puzzle.site || scale !== 1 || people !== crowdPeople(weeklyTerrain(terrain, puzzle), 1)) return broken;
+  } else if (!scales.includes(scale) || people > crowdPeople(terrain, most)) return { problem: L("The number in this challenge is not possible on this site.") + " " + changed };
   let json;
   try { json = unpackDesign(design, terrain); } catch { return broken; }
   const oldW = W, oldH = H, net = loadNetwork(terrain, json), fits = net && couldBuild(terrain, net);
   W = oldW; H = oldH;   // another site may be open
   if (!fits) return { problem: L("The design in this challenge does not fit this site.") + " " + changed };
-  const cost = Math.round(networkCost(net));
-  if (cost > limitBudget(terrain)) return { problem: L("The design in this challenge costs more than the Gold budget of this site.") + " " + changed };
-  return { site, people, scale, cost, name: challengeName(name), net: json };
+  const raw = networkCost(net), cost = Math.round(raw);
+  if (puzzle && raw > puzzle.budget) return { problem: L("The design costs more than this week's budget.") + " " + changed };
+  if (!puzzle && cost > limitBudget(terrain)) return { problem: L("The design in this challenge costs more than the Gold budget of this site.") + " " + changed };
+  return { ...puzzle, site, people, scale, cost, name: challengeName(name), net: json };
 }

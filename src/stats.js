@@ -44,6 +44,7 @@ const playStats = (() => {
     turn(to) { store.set("cc2-stats", to); if (to) send(); else plays = []; },
     open(terrain) { add("open", terrain, { first: !terrain.custom && !record(terrain.id).tries.length }); },
     start(terrain, scale, part) {
+      if (!on()) return;   // a challenge must not use up the first campaign start on this site
       const first = !terrain.custom && !started.has(terrain.id) && !record(terrain.id).tries.length;
       started.add(terrain.id);
       add("start", terrain, { first, crowd: Math.round(scale * 100), part: part !== null });

@@ -232,7 +232,9 @@
     <h1>Full <span>Capacity</span></h1>
     <p class="tag"><span>Everyone's coming.</span> <em>Make room.</em></p>
     <div class="acts">
-      <button id="tgo"></button><button id="tall" data-nl="Alle terreinen">All sites</button><button id="thow" data-nl="Zo speel je">How to play</button><button id="tbuild" data-nl="Bouw een terrein">Build a site</button><button id="twatch" data-nl="Kijk mee">Watch</button>
+      <button id="tgo"></button><button id="tall" data-nl="Alle terreinen">All sites</button>
+      <button id="tweek" title="A new puzzle every Monday at 00:00 UTC">Weekly puzzle</button>
+      <button id="thow" data-nl="Zo speel je">How to play</button><button id="tbuild" data-nl="Bouw een terrein">Build a site</button><button id="twatch" data-nl="Kijk mee">Watch</button>
     </div>
   </div>
   <div class="corner">
@@ -431,9 +433,10 @@
     <div id="clipfail" hidden><p>This clip did not work out. Close this window and try again.</p><button id="clipquit">Close</button></div>
   </div>
 </dialog>
-<section id="challengebox" class="float center" aria-label="Challenge a friend" hidden>
+<section id="challengebox" class="float center" aria-labelledby="ctitle" hidden>
   <div class="myhead"><b id="ctitle">Challenge a friend</b><button id="cclose" class="bbtn">Close</button></div>
   <div id="cmessage"><span id="cwords"></span><span id="clink"></span></div>
+  <label class="brow" hidden><input id="cdesign" type="checkbox"> Include my design for friends to see after they play</label>
   <label class="brow">Your name <input id="cname" type="text" maxlength="20" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
   <button id="ccopy" class="play"></button>
   <p id="cnote"></p>
@@ -467,6 +470,7 @@
 <script src="src/ui-frame.js"></script>
 <script src="src/mp4.js"></script>
 <script src="src/ui-clip.js"></script>
+<script src="src/weeks.js"></script>
 <script src="src/challenge.js"></script>
 <script src="src/ui-challenge.js"></script>
 <script src="src/ui-first.js"></script>

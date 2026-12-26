@@ -10,9 +10,8 @@ import * as THREE from "../../vendor/three.module.min.js";
 import * as P from "./props.js";
 import { surround, waterOn, wallsOn } from "./surround.js";
 
-// A bridge rises from its ends to a deck that people walk under: the height at t (0..1) along an edge of length l.
-const DECK = 2.6, RAMP = 6;
-export const deckHeight = (t, l) => DECK * Math.min(1, Math.max(0, Math.min(t * l, (1 - t) * l) / Math.min(RAMP, l / 3)));
+import { DECK, RAMP, deckHeight, stairFlight } from "./deck.js";
+export { deckHeight };
 
 const loader = new THREE.TextureLoader();
 function texture(name, metres, renderer) {
@@ -457,6 +456,7 @@ export function buildGround(terrain, renderer) {
     const spec = venueSpec(p), st = p.stage, f = p.field, dir = { east: [1, 0], west: [-1, 0], south: [0, 1], north: [0, -1] }[spec.side];
     const look = terrain.id === "protest" ? "rally" : terrain.id === "stadsloop" ? "awards" : p.look;
     const made = P.stage({ width: spec.width, depth: spec.depth, color: p.color, look });
+    if (p.movable) fitMovableStage(made, spec, new THREE.Box3().setFromObject(made.group));
     add(place(made.group, (st.x0 + st.x1) / 2, (st.y0 + st.y1) / 2, ...dir));
     // cleared setts on a winter square, sand where a stage stands on a beach of its own
     if (winter || p.ground === "sand") s.rect(winter ? F.paving : F.sand, 0.015, f);
@@ -595,7 +595,8 @@ export function buildGround(terrain, renderer) {
     for (let u = 1, i = 0; u < len - 1; i++) {
       const [make, l] = kit[i % kit.length];
       if (u + l > len) break;
-      s.works.push([make, ...at(u + l / 2, -2.4), l / 2 + 0.4, ux, uy]);
+      const [x, y] = at(u + l / 2, -2.4), r = l / 2 + 0.4;
+      if (!p.movable || venueKitFits(terrain, x, y, r)) s.works.push([make, x, y, r, ux, uy]);
       u += l + 0.8 + (i % 3) * 0.6;
     }
   }
@@ -698,11 +699,14 @@ export function buildGround(terrain, renderer) {
       const cx = (st.x0 + st.x1) / 2, cy = (st.y0 + st.y1) / 2;
       for (const k of [-1, 1]) {
         // (o along the side of the stage, u towards its field)
-        const at = (o, u) => [cx + vx * k * (half + o) + ux * (u - deep), cy + vy * k * (half + o) + uy * (u - deep)];
-        keep(P.generator, ...at(2.6, 2.5), 2, ux, uy);
-        keep(P.flightCases, ...at(2.4, 6.5), 1.6, ux, uy);
-        keep(P.cabin, ...at(7, 3), 3.3, ux, uy);
-        keep(P.lightTower, ...at(4, deep + 3), 2, -vx, -vy);
+        const kit = (make, o, u, r, dx = ux, dy = uy) => {
+          const x = cx + vx * k * (half + o) + ux * (u - deep), y = cy + vy * k * (half + o) + uy * (u - deep);
+          if (!p.movable || venueKitFits(terrain, x, y, r)) keep(make, x, y, r, dx, dy);
+        };
+        kit(P.generator, 2.6, 2.5, 2);
+        kit(P.flightCases, 2.4, 6.5, 1.6);
+        kit(P.cabin, 7, 3, 3.3);
+        kit(P.lightTower, 4, deep + 3, 2, -vx, -vy);
       }
     }
     const gates = terrain.places.filter(p => p.kind === "gate");
@@ -848,8 +852,9 @@ export function buildNetwork(terrain, net, ground, renderer) {
         if (lip.inset) s.strip(path, 0.043, node.x, node.y, lip.x, lip.y, w);
       }
       if (e.kind === "tunnel") { tunnel(e, span, ux, uy); continue; }
-      bridge(span.a, span.b, w, span.l);
-      s.bridges.push({ ...span, w });
+      const stairs = e.kind === "stairs";
+      bridge(span.a, span.b, w, span.l, stairs);
+      s.bridges.push({ ...span, w, stairs });
     } else { s.strip(pathEdge, 0.035, a.x, a.y, b.x, b.y, w + 0.5); s.strip(path, 0.045, a.x, a.y, b.x, b.y, w); }
     const lift = isBridge(e.kind) ? DECK : 0, hw = w / 2;
     // on grass the verges either side, from plaza to plaza: trodden into earth along the edge, dry grass further out
@@ -947,7 +952,7 @@ export function buildNetwork(terrain, net, ground, renderer) {
     if (!y) for (const out of [lo + 0.2, hw - 0.2]) for (let t = 0.9; t < Math.min(l - 1, 9); t += 1.5) s.strip(P.M.canvas, 0.06, ...at(t, out), ...at(Math.min(t + 0.9, Math.min(l - 1, 9)), out), 0.16);
   }
 
-  function bridge(a, b, w, l) {
+  function bridge(a, b, w, l, stairs) {
     const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, nx = -uy * w / 2, ny = ux * w / 2, steps = Math.ceil(l), pos = [];
     const at = k => { const t = k / steps; return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, deckHeight(t, l) + 0.05]; };
     for (let k = 0; k < steps; k++) {
@@ -964,7 +969,12 @@ export function buildNetwork(terrain, net, ground, renderer) {
     add(deck);
     // from above, as on the map: the seams between the planks and a dark rail along each edge
     const up = t => deckHeight(t / l, l) + 0.07;
-    for (let t = 0.4; t < l; t += 0.65) { const x = a.x + ux * t, z = a.y + uy * t; s.strip(F.plank, up(t), x + nx, z + ny, x - nx, z - ny, 0.1); }
+    const end = stairs ? Math.min(RAMP, l / 3) : 0;
+    if (stairs) {
+      const flight = stairFlight(P, w, l);
+      add(place(flight, a.x, a.y, ux, uy), place(flight.clone(), b.x, b.y, -ux, -uy));
+    }
+    for (let t = end + 0.4; t < l - end; t += 0.65) { const x = a.x + ux * t, z = a.y + uy * t; s.strip(F.plank, up(t), x + nx, z + ny, x - nx, z - ny, 0.1); }
     for (let k = 0; k < steps; k++) {
       const t0 = k / steps * l, t1 = (k + 1) / steps * l;
       for (const side of [1, -1]) s.strip(F.rail, up((t0 + t1) / 2) + 0.01, a.x + ux * t0, a.y + uy * t0, a.x + ux * t1, a.y + uy * t1, 0.28, side * (w / 2 - 0.1));

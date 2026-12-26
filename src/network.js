@@ -13,13 +13,14 @@ const KINDS = {
   narrow: { w: 3, price: 40, cap: 150, name: L("Path", "Pad") },
   wide: { w: 6, price: 90, cap: 290, name: L("Wide path", "Breed pad") },
   boulevard: { w: 9, price: 150, cap: 430, name: "Boulevard" },
+  stairs: { w: 2.5, price: 95, cap: 80, name: L("Stair bridge"), level: 1, speed: 0.65 },
   bridge: { w: 3, price: 220, cap: 150, name: L("Footbridge", "Loopbrug"), level: 1 },
   widebridge: { w: 6, price: 420, cap: 290, name: L("Wide footbridge", "Brede loopbrug"), level: 1 },
   tunnel: { w: 3, price: 320, cap: 150, name: "Tunnel", level: 2 },    // under everything: buildings, fields, water, other paths
   service: { w: 3, price: 15, name: L("Emergency route", "Noodroute") },   // for the emergency services only: visitors never walk it
 };
 // The plain paths on the ground, thin to broad: a click with one of them turns a path into that kind.
-const PAVED = ["alley", "narrow", "wide", "boulevard"], BRIDGES = ["bridge", "widebridge"];
+const PAVED = ["alley", "narrow", "wide", "boulevard"], BRIDGES = ["stairs", "bridge", "widebridge"];
 const sameSort = (a, b) => [PAVED, BRIDGES].some(sort => sort.includes(a) && sort.includes(b));
 const DIVIDABLE = 6;   // metres of width from which a barrier down the middle fits
 const SHELTER_CAP = 120;    // people who fit under one shelter tent
@@ -564,7 +565,12 @@ function snapPoint(net, x, y, r = SNAP) {
     if (p && p.area && x > p.area.x0 && x < p.area.x1 && y > p.area.y0 && y < p.area.y1) return { x: n.x, y: n.y, node: n };
     if (!p || p.kind !== "stage") continue;
     const e = fieldEdge(p, x, y), inside = x > p.field.x0 && x < p.field.x1 && y > p.field.y0 && y < p.field.y1;
-    if (inside || e.d < r) return { x: e.x, y: e.y, access: p };
+    if (inside || e.d < Math.max(r, p.field.reach || 0)) {
+      // With extra reach a drag can land several metres beyond an existing opening. Reuse it at the fence.
+      const opening = p.field.reach && nodeAt(net, e.x, e.y, r);
+      if (opening?.place === p || opening?.access === p.id) return { x: opening.x, y: opening.y, node: opening };
+      return { x: e.x, y: e.y, access: p };
+    }
   }
   return { x, y };
 }
@@ -720,6 +726,12 @@ function cycleDivider(net, edge) {
 // in between (see bendPoints).
 // Where a bridge or a tunnel may not begin or end.
 function endsBlock(terrain, net, a, b, kind) {
+  if (a.edge?.kind === "stairs" || b.edge?.kind === "stairs") return L("Join the path at the foot of the stairs.");
+  if (kind === "stairs") {
+    const span = dist(a.x, a.y, b.x, b.y);
+    if (span < 10) return L("Allow at least 10 m for the two flights of stairs.");
+    if (span > 25) return L("A stair bridge spans up to 25 m. Use paths to reach the ends or build a footbridge with ramps.");
+  }
   if (isBridge(kind) && (inWater(terrain, a.x, a.y, 0.5) || inWater(terrain, b.x, b.y, 0.5))) return L("A footbridge starts and ends on land: drag it further.", "Een loopbrug begint en eindigt op het land: trek hem verder door.");
   if (kind === "tunnel" && [a, b].map(s => blockedBy(terrain, net, s.x, s.y, 1.2, false)).find(Boolean)) return L("A tunnel starts and ends on open ground: drag it further.", "Een tunnel begint en eindigt op open grond: trek hem verder door.");
   return null;
@@ -859,6 +871,10 @@ function planPath(net, terrain, a, b, kind, bends = []) {
   if (a.node && b.node && !bends.length) {
     const e = edgeBetween(net, a.node.id, b.node.id);
     if (e) {
+      if (kind === "stairs") {
+        const reason = e.curve ? L("A stair bridge needs a straight span.") : endsBlock(terrain, net, a, b, kind);
+        if (reason) return { ok: false, len, cost: 0, reason };
+      }
       const extra = Math.max(0, (pathPrice(e, kind) - pathPrice(e)) * edgeLength(net, e));
       const reason = e.kind === kind ? L("This path is already there: click it with another kind of path to change it.", "Dit pad ligt er al: klik erop met een ander soort pad om het te veranderen.") : apart(e.kind) && !sameSort(kind, e.kind) ? L(`There is a ${isBridge(e.kind) ? "footbridge" : "tunnel"} here: remove it first.`, `Hier ligt een ${isBridge(e.kind) ? "loopbrug" : "tunnel"}: haal die eerst weg.`) : pathBlock(terrain, net, a, b, kind, true) ? L("There is no room to make this path wider.", "Er is geen ruimte om dit pad breder te maken.") : shiftPens(terrain, net, [e], kind).reason;
       return { ok: !reason, upgrade: e, len, cost: extra, reason };
@@ -1108,9 +1124,18 @@ function costToTargets(net, targets, costOf) {
   return d;
 }
 
+// Every required trip needs a route without steps, including the way back.
+// Share the nodes and edges so both groups walk in the very same crowd.
+function stepFreeNetwork(net) {
+  for (const e of net.edges.values()) if (e.kind === "stairs")
+    return { ...net, edges: new Map([...net.edges].filter(([, edge]) => edge.kind !== "stairs")) };
+  return net;
+}
+
 // Lightweight read-only graph index for unweighted reachability and undirected component queries
 // on a fixed network snapshot (built once per looseFacilities pass or cached per game.gen in build mode).
-function buildConnectivity(net) {
+function buildConnectivity(net, allowSteps = false) {
+  if (!allowSteps) net = stepFreeNetwork(net);
   const access = new Map(), rev = new Map(), reachTo = new Map();
   let undir = null, deg = null;
   const push = (map, k, v) => { let a = map.get(k); if (!a) map.set(k, a = []); a.push(v); };
@@ -1180,7 +1205,7 @@ function buildConnectivity(net) {
   }
   const hasEdge = id => { ensureUndir(); return (deg.get(id) || 0) > 0; };
   const accessOf = id => access.get(id) || [];
-  return { access, hasEdge, canReach, over, accessOf };
+  return { net, access, hasEdge, canReach, over, accessOf };
 }
 
 // Every node the paths join to the given nodes, whichever way they run; emergency routes do not count.
@@ -1193,7 +1218,7 @@ function reachOver(net, starts) {
 function nearestJoin(terrain, net, nodes, from) {
   const tries = [];
   for (const e of net.edges.values()) {
-    if (e.kind === "service" || !nodes.has(e.a)) continue;
+    if (e.kind === "service" || e.kind === "stairs" || !nodes.has(e.a)) continue;
     const [c, d] = edgeEnds(net, e), l = dist(c.x, c.y, d.x, d.y), n = Math.max(1, Math.ceil(l / 4));
     for (const id of from) {
       const o = net.nodes.get(id), q = projectOnSegment(o.x, o.y, c.x, c.y, d.x, d.y);

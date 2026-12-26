@@ -41,7 +41,7 @@ function groundAt(x, z, decks = bridges) {
   for (const s of site.pitches) h = Math.max(h, s.height(x, z));
   for (const b of decks) {
     const p = projectOnSegment(x, z, b.a.x, b.a.y, b.b.x, b.b.y);
-    if (p.d < b.w / 2 + 1) h = Math.max(h, deckHeight(p.t, b.l));
+    if (p.d < b.w / 2 + 1) h = Math.max(h, deckHeight(p.t, b.l, b.stairs));
   }
   return h;
 }
@@ -50,7 +50,7 @@ let bridges = [];
 function elevation(p, x = p.x, y = p.y) {
   if (p.level === 1 && p.edge) {
     const { a, b, l } = p.path.span;
-    return deckHeight(projectOnSegment(x, y, a.x, a.y, b.x, b.y).t, l) + 0.05;
+    return deckHeight(projectOnSegment(x, y, a.x, a.y, b.x, b.y).t, l, p.edge.kind === "stairs") + 0.05;
   }
   let h = 0;
   for (const s of site.pitches) h = Math.max(h, s.height(x, y));
@@ -895,7 +895,7 @@ const PALE = new THREE.Color(0xf6f0e4), CORAL = new THREE.Color(0xff5a3c), GREY 
 function band(pos, col, e, w, h, color) {
   const [a, b] = edgeEnds(net, e), l = dist(a.x, a.y, b.x, b.y), nx = -(b.y - a.y) / l * w / 2, ny = (b.x - a.x) / l * w / 2;
   const deck = isBridge(e.kind) && crossingSpan(net, e), n = deck ? Math.ceil(l) : 1;
-  const height = t => h + (deck ? deckHeight((t * l - deck.a.inset) / deck.l, deck.l) : 0);
+  const height = t => h + (deck ? deckHeight((t * l - deck.a.inset) / deck.l, deck.l, e.kind === "stairs") : 0);
   for (let i = 0; i < n; i++) {
     const t0 = i / n, t1 = (i + 1) / n, h0 = height(t0), h1 = height(t1);
     const x0 = a.x + (b.x - a.x) * t0, y0 = a.y + (b.y - a.y) * t0, x1 = a.x + (b.x - a.x) * t1, y1 = a.y + (b.y - a.y) * t1;
@@ -1201,7 +1201,7 @@ function attemptOf(rec) {
   if (attempt?.key !== rec.net) {
     raze(attempt);
     const n = loadNetwork(terrain, rec.net) || own.net;
-    attempt = { key: rec.net, net: n, bridges: [...n.edges.values()].filter(e => isBridge(e.kind)).map(e => ({ ...crossingSpan(n, e), w: KINDS[e.kind].w })) };
+    attempt = { key: rec.net, net: n, bridges: [...n.edges.values()].filter(e => isBridge(e.kind)).map(e => ({ ...crossingSpan(n, e), w: KINDS[e.kind].w, stairs: e.kind === "stairs" })) };
   }
   return attempt;
 }

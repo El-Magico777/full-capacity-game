@@ -35,6 +35,8 @@ refit();
 {
   const wanted = new URLSearchParams(location.search).get("terrein"), i = TERRAINS.findIndex(t => t.id === wanted);
   // a challenge in the link opens as soon as builder.js is there; the title screen would only flash before it
-  if (i >= 0) openTerrain(i); else if (!location.hash.startsWith("#challenge=")) openTitle();
+  if (!location.hash.startsWith("#challenge=")) {
+    if (i >= 0) openTerrain(i); else openTitle();
+  }
 }
 requestAnimationFrame(now => { game.last = now; frame(now); });

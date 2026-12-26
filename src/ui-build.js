@@ -76,7 +76,7 @@ function undoRedo(from, to) {
   changed();
 }
 
-function setShape(shape) { game.shape = shape; store.set("cc2-shape", shape); renderCards(); }
+function setShape(shape) { if (game.tool === "stairs") return; game.shape = shape; store.set("cc2-shape", shape); renderCards(); }
 function setDose(rate) { game.dose = rate; store.set("cc2-dose", rate); renderCards(); }
 
 function pickTool(tool) {
@@ -101,7 +101,7 @@ function renderCards() {
   bar.innerHTML = tabs.map(([name, tools]) => `<button role="tab" aria-selected="${tools === shown}"${tools !== shown && tools.some(isNew) ? ' class="new"' : ""}>${name}</button>`).join("");
   [...bar.children].forEach((b, i) => { b.onclick = () => { const [name, tools] = tabs[i]; pickTool(tools.includes(game.picked[name]) ? game.picked[name] : tools[0]); }; });
   const shape = $("shape");
-  shape.hidden = TOOLS[game.tool].kind !== "path" && game.tool !== "dose";
+  shape.hidden = game.tool === "stairs" || (TOOLS[game.tool].kind !== "path" && game.tool !== "dose");
   shape.innerHTML = '<span class="label">' + (game.tool === "dose" ? L("Per hour", "Per uur") + "</span>" +DOSES.map(r => `<button data-dose="${r}" class="${game.dose === r ? "on" : ""}" aria-pressed="${game.dose === r}" title="${L(`The gate lets at most ${fmt(r * PER_HOUR)} people per hour through`, `Het hek laat hoogstens ${fmt(r * PER_HOUR)} mensen per uur door`)}">${fmt(r * PER_HOUR)}</button>`).join("") : L("Shape", "Vorm") + "</span>" + Object.entries(SHAPES).map(([k, [name, text, key]]) => `<button data-shape="${k}" class="${game.shape === k ? "on" : ""}" aria-pressed="${game.shape === k}" title="${text} (${key})">${name}</button>`).join(""));
   for (const b of shape.querySelectorAll("button")) b.onclick = () => b.dataset.dose ? setDose(+b.dataset.dose) : setShape(b.dataset.shape);
   const box = $("cards"), tip = $("tip"), scrolled = box.scrollLeft;
@@ -136,7 +136,11 @@ function showHint(next) {
   $("hmore").disabled = game.hints >= hints.length;
   $("hint").hidden = false;
 }
-const hintSpot = () => game.hints && !$("hint").hidden ? siteHints()[game.hints - 1].at : null;
+function hintSpot() {
+  if (!game.hints || $("hint").hidden) return null;
+  const hint = siteHints()[game.hints - 1], spot = game.net.spots[hint.with];
+  return spot ? turned(placeById(game.terrain.unplaced, hint.with), spot)(hint.at) : hint.at;
+}
 
 function worldAt(e) { return toW(e.clientX, e.clientY); }
 // How far (metres) a point catches a path end: SNAP, and far off in a view from the side never less than 8 pixels.
@@ -184,6 +188,7 @@ const SHAPES = {
   vrij: L(["Free", "The path follows your drag", "F"], ["Vrij", "Het pad volgt je sleepbeweging", "V"]),
 };
 function dragBends(d) {
+  if (game.tool === "stairs") return [];
   if (game.shape === "vrij") return bendPoints(d.a, d.b, d.trail, slack());
   const l = dist(d.a.x, d.a.y, d.b.x, d.b.y);
   if (game.shape === "recht" || l < 1) return [];
@@ -209,7 +214,7 @@ function dragTo(d, x, y) {
   }
   if (game.tool === "service") { d.a = alongPath(d.from, d.b); d.b = alongPath(d.b, d.a); }
   const a = d.a, b = d.b, l = dist(a.x, a.y, b.x, b.y);
-  if (game.shape !== "recht" || b.node || b.edge || b.access || l < 3) return;
+  if ((game.tool !== "stairs" && game.shape !== "recht") || b.node || b.edge || b.access || l < 3) return;
   const angle = Math.atan2(b.y - a.y, b.x - a.x), off = dir => Math.abs(Math.atan2(Math.sin(angle - dir), Math.cos(angle - dir)));
   const [ref, snapped] = clickDirs(a).reduce((best, c) => off(c[1]) < off(best[1]) ? c : best);
   if (off(snapped) > TURN_CLICK) return;
@@ -273,7 +278,7 @@ function currentPlan(d) {
   const left = budgetOf() - networkCost(game.net) - plan.cost;
   if (plan.ok && left < 0) plan = { ...plan, ok: false, reason: tooDear(plan.cost) };
   // over water: the tool that crosses it, when this site has one
-  const bridge = BRIDGES.find(k => toolset().available.includes(k));
+  const bridge = BRIDGES.find(k => k !== "stairs" && toolset().available.includes(k));
   if (!plan.ok && plan.reason && !isBridge(game.tool) && bridge && [d.a, d.b].every(e => !inWater(game.terrain, e.x, e.y, 0.5)) && pathBlock(game.terrain, game.net, d.a, d.b, bridge) === null && pathBlock(game.terrain, game.net, d.a, d.b, game.tool) !== null)
     plan = { ...plan, reason: plan.reason + " " + L(`A ${KINDS[bridge].name.toLowerCase()} can cross here (Paths tab).`, `Een ${KINDS[bridge].name.toLowerCase()} kan hier oversteken (tab Paden).`) };
   return { ...plan, left, joins: joinText(d.b), near: plan.reason || game.tool === "service" ? null : nearMiss(d.b) };
@@ -464,6 +469,7 @@ function clickTool(x, y) {
     const gate = nodeAt(net, x, y, 3);
     if (gate && gate.dose) { edit(() => { if (gate.dose.rate !== game.dose) gate.dose.rate = game.dose; else if (gate.dose.turned) removeDose(net, gate); else gate.dose = { rate: game.dose, dir: gate.dose.dir.map(v => -v), turned: true }; }); return; }
     if (!hit || hit.edge.kind === "service") { refuse(L("A metering gate stands on a path: click a path.", "Een doseerhek staat op een pad: klik op een pad.")); return; }
+    if (hit.edge.kind === "stairs") { refuse(L("Place the metering gate on the path before the stairs.")); return; }
     const [a, b] = edgeEnds(net, hit.edge), l = dist(a.x, a.y, b.x, b.y), at = projectOnSegment(x, y, a.x, a.y, b.x, b.y);
     if (Math.min(at.t, 1 - at.t) * l < 5) { refuse(L("Put the gate some way from the end of the path: people wait on the path before it.", "Zet het hek een stuk van het eind van het pad af: de mensen wachten op het pad ervoor.")); return; }
     // towards the end it stands nearest to: the stretch you want to spare is usually right behind it
@@ -707,8 +713,8 @@ function pathCard(edge, run) {
   const narrow = kinds[i - 1], warning = narrow && removesDivider(edge, narrow)
     ? `<p class="state bad">${L(`Narrow: ${k.w} → ${KINDS[narrow].w} m. Removes the divider.`, `Smaller: ${k.w} → ${KINDS[narrow].w} m. De scheiding vervalt.`)}</p>` : "";
   return `<div class="head"><b>${k.name} · ${k.w} m</b><span>${Math.round(len)} m ${L("long", "lang")}${k.cap ? " · " + perHour(k.cap) : ""}</span></div>${warning}<div class="acts">`
-    + turn(kinds[i + 1], L("Widen", "Breder"), one || L("widest", "breedst"))
-    + turn(kinds[i - 1], L("Narrow", "Smaller"), one || L("narrowest", "smalst"))
+    + turn(kinds[i + 1], edge.kind === "stairs" ? L("Use ramps") : L("Widen", "Breder"), one || L("widest", "breedst"))
+    + turn(narrow, narrow === "stairs" ? L("Add steps") : L("Narrow", "Smaller"), one || L("narrowest", "smalst"))
     + `<span>${L("Move", "Verplaats")}<small>${grips(net, run).length ? L("drag a square", "sleep een vierkantje") : L("ends are fixed", "einden liggen vast")}</small></span>`
     + `<button data-cost="${back}" title="${L("Remove this path (Del)", "Haal dit pad weg (Del)")}">${L("Remove", "Weg")}<small>${price(back)}</small></button></div>`
     + lanesHtml
@@ -1117,7 +1123,8 @@ function drawWidthChange(hit, edges, kind) {
   const net = game.net, bad = kindBlock(net, edges, kind);
   const delta = edges.reduce((sum, e) => sum + edgeLength(net, e) * (pathPrice(e, kind) - pathPrice(e)), 0);
   const reason = bad?.reason || (delta > 0 && networkCost(net) + delta > budgetOf() && tooDear(delta));
-  const title = `<b class="k">${L("Click", "Klik")}: ${w} → ${next} m</b>`;
+  const change = kind === "stairs" ? L("Add steps") : edge.kind === "stairs" ? L("Use ramps") : `${w} → ${next} m`;
+  const title = `<b class="k">${L("Click", "Klik")}: ${change}</b>`;
   drawCard(title + `<p class="why">${reason ? buildText(reason) : money(billDelta(delta))}</p>`
     + `<p class="note">${L("Inspect (I) to select without edits.", "Inspecteren (I) om alleen te kijken.")}</p>`, at, !reason);
 }
@@ -1171,7 +1178,7 @@ function drawHover() {
 let keysHtml = "";
 function keyStrip() {
   const d = game.drag, kind = TOOLS[game.tool].kind, key = (keys, text) => `<span>${keys.map(k => `<kbd>${k}</kbd>`).join("")}${text}</span>`;
-  const shapes = key(Object.values(SHAPES).map(s => s[2]), L("Shape", "Vorm")), click = L("Click", "Klik"), drag = L("Drag", "Sleep");
+  const shapes = game.tool === "stairs" ? "" : key(Object.values(SHAPES).map(s => s[2]), L("Shape", "Vorm")), click = L("Click", "Klik"), drag = L("Drag", "Sleep");
   const cancel = key(["Esc"], L("Cancel", "Annuleer")) + key([L("Right-click", "Rechtsklik")], L("Cancel", "Annuleer"));
   const turn = key(["R"], L("Turn"));
   if (d) return (d.spot || d.obj?.kind === "screen" ? turn : "") + cancel + (d.node || d.obj || d.box || d.pen || d.spot ? "" : shapes);

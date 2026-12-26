@@ -95,7 +95,7 @@ function menuRows() {
   const rows = [
     [L("Undo"), press("undo"), build && !$("undo").disabled],
     [L("Redo"), press("redo"), build && !$("redo").disabled],
-    [L("Hint"), press("hintb"), build && !t.custom],
+    [L("Hint"), press("hintb"), build && !t.custom && !t.week],
     [$("lastUse").ariaPressed === "true" ? L("Hide last path use") : L("Last path use"), press("lastUse"), build && !$("lastUse").hidden],
     [$("crival").textContent, press("crival"), build && !$("crival").hidden],
     [L("Remove everything"), press("clear"), build],
@@ -106,11 +106,11 @@ function menuRows() {
     [$("v3quality").textContent, press("v3quality"), true, true],
     [document.fullscreenElement ? L("Leave full screen") : L("Full screen"), fullScreen, !!document.documentElement.requestFullscreen],
     [L("How to play"), openHow, build || evening],
-    [L("All sites"), renderSites, build],
+    [L("All sites"), renderSites, build && !challenge],
     [L("Title screen"), () => { toTitle = true; $("tl").click(); toTitle = false; }, true],
   ];
   $("pmenuname").textContent = t.name;
-  $("pmenugoal").textContent = goalText(activeTerrain());
+  $("pmenugoal").textContent = goalText(activeTerrain()) + (t.week ? ` · ${euros(t.budget)}` : "");
   $("pmenurows").replaceChildren(...rows.filter(r => r[2]).map(([text, act, , stay]) => {
     const b = document.createElement("button");
     b.textContent = text;

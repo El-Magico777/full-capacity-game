@@ -64,7 +64,8 @@ function guideStep() {
   if (t.id === "eerste-avond") {
     if (!open.length) { store.set("cc2-guide", "done"); return null; }
     if (!edgesAt(game.net, "west").length) return { text: L("Drag from this white dot to the fries stand."), spot: [4, 52], side: "bottom" };
-    return { text: open.some(f => f.from === "west" && f.to === "weide") ? L("Now drag from this dot to the stage.") : L("Now drag from this dot to your path."), spot: [72, 66], side: "bottom" };
+    const stand = game.net.nodes.get("eten");
+    return { text: open.some(f => f.from === "west" && f.to === "weide") ? L("Now drag from this dot to the stage.") : L("Now drag from this dot to your path."), spot: [stand.x, stand.y], side: "bottom" };
   }
   return null;
 }

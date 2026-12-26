@@ -27,6 +27,7 @@ function placeBeyond(end, other, net = game.net) {
 function whereAt(x, y, net = game.net) {
   const near = nearestPlace(x, y, net), hit = edgeAt(net, x, y, 3);
   if (dist(x, y, near.x, near.y) < 8) return [near.name, L(`at ${near.name}`, `bij ${near.name}`)];
+  if (hit?.edge.kind === "stairs") return [KINDS.stairs.name, L("on the stair bridge")];
   if (hit && isBridge(hit.edge.kind)) return [L("Footbridge", "Loopbrug"), L("on the footbridge", "op de loopbrug")];
   if ([...net.nodes.values()].some(n => n.plaza && dist(x, y, n.x, n.y) < plazaR(n))) return [L("Plaza", "Plein"), L("on the plaza", "op het plein")];
   const cross = [...net.nodes.values()].find(n => dist(x, y, n.x, n.y) < 4 && edgesAt(net, n.id).length >= 3);
@@ -87,43 +88,92 @@ function passageAdvice() {
     return L("Two lanes were too few for the lunch wave heading east. Click the divider again until three lanes go east and one goes west.", "Twee stroken naar het oosten waren te weinig voor de lunchdrukte. Klik op de scheiding tot drie stroken oostwaarts gaan en één westwaarts.");
 }
 
+function foodQueueAdvice() {
+  if (game.terrain.id !== "de-rij" || game.net.pens.some(q => q.place === "eten") || edgesAt(game.net, "eten").some(e => edgeLength(game.net, e) > 15)) return "";
+  return L("Click Food court with Queue pen, or give the queue a long side path of its own.");
+}
+
+// Use the paths these crowds actually took. A place can work in more than one spot.
+function placementAdvice(ev, worst) {
+  if (ev.terrain.id === "dorpsfeest") {
+    const fries = ev.routes.find(r => r.flow.to === "friet");
+    const late = ev.routes.find(r => r.flow.from === "west" && r.flow.t0 === fries.flow.t0);
+    const queue = ev.crossing?.place === "friet" && ev.crossing.route === late;
+    if (!ev.blame && !queue && worst !== late && worst !== fries) return;
+    const shared = [...fries.edgeUse.keys()].some(id => late.edgeUse.has(id) && KINDS[ev.net.edges.get(id).kind].w < KINDS.wide.w
+      && (!ev.blame || ev.blame.cause.edge?.id === id));
+    if (shared) return { spot: queue ? ev.crossing : ev.peak,
+      text: L(`Late arrivals from Village Street lost ${fmt(lossOf(late))} points. They shared a narrow path with fans going for fries. Use Move to put the fries stand by another field exit, or widen the shared path.`) };
+  }
+  if (ev.terrain.id === "de-bui") {
+    const rain = ev.routes.find(r => r.flow.to === "@shelter");
+    const need = volume([rain.flow]), room = reachableFacilities(rain.flow).length * SHELTER_CAP;
+    if (ev.blame && (ev.blame.t < ev.terrain.rain.t0 * 60 || ev.blame.t > ev.terrain.rain.t1 * 60)) return;
+    if (!ev.blame && room < need)
+      return { text: L(`About ${heads(need)} people wanted shelter. The tents they could reach held ${heads(room)}. Connect more tents to the field.`) };
+    const exits = ev.access.get(rain.flow.from).filter(id => ev.adj.get(id)?.some(o => rain.edgeUse.has(o.e.id)));
+    if ((ev.blame || worst === rain) && exits.length === 1) return { spot: ev.peak,
+      text: L("Everyone ran through one field exit to reach the tents. Give the tents short paths to different edges of the field. Use Move to shift Main stage if you need more space.") };
+  }
+}
+
 // The cause in words, with the kind of change that helps, naming only tools this terrain has and what its budget
 // allows. at: when it happened, in simulation seconds. The advice never asks for what is already built.
 function causeText(cause, at) {
   const has = tool => toolset().available.includes(tool), name = id => game.ev.places.get(id).name, own = game.terrain.tools;
-  if (game.terrain.id === "eerste-hulp" && game.ev.failed?.y > 68)
+  // Its campaign advice assumes the original mix of crowds and tools.
+  const campaign = !game.terrain.week && game.terrain.id;
+  if (campaign === "eerste-hulp" && game.ev.failed?.y > 68)
     return L("Both quays empty towards the same tram stop. Widen the final approach or split the crowd before it reaches the junction.", "Beide kades lopen leeg naar dezelfde tramhalte. Verbreed het laatste stuk of verdeel de drukte al vóór de kruising.");
-  if (game.terrain.id === "eerste-hulp" && game.ev.failed)
+  if (campaign === "eerste-hulp" && game.ev.failed)
     return L("The old gates cannot be widened. Check how far the medics can walk from one post. A short emergency route can save a detour around the pond.", "De oude poorten kunnen niet breder. Bekijk hoe ver de EHBO kan lopen vanaf één post. Een korte noodroute kan de omweg om de vijver besparen.");
-  if (game.terrain.id === "de-pendel") {
+  if (campaign === "de-pendel") {
     const wide = [...game.net.edges.values()].filter(e => e.kind === "widebridge");
     if (!wide.length) return L("Use a wide footbridge for four lanes. Use Divider to give the larger crowd more lanes.", "Een brede loopbrug heeft vier stroken. Met een scheiding kun je de grootste groep meer stroken geven.");
     if (!wide.some(e => e.divided)) return L("Put a divider on the wide footbridge. Then click it until the larger crowd has three of the four lanes.", "Zet een scheiding op de brede loopbrug. Klik tot de grootste groep drie van de vier stroken krijgt.");
     if (wide.some(e => e.divided && !e.shift)) return L("The divider splits the footbridge evenly, but one crowd is larger. Click it again until that crowd has three of the four lanes.", "De scheiding verdeelt de loopbrug in gelijke helften, maar één groep is groter. Klik opnieuw tot die groep drie van de vier stroken heeft.");
   }
-  if (game.terrain.id === "oude-straat") {
-    const around = [...game.net.edges.values()].some(e => { const [p, q] = edgeEnds(game.net, e); return !e.given && Math.min(p.x, q.x) < 76 && Math.max(p.x, q.x) > 76; });
-    return around ? L("Fewer people walk through Old Street now, but it is still too full. The largest crowd is Station to Rock stage. Give them the route around the houses.")
+  if (campaign === "oude-straat") {
+    const around = [...game.net.edges.values()].filter(e => { const [p, q] = edgeEnds(game.net, e); return !e.given && Math.min(p.x, q.x) <= 76 && Math.max(p.x, q.x) > 76; });
+    if (around.some(e => edgeEnds(game.net, e).every(n => n.y < 45)))
+      return L("Too many fans still took Old Street. Shorten the route north of the houses. Start closer to Station and go straight to Rock stage.");
+    return around.length ? L("Fewer people walk through Old Street now, but it is still too full. The largest crowd is Station to Rock stage. Give them the route around the houses.")
       : L("Everyone shares Old Street, and it cannot get wider. Give the largest crowd a route around the houses.");
   }
-  if (game.terrain.id === "de-rij" && !game.net.pens.some(q => q.place === "eten") && !game.ev.adj.get("eten")?.some(o => edgeLength(game.net, o.e) > 15))
-    return L("The queue for Food court stood on the walkway, and everyone bound for Quay stage had to squeeze past it. Click Food court with Queue pen to take the queue off the path, or give it a long side path of its own.", "De rij voor Food court stond op het pad en hinderde bezoekers van Quay stage. Zet de rij achter een hek naast het pad of geef de rij een lang zijpad.");
+  if (campaign === "vol-veld") {
+    const net = game.net, field = net.nodes.get("podium").place;
+    if ([...net.nodes.values()].some(n => !n.place && !n.access && edgesAt(net, n.id).length === 1 && fieldEdge(field, n.x, n.y).d < NEAR_MISS))
+      return L("A path stops just short of the field. Extend its loose end to the dotted edge to open the fence.");
+    if (cause.why === "cross" && edgesAt(net, "west").length === 1 && at >= partsOf(game.terrain).at(-1).t0 * 60)
+      return L("Fans leaving the field had to merge onto one path. Keep the two paths separate all the way to West entrance.");
+    if (cause.why === "full" && openings(net, "podium") < 3 && cause.routes?.some(i => game.ev.routes[i].flow.to === "west"))
+      return L("Too many fans left for West entrance through the same opening. Give them two paths from separate openings on the field edge.");
+  }
+  if (campaign === "twee-kanten-op") {
+    const paths = [...game.net.edges.values()];
+    if (cause.edge?.shift || (cause.why === "entrance" && paths.some(e => e.shift)))
+      return L("One lane was too few for the crowd going that way. Click each uneven divider until both directions have two lanes.");
+    if (cause.why === "twoway" && paths.some(e => e.divided))
+      return L("People still meet on the stretch without a divider. Use Divider on every stretch between Stage and Picnic area. Widen any narrow stretches first.");
+  }
+  const queueTip = foodQueueAdvice();
+  if (queueTip) return L("The queue for Food court blocked the way to Quay stage.") + " " + queueTip;
   // the march advice is for the march: trouble when everyone goes home has other causes
-  if (game.terrain.id === "protest" && !(at >= Math.min(...game.terrain.flows.filter(f => f.from === "eind").map(f => f.t0)) * 60)) {
+  if (campaign === "protest" && !(at >= Math.min(...game.terrain.flows.filter(f => f.from === "eind").map(f => f.t0)) * 60)) {
     const edges = [...game.net.edges.values()], mid = e => { const [p, q] = edgeEnds(game.net, e); return [(p.x + q.x) / 2, (p.y + q.y) / 2]; };
     const street = south => edges.some(e => (e.kind === "wide" || e.kind === "boulevard") && mid(e)[0] > 110 && mid(e)[0] < 210 && (south ? mid(e)[1] > 120 : mid(e)[1] < 60));
     if (street(false) && street(true) && !edges.some(e => e.sign && mid(e)[0] < 100 && mid(e)[1] > 110))
       return L("Most marchers took the short northern street, and the crowd from Central Station joined them there. Put a sign on the south exit of Start Square to send more of the march along the southern street.", "De meeste demonstranten namen de korte noordelijke straat. Daar kwamen de mensen vanaf Central Station bij. Wijs bij de zuiduitgang van Start Square op de zuidelijke route.");
   }
-  if (game.terrain.id === "beurs" && game.ev.failed && game.ev.failed.x > 60 && game.ev.failed.x < 150 && Math.abs(game.ev.failed.y - 84) < 10) {
+  if (campaign === "beurs" && game.ev.failed && game.ev.failed.x > 60 && game.ev.failed.x < 150 && Math.abs(game.ev.failed.y - 84) < 10) {
     const advice = passageAdvice();
     if (advice) return advice;
   }
   if (cause.why === "queue" && game.ev.places.get(cause.place)?.approach)
     return L(`The line at ${name(cause.place)} spilled onto the public path. Make room for a queue and keep a way through for departing visitors.`, `De rij bij ${name(cause.place)} liep door tot op het openbare pad. Geef de rij ruimte en houd een doorgang vrij voor vertrekkende mensen.`);
-  if (game.terrain.id === "de-huldiging" && !screensFor(game).size)
+  if (campaign === "de-huldiging" && !screensFor(game).size)
     return L("Old Square was full, so the late crowd had to wait on the paths. Wider paths and extra openings do not make the square any bigger. Place a Big screen in the park, on their side of the square, and join a path to it.");
-  if (game.terrain.id === "het-fort") {
+  if (campaign === "het-fort") {
     const { x, y } = game.ev.places.get("eten");
     if (x > 45 && x < 118 && y < 60) return L("The campers go through the gate of the fort to eat, and so do the fans on their way to the stage. The gate cannot be wider. Choose Move and drag the picnic area out of the fort, close to the campsite.");
     if (x < 144) return L("The campers had to cross the narrow dam to eat, and again on the way back. The dam cannot be wider. Choose Move and drag the picnic area closer to the campsite.");
@@ -143,6 +193,7 @@ function causeText(cause, at) {
     case "twoway": return apart(cause.edge.kind) ? L(`${isBridge(cause.edge.kind) ? "On the footbridge" : "In the tunnel"}, people walked there and back at once and kept bumping into each other. Lay a second one beside it and make both one-way, or send one direction another way.`, `Op de ${isBridge(cause.edge.kind) ? "loopbrug" : "tunnel"} liepen mensen heen en terug tegelijk en botsten ze steeds op elkaar. Leg er een tweede naast en maak ze allebei eenrichting, of laat één richting een andere weg nemen.`) : L(`On that path, people walked there and back at once and kept bumping into each other. ${has("divider") ? "Put a divider on a wide path, or give" : has("oneway") ? "Give" : "Make the path wide, or give"} each direction its own path${has("oneway") ? ", one-way" : ""}.`, `Op dat pad liepen mensen heen en terug tegelijk en botsten ze steeds op elkaar. ${has("divider") ? "Zet een scheiding op een breed pad, of geef" : has("oneway") ? "Geef" : "Maak het pad breed, of geef"} elke richting een eigen pad${has("oneway") ? " met eenrichting" : ""}.`);
     case "entrance": return L(`The whole crowd of ${name(cause.place)} went on and off the field through one opening. End another path on a different edge of the field: every extra entrance spreads the crowd.`, `Het hele publiek van ${name(cause.place)} ging door één opening het veld op en af. Laat nog een pad op een andere rand van het veld eindigen: elke ingang erbij verdeelt de drukte.`);
     case "narrow": {
+      if (cause.edge.kind === "stairs") return L("People slowed down on the steps. Switch to a footbridge with ramps or give them another way across.");
       if (cause.edge.kind === "bridge" && has("widebridge")) return L("The footbridge could not carry so many people at once. Make it a wide footbridge, or lay a second one beside it.", "De loopbrug kon zoveel mensen tegelijk niet aan. Maak er een brede loopbrug van, of leg er een tweede naast.");
       if (apart(cause.edge.kind)) return L(`A ${isBridge(cause.edge.kind) ? "footbridge" : "tunnel"} is narrow and cannot be wider. Lay a second one beside it, or send some of the people another way.`, `Een ${isBridge(cause.edge.kind) ? "loopbrug" : "tunnel"} is smal en kan niet breder. Leg er een tweede naast, of laat een deel van de mensen een andere weg nemen.`);
       // can it be made broader there, as that tool would (water, a building or a bridge may be in the way)?
@@ -238,7 +289,7 @@ function showResult() {
   const visitors = base.custom ? 0 : plannedVisitors(base, scale);
   const simVis = base.custom ? 1 : Math.max(1, plannedSimVisitors(base, scale));
   const eff = spent / simVis, epv = base.custom ? 0 : costPerVisitor(spent, base, scale);
-  const earned = passed && !base.custom ? medalFor(base, spent, scale) : null;
+  const earned = passed && !base.custom && !base.week ? medalFor(base, spent, scale) : null;
   const prevMedalRank = medalRank(r.medal), newMedal = !!earned && medalRank(earned.id) > prevMedalRank;
   const prevHints = siteHints();
   // The card is about the spot where most people fainted without help: the first incident may be a lesser one elsewhere.
@@ -384,7 +435,7 @@ function showResult() {
     const more = main.others.length, what = L(`It got too crowded ${where}${more === 1 ? " and at one other spot" : more > 1 ? ` and at ${more} other spots` : ""}`, `Het werd te druk ${where}${more === 1 ? " en op één andere plek" : more > 1 ? ` en op ${more} andere plekken` : ""}`);
     // where it first went wrong, when that was elsewhere and earlier than the spot the card is about
     const first = ev.incidents[0], earlier = first && first.t < main.t && dist(first.x, first.y, main.x, main.y) >= 14;
-    $("rwhy").textContent = `${what}. ${causeText(main.cause, main.t)}` + (earlier ? L(` It first went wrong ${whereText(first.x, first.y)}, at ${clockText(first.t / 60)}.`,
+    $("rwhy").textContent = `${what}. ${placementAdvice(ev)?.text || causeText(main.cause, main.t)}` + (earlier ? L(` It first went wrong ${whereText(first.x, first.y)}, at ${clockText(first.t / 60)}.`,
       ` Het ging eerder al mis ${whereText(first.x, first.y)}, om ${clockText(first.t / 60)}.`) : "");
     // The chosen incident represents a place across the whole evening, not the first or the peak.
     if (main !== first) {
@@ -425,8 +476,12 @@ function showResult() {
     const delay = x => L(`on average ${delayTime(delayPerArrival(x))} delay per visitor, mostly ${LOST_AT[x.lost.indexOf(Math.max(...x.lost))]}`, `gemiddeld ${delayTime(delayPerArrival(x))} vertraging per bezoeker, vooral ${LOST_AT[x.lost.indexOf(Math.max(...x.lost))]}`);
     const routes = ev.routes.filter(x => x.spawned), worst = routes.sort((a, b) => lossOf(b) - lossOf(a))[0];
     const slowest = routes.filter(x => x.arrived).sort((a, b) => wait(b) - wait(a))[0], away = worst.spawned - worst.arrived;
-    const queue = worst.lost[0] > 0 && worst.lost[0] === Math.max(...worst.lost) && worst.queuePeak, passage = base.id === "beurs" && passageAdvice();
-    if (queue) {
+    const queue = worst.lost[0] > 0 && worst.lost[0] === Math.max(...worst.lost) && worst.queuePeak, passage = !base.week && base.id === "beurs" && passageAdvice();
+    const advice = placementAdvice(ev, worst);
+    if (advice) {
+      if (advice.spot) game.failMark = { ...advice.spot, others: [] };
+      $("rwhy").textContent = advice.text;
+    } else if (queue) {
       game.failMark = { ...queue, others: [] };
       const place = ev.places.get(queue.place), left = budgetOf() - spent;
       $("rwhy").textContent = L(`${name(worst)} lost ${fmt(lossOf(worst))} points. At ${clockText(queue.t / 60)}, ${heads(queue.waiting)} people were waiting at ${place.name}.`, `${name(worst)} kostte ${fmt(lossOf(worst))} punten. Om ${clockText(queue.t / 60)} wachtten ${heads(queue.waiting)} mensen bij ${place.name}.`);
@@ -438,6 +493,8 @@ function showResult() {
       game.failMark = { ...c, others: [] };
       $("rwhy").textContent = L(`${name(worst)} lost ${fmt(lossOf(worst))} points. At ${clockText(c.t / 60)}, ${heads(c.n)} people on that route slowed beside the queue at ${place}.`,
         `${name(worst)} kostte ${fmt(lossOf(worst))} punten. Om ${clockText(c.t / 60)} vertraagden daar ${heads(c.n)} mensen naast de rij bij ${place}.`);
+      const tip = c.place === "eten" && foodQueueAdvice();
+      if (tip) $("rwhy").textContent += " " + tip;
     } else $("rwhy").textContent =
       L(`Most points were lost on ${name(worst)}: ${worst.arrived ? delay(worst) : "nobody arrived"}${worst.arrived && away > worst.spawned * 0.05 ? `, and ${heads(away)} did not arrive` : ""}.`, `De meeste punten gingen verloren op ${name(worst)}: ${worst.arrived ? delay(worst) : "niemand kwam aan"}${worst.arrived && away > worst.spawned * 0.05 ? `, en ${heads(away)} kwamen niet aan` : ""}.`)
       + (slowest && slowest !== worst && wait(slowest) > wait(worst) * 1.5 ? L(` Your crowd waited longest on ${name(slowest)}: ${delay(slowest)}.`, ` Het langst wachtte je publiek op ${name(slowest)}: ${delay(slowest)}.`) : "")

@@ -271,7 +271,8 @@ function routeFocus() {
         : L("Full wave: ", "Hele golf: ") + waveWindow(flow));
     }
     if (!multiple && flow.to !== "@shelter") detail.push(perHour(flow.rate));
-    detail.push(isConnected(flow) ? L("Shortest open path shown. Crowds and signs can change it.", "Het kortste open pad. Drukte en borden kunnen de route veranderen.") : L("Connection missing. Check the highlighted route.", "Verbinding ontbreekt. Bekijk de gemarkeerde route."));
+    if (isConnected(flow) && routeGraphNow().graph.net !== game.net) detail.push(L("Step-free route shown. Some visitors can take the stairs."));
+    else detail.push(isConnected(flow) ? L("Shortest open path shown. Crowds and signs can change it.", "Het kortste open pad. Drukte en borden kunnen de route veranderen.") : L("Connection missing. Check the highlighted route.", "Verbinding ontbreekt. Bekijk de gemarkeerde route."));
   } else if (!phase) {
     detail.push(L("Select a route to trace it.", "Klik op een route om die te volgen."));
   }
@@ -287,7 +288,7 @@ function routeFocus() {
 
 // Follow decreasing shortest-path costs, respecting one-way paths, separate field openings and mandatory gates.
 function previewLeg(from, destinations) {
-  const net = game.net, costs = costToTargets(net, destinations.flatMap(id => accessNodes(net, id)));
+  const net = routeGraphNow().graph.net, costs = costToTargets(net, destinations.flatMap(id => accessNodes(net, id)));
   let u = accessNodes(net, from).filter(id => costs.has(id)).sort((a, b) => costs.get(a) - costs.get(b))[0];
   const points = [];
   while (u !== undefined) {
