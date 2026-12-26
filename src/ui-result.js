@@ -247,10 +247,9 @@ function dedupRecordNets(r) {
 // Offer one clear next challenge after a passing campaign run: push the crowd higher with the same layout.
 function offerReplay(base, passed, spent, scale, earned) {
   const row = $("rcheck"), action = $("rtest"), note = $("rchecknote");
-  row.hidden = base.custom || !passed;
+  row.hidden = base.custom || base.week || !passed;
   if (row.hidden) return;
-  const scales = crowdScalesFor(base), si = scales.indexOf(scale);
-  const nextScale = si >= 0 && si + 1 < scales.length ? scales[si + 1] : null;
+  const nextScale = crowdSizes(base).find(s => s > scale);
   action.hidden = !nextScale;
   if (!nextScale) {
     note.textContent = L(`Max crowd reached (${scaleText(scale)}). Trim cost or compare your records.`);
@@ -396,7 +395,7 @@ function showResult() {
   const par = (mine, target, text) => (mine <= target ? "✓ par " : "par ") + text;
   $("rtries").innerHTML = `<div class="kicker">${L("Site records")}</div>` + (r.passed
     ? (r.eff != null ? rec("eff", L("Lowest €/visitor"), fmtPerVisitor(costPerVisitor(r.effCost, base, r.effScale)), `€ ${fmt(r.effCost)} · ${scaleText(r.effScale)}`) : "")
-      + (r.limit ? rec("limit", L("Most people held"), fmt(r.limit.people), `€ ${fmt(r.limit.cost)} · ${scaleText(r.limit.scale)}`)
+      + (r.holds ? rec("limit", L("Most people held"), fmt(r.holds.people), `€ ${fmt(r.holds.cost)} · ${scaleText(r.holds.scale)}`)
         : r.crowd != null ? rec("crowd", L("Biggest crowd"), scaleText(r.crowd), `${fmt(plannedVisitors(base, r.crowd))} ${L("visitors")}`) : "")
       + (r.calm != null ? rec("calm", L("Calmest", "Rustigst"), rhoText(r.calm), par(r.calm, base.par.calm, rhoText(base.par.calm))) : "")
       + rec("best", L("Highest score", "Hoogste score"), fmt(r.best))
@@ -765,7 +764,7 @@ function renderSpark(ev) {
 
 // A record opens the layout (and crowd scale) that set it, as one step you can undo: from the ticket or from the terrain list.
 function openRecord(k) {
-  const saved = k === "limit" ? bestLimit(game.terrain.id).net : recordNet(record(game.terrain.id), k);
+  const saved = k === "limit" ? bestLimit(game.terrain.id) : recordNet(record(game.terrain.id), k);
   const json = typeof saved === "string" ? saved : saved?.net;
   const scale = typeof saved === "object" && saved?.scale ? saved.scale : 1;
   openDesign(json, L(`The design of your "${RECORD_NAMES[k]}" record is back. You can undo this.`, `Het ontwerp van je record "${RECORD_NAMES[k]}" ligt er weer. Ongedaan maken kan.`), scale);

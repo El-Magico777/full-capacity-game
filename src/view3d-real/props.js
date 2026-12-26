@@ -23,7 +23,7 @@ export const M = {
   red: lambert(0xc8261e), yellow: lambert(0xf5c518), coral: lambert(0xff5a3c), green: lambert(0x3fb37f),
   canvas: lambert(0xf4f1e6), wall: made(0xb8aa94, "stone"), roof: made(0x9c9384, "slates"), concrete: made(0xa8a49a, "plaster"),
   seat: lambert(0x7d8590), door: lambert(0x245a94), ballast: lambert(0x8f887b), sleeper: lambert(0x5c5347),
-  train: lambert(0x307775), window: lambert(0xe7d6a5), ambulance: lambert(0xfbfaf4), glass: lambert(0x2e363e),
+  train: lambert(0x307775), window: lambert(0xe7d6a5), glass: lambert(0x2e363e),
   fence: lambert(0x9aa29c, { transparent: true, opacity: 0.5, depthWrite: false }),
   // the models: their colours are in their corners
   model: new THREE.MeshStandardMaterial({ vertexColors: true }),
@@ -975,13 +975,6 @@ export function reeds(random) {
     if (i % 5 === 0) g.add(post(M.sleeper, tip[0], tip[1], tip[2], 0.06, 0.28, 5));
   }
   return g;
-}
-
-// An ambulance, 4.8 m long along x, with a blue light on the roof (its material blinks).
-export function ambulance() {
-  const light = box(new THREE.MeshBasicMaterial({ color: 0x3aa0ff }), 0.4, 2.3, -0.4, 1.0, 2.5, 0.4, false);
-  const g = group(box(M.ambulance, -2.4, 0.3, -1.1, 2.4, 2.3, 1.1), box(M.yellow, -2.42, 1.0, -1.12, 1.0, 1.25, 1.12, false), box(M.red, -1.2, 1.4, -1.12, 0, 1.8, 1.12, false), light);
-  return { group: g, light };
 }
 
 // ---------- the looks a terrain or a place asks for (look, decor and winter in terrains.js) ----------

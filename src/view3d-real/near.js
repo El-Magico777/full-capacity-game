@@ -7,21 +7,24 @@ import { fetchOk, unpacked } from "../view3d/glb.js";
 import { TURN, later, pixels } from "./files.js";
 import { NEAR, SWAY, FADE_CUT, DRESS, FOLIAGE, LEAVES, FIGURE_STENCIL, PEOPLE, TREES, peopleMaps } from "./impostor.js";
 
-const BONES = 22, FRAMES = 144, WARDROBE = [768, 1152], BARK = 512;
+export const BONES = 22;
+const FRAMES = 144, WARDROBE = [768, 1152], BARK = 512;
 // from where on a picture is good enough (m), the last metres of it shared; how many models at most
 const REACH = { people: 34, trees: 52 }, SHARED = { people: 0.88, trees: 0.9 }, MOST = { people: 1600, trees: 70 }, SHARP = 13;
 
-const PERSON_VERTEX = `
-attribute vec4 iA, iB, bone, hold;
-uniform sampler2D uBones; uniform float uClock; uniform vec3 uNear;
-varying vec2 vSheet; varying float vSeed, vHigh, vRest, vFade; flat varying int vKind;${SWAY}
+// adds a share k of the bones in a row to the matrix of a vertex
+export const POSE = `
 void pose(int row, float k, inout vec4 a, inout vec4 b, inout vec4 c) {
   for (int i = 0; i < 4; i++) {
     float w = hold[i] * k; if (w <= 0.0) continue;
     int x = int(bone[i] + 0.5) * 3;
     a += w * texelFetch(uBones, ivec2(x, row), 0); b += w * texelFetch(uBones, ivec2(x + 1, row), 0); c += w * texelFetch(uBones, ivec2(x + 2, row), 0);
   }
-}
+}`;
+const PERSON_VERTEX = `
+attribute vec4 iA, iB, bone, hold;
+uniform sampler2D uBones; uniform float uClock; uniform vec3 uNear;
+varying vec2 vSheet; varying float vSeed, vHigh, vRest, vFade; flat varying int vKind;${SWAY}${POSE}
 vec3 held, heldNormal;
 void person() {
   float size = 0.94 + fract(iB.w * 13.1) * 0.12, at; int first, count;
@@ -58,12 +61,12 @@ void grown() {
   vFade = smoothstep(uNear.x, uNear.y, isOrthographic ? uNear.z : distance(cameraPosition, vec3(iA.x, box.y * iA.z, iA.y)));
 }`;
 // covers a pixel by how far the texture's outline runs through it; leaves stay as large when seen from afar
-const CUT = `
+export const CUT = `
   float edge = clamp((c.a * WIDER - 0.45) / max(fwidth(c.a), 0.01) + 0.5, 0.0, 1.0);
   if (edge < 0.06) discard;
   diffuseColor.a = edge;`;
 
-function material(vertex, main, spot, head, body, uniforms, key, more = {}) {
+export function material(vertex, main, spot, head, body, uniforms, key, more = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, alphaToCoverage: true, side: THREE.DoubleSide, ...more });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
@@ -91,7 +94,7 @@ async function layers(name, w, h, wide, place) {
   return t;
 }
 // The parts of a vertex, which lie one after the other in the file, each as an attribute of its own.
-function split(file, at, count, stride, parts) {
+export function split(file, at, count, stride, parts) {
   const g = new THREE.InstancedBufferGeometry();
   for (const [name, Type, offset, take, size, normalized] of parts) {
     const src = new Type(file, at), step = stride / Type.BYTES_PER_ELEMENT, from = offset / Type.BYTES_PER_ELEMENT, a = new Type(count * size);
@@ -100,6 +103,7 @@ function split(file, at, count, stride, parts) {
   }
   return g;
 }
+export const PERSON_PARTS = [["position", Int16Array, 0, 3, 4, true], ["normal", Int8Array, 8, 3, 4, true], ["uv", Uint16Array, 12, 2, 2, true], ["bone", Uint8Array, 16, 4, 4, false], ["hold", Uint8Array, 20, 4, 4, true]];
 const load = name => Promise.all([
   fetchOk(`assets/real/near_${name}.json`, { retries: 1, timeout: 10000, kind: "json", retryTimeout: false }),
   unpacked(`assets/real/near_${name}.bin.gz`, { retries: 1, timeout: 10000, retryTimeout: false }),
@@ -147,10 +151,11 @@ varying vec2 vSheet; varying float vSeed, vHigh, vRest; flat varying int vKind;`
   lookSpriteAO = 0.8;`, { uBones: { value: t }, uSheets: { value: sheets }, uClock: peopleMaps.uClock, uNear: NEAR.people }, "near-people", FIGURE_STENCIL);
     look.surface(m, "figure");
     people = info.models.map(k => k.lods.map(l => {
-      const g = split(file, l.vertices, l.count, 24, [["position", Int16Array, 0, 3, 4, true], ["normal", Int8Array, 8, 3, 4, true], ["uv", Uint16Array, 12, 2, 2, true], ["bone", Uint8Array, 16, 4, 4, false], ["hold", Uint8Array, 20, 4, 4, true]]);
+      const g = split(file, l.vertices, l.count, 24, PERSON_PARTS);
       g.setIndex(new THREE.BufferAttribute(new Uint16Array(file, l.index, l.indices), 1));
       return part(g, m, 1);
     }));
+    result.models = people.map(lods => lods.map(p => p.mesh.geometry)); result.sheets = sheets;
   }
   async function loadTrees() {
     const [[info, file], bark] = await Promise.all([load("trees"), layers("near_trees", BARK, BARK, BARK, (out, alpha) => { for (let i = 3; i < out.length; i += 4) out[i] = alpha[i - 3]; })]);
@@ -167,8 +172,9 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
       return part(g, m, 0);
     });
   }
-  let asked = false;
-  const ask = () => { if (!asked) { asked = true; later(TURN.near, loadPeople); later(TURN.near, loadTrees); } };
+  let asked = false, askedPeople = false;
+  const askPeople = () => { if (!askedPeople) { askedPeople = true; later(TURN.near, loadPeople); } };
+  const ask = () => { if (!asked) { asked = true; askPeople(); later(TURN.near, loadTrees); } };
   const f = Math.fround, turn = f(97.1), eye = new THREE.Vector3();
   function setNear(near, on, end, shared) { near.value.set(on ? end * shared : 1e-4, on ? end : 2e-4, 1e5); }
   function placePeople(camera) {
@@ -187,7 +193,9 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
     }
     return n;
   }
-  return {
+  const result = {
+    // the shapes of the people and their clothes, for who is drawn by other bones (aid.js); null until they are in
+    models: null, sheets: null, askPeople,
     // the trees of the site that is on the map
     plant(...roots) { forests = []; for (const root of roots) root?.traverse(o => { if (o.userData.forest) forests.push(o.userData.forest); }); },
     get ready() { ask(); return !!people && !!trees; },
@@ -231,4 +239,5 @@ varying vec3 vBark; varying float vShade, vHigh, vOpen, vLeaf, vPick; varying ve
       }
     },
   };
+  return result;
 }

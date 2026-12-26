@@ -1,6 +1,6 @@
 "use strict";
 
-// A challenge in a link: a design on a campaign site and how many people it holds before the evening becomes unsafe.
+// A challenge in a link: a design on a campaign site and how many people it holds: the biggest crowd that passes.
 // There is no server, so the link holds all of it: "<packed data>.<version>". The version stands at the end, so a link
 // that was cut off has none and says so. What the player sees of it is in ui-challenge.js; tools/challenge-check.cjs
 // tests this file in Node.

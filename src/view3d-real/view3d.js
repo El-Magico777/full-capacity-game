@@ -8,13 +8,15 @@ import { peopleMaps } from "./impostor.js";
 import { buildGround, buildNetwork, dispose, surfaces, deckHeight } from "./site.js";
 import { loadFigures } from "./figures.js";
 import { createNear } from "./near.js";
-import { ambulance, M, GLOWS, BUILD_ONLY, TOP_ONLY, screenPicture } from "./props.js";
+import { M, GLOWS, BUILD_ONLY, TOP_ONLY, screenPicture } from "./props.js";
 import { trailDirections, recentTrails } from "../view3d/flow.js";
 import { positionTags, markerFootprint } from "../view3d/signs.js";
 import { createLook } from "./look.js";
 import { fetchRest } from "./files.js";
 import { fitting, createWatch } from "./quality.js";
 import { kitComplete } from "./kit.js";
+import { createAmbulances } from "./ambulance.js";
+import { createAid } from "./aid.js";
 
 const host = document.getElementById("v3"), $ = id => document.getElementById(id);
 host.prepend(renderer.domElement);
@@ -32,10 +34,8 @@ look.setDensity(figures.density);
 for (const b of figures.buckets) look.surface(b.mesh.material, "figure");
 const near = createNear(scene, look, figures);
 
-// The colours of the visitors' clothes, as the figures have them (art/render_visitors.py).
-const CLOTHES = ["#364553", "#f0e2c6", "#b34e46", "#5687a3", "#d7a648", "#788457", "#d4b99e", "#343337", "#94768e", "#cc7454", "#428b83", "#ede9e0"];
-
 // site: the ground and the network together; siteKey counts its builds
+let props = [];   // the footprints of what stands on the ground: middle, direction and half sizes (footprint in site.js)
 let site = null, siteKey = 0, terrain = null, net = null, ev = null;
 // the earlier attempt on the map instead of this evening ({ rec, t }, see ghost in frame), or null
 let held = null;
@@ -207,7 +207,8 @@ const oneOf = { c: 0, state: "" };
 function attemptCrowd() {
   const { moves, t } = held, time = moves ? t : NaN, dt = moves ? t - moves.t : 0;
   recorded(held, bridges, (x, y, h, hd, c, speed, flags, under, i) => {
-    if (flags & REC_DOWN) { down.push({ x, y, h, hd, c }); return; }
+    const lies = aid.has(i, x, y);
+    if (lies) { if (!TWINS) return; stoodBy(moves ? moves.who[i] ||= { c, hd, state: "", walked: 0 } : Object.assign(oneOf, { c, state: "" }), x, y, h, hd, moves ? t : NaN, under); return; }
     let one = oneOf, walked = 0, stands = flags & REC_STAND, walk = stands ? 0.06 : paceOf(speed);
     if (moves) {
       one = moves.who[i] ||= { c, hd, state: "", walked: 0 };
@@ -217,11 +218,13 @@ function attemptCrowd() {
       if (!stands) walk = pose.steps ? Math.max(0.13, pose.walk) : Math.min(0.06, pose.walk);
     }
     if (!figures.visible(x, h, y, 2.8)) return;
+    if (aid.busy) ({ x, y } = aid.aside(x, y));
     figures.add(x, y, h, hd + (moves && !walked ? glance(c, time) : 0), c, walked, walk, 0, under, true);
     one.c = c; one.hd = hd; one.state = stands ? "stand" : "walk";
     const tw = twinsOf(one, x, y, time);
     for (let k = 0; k < TWINS; k++) {
-      const tx = tw[k * 2], ty = tw[k * 2 + 1];
+      let tx = tw[k * 2], ty = tw[k * 2 + 1];
+      if (aid.busy) ({ x: tx, y: ty } = aid.aside(tx, ty));
       figures.add(tx, ty, h && !(flags & REC_LEVEL) ? groundAt(tx, ty, FLAT) : h, hd, twinColor(c, k), walked + 0.4 * (k + 1), walk, 0, under, true);
     }
   });
@@ -233,13 +236,13 @@ let placedFor = [];
 canvas.addEventListener("webglcontextrestored", () => { placedFor = []; });   // the video card lost the map of the crowd
 function placePeople(fraction, shows, extra) {
   eye.updateMatrixWorld();
-  const shot = extra.spot?.shot, now = [ev, ev.t, ev.queues, fraction, extra.crowd, shot, held?.rec, held?.t, extra.ghost?.rec, extra.ghost?.t, !!extra.trails, site, TWINS,
+  const shot = extra.spot?.shot, now = [ev, ev.t, ev.queues, fraction, extra.crowd, shot, held?.rec, held?.t, extra.ghost?.rec, extra.ghost?.t, !!extra.trails, site, TWINS, aid.loaded, !!near.models,
     ...eye.projectionMatrix.elements, ...eye.matrixWorld.elements];
   if (!held?.moves && now.length === placedFor.length && now.every((v, i) => v === placedFor[i])) return;
   placedFor = now;
   figures.begin(eye);
-  down.length = upset.length = 0;
-  if (shot || !extra.crowd) { if (shot) still(shot); figures.end(); return; }
+  upset.length = 0;
+  if (shot || !extra.crowd) { if (shot) still(shot); figures.end(); aid.clear(); aid.draw(eye, view.h / 2); return; }
   const crowd = held ? NOBODY : ev;
   const time = ev.t - (1 - fraction) * STEP, beat = time * 1.7, live = new Set();
   for (const q of ev.places.values()) if (q.kind === "stage" && hasShow(q, shows)) live.add(q.id);
@@ -247,7 +250,7 @@ function placePeople(fraction, shows, extra) {
   const angry = p => (ev.hot.get(cell2(p.x, p.y) + p.level * 500000) || 0) >= 8 || recent.some(i => dist(p.x, p.y, i.x, i.y) < 8);
   // now and then an angry fist goes up
   const fist = (p, isAngry) => isAngry && Math.sin(time * 5 + p.c * 40) > 0.2 && (p.c * 7) % 1 < 0.5 ? 1 : 0;
-  const lift = site.pitches.length > 0, hasCovers = site.covers.length > 0;
+  const fell = crowd.incidents?.length > 0, lift = site.pitches.length > 0, hasCovers = site.covers.length > 0;
   const cityLines = extra.trails && terrain.ground === "city" && terrain.walls?.length;
   const moving = (p, isAngry = false) => {
     const dx = p.x - p.prevX, dy = p.y - p.prevY, rest = 1 - fraction, travel = Math.hypot(dx, dy);
@@ -267,6 +270,7 @@ function placePeople(fraction, shows, extra) {
       }
     }
     const under = p.level === 2 || (hasCovers && covered(x, y));
+    if (aid.busy) ({ x, y } = aid.aside(x, y));
     const h = under ? 0 : approachHeight || elevation(p, x, y);
     if (!figures.visible(x, h, y, 2.8)) return;
     const up = fist(p, isAngry), pose = poseOf(p, hd, walk, time), rests = pose.steps ? 0 : 1 - Math.min(1, pose.walk * 5);
@@ -275,7 +279,9 @@ function placePeople(fraction, shows, extra) {
     figures.add(x, y, h, rests ? hd + rests * glance(p.c, time) : hd, p.c, walked, up ? 0 : walk, up, under, true, reveal);
     const tw = twinsOf(p, x, y, time, hd), { colors } = pose;
     for (let k = 0; k < TWINS; k++) {
-      const tx = tw[k * 2], ty = tw[k * 2 + 1], c = colors[k];
+      let tx = tw[k * 2], ty = tw[k * 2 + 1];
+      const c = colors[k];
+      if (aid.busy) ({ x: tx, y: ty } = aid.aside(tx, ty));
       figures.add(tx, ty, lift && !p.level ? elevation(p, tx, ty) : h, rests ? hd + rests * glance(c, time) : hd, c, walked + 0.4 * (k + 1), walk, 0, under, true, reveal);
     }
   };
@@ -288,6 +294,7 @@ function placePeople(fraction, shows, extra) {
       put(x, y, lift ? elevation(p, x, y) : 0, p.hd, twinColor(p.c, k));
     }
   };
+  onTheGround(time);
   if (held) attemptCrowd(); else if (extra.ghost) ghosts(extra.ghost);
   approaching(time, crowd.queues);
   if (crowd.standing.length) {
@@ -300,7 +307,10 @@ function placePeople(fraction, shows, extra) {
   }
   for (const p of crowd.serving) if (ev.places.get(p.q).kind !== "toilet" || dist(p.x, p.y, p.tx, p.ty) > 0.3) moving(p);
   for (const p of crowd.people) {
-    if (p.down) { down.push(p); continue; }
+    if (fell && aid.has(p, p.x - (p.x - p.prevX) * (1 - fraction), p.y - (p.y - p.prevY) * (1 - fraction))) {
+      stoodBy(p, p.x, p.y, elevation(p), p.hd, time, p.level === 2 || (hasCovers && covered(p.x, p.y)));
+      continue;
+    }
     const isAngry = trouble && p.state !== "queue" && angry(p);
     if (isAngry) upset.push(p);
     moving(p, isAngry);
@@ -333,8 +343,39 @@ function placePeople(fraction, shows, extra) {
   const game = ev.pitches.length && shows.find(s => s.color === ev.pitches[0].color);
   if (game) match(ev.pitches[0].stage, time - game.t0 * 60);
   figures.end();
+  aid.draw(eye, view.h / 2);
 }
-const down = [], upset = [];
+const upset = [];
+// Who fainted by now, in this evening or in the attempt on the map, and the first aid workers: before the crowd, which
+// makes way for them (aid.js).
+function onTheGround(time) {
+  const list = [], bridge = p => p.level === 1 && p.path?.span ? Math.atan2(p.path.span.b.y - p.path.span.a.y, p.path.span.b.x - p.path.span.a.x) : null;
+  if (held) {
+    if (held.rec.incidents.some(i => i.t <= held.t)) recordedCrowd(held.rec, held.t, (i, x, y, hd, flags) => { if (flags & REC_DOWN) list.push([i, x, y, hd, held.rec.seed[i], null, (flags & REC_LEVEL) === 1]); });
+    aid.begin(held.moves || held.rec, held.t, !!held.moves, list, () => []);
+  } else {
+    if (ev.incidents.length) for (const p of ev.people) if (p.down) list.push([p, p.x, p.y, p.hd, p.c, bridge(p), p.level === 1]);
+    if (ev.hot.size) near.askPeople();   // someone may faint within a minute: their model has to be there by then
+    aid.begin(ev, time, true, list, ambulanceStop);
+  }
+  aid.help(held ? NOBODY.aid : ev.aid, ev.incidents, ev.t, time, held ? NOBODY.medics : ev.medics);
+}
+// Where an ambulance stands or will stop for who fainted at x, y, and the last metres on its way there: [x, y, heading].
+function ambulanceStop(x, y) {
+  const here = ev.medics.find(m => m.state === "load" && dist(m.x, m.y, x, y) < 20), i = ev.incidents.findLast(i => !i.aid && dist(i.x, i.y, x, y) < 8);
+  if (here) return [[here.x, here.y, here.hd]];
+  if (!i) return [];
+  const r = ambulanceRoute({ net: ev.net, places: ev.places, adj: adjacency(ev.net) }, i);
+  return [0, 3, 6].map(back => alongRoute(r, Math.max(0, r.stop - back)));
+}
+// The others who go with a visitor on the ground stay with them.
+function stoodBy(p, x, y, h, hd, time, under) {
+  const tw = twinsOf(p, x, y, time, hd);
+  for (let k = 0; k < TWINS; k++) {
+    const to = aid.aside(tw[k * 2], tw[k * 2 + 1]), c = twinColor(p.c, k);
+    figures.add(to.x, to.y, h, Math.atan2(y - to.y, x - to.x), c, 0, 0.06, 0, under, false);
+  }
+}
 // The crowd as it stood at one moment of the evening (a spot's shot, see lookAtSpot in ui-result.js): x, y and seed in turn,
 // each with the people they stand for.
 const stillTwin = { c: 0, hd: 0 };
@@ -379,22 +420,12 @@ function ring(i) {
   }
   return rings[i];
 }
-// the fainted lie on the ground with stars round their heads; first-aiders in hi-vis kneel or run beside them
-const lying = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 1.2, 4, 8).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial(), 200);
-const stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color: 0xf2c230 }), 600);
-const medics = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.25, 1.1, 4, 8).translate(0, 0.8, 0), new THREE.MeshStandardMaterial({ color: 0xdfe83a, emissive: 0x3a3c10 }), 200);
-for (const m of [lying, stars, medics]) { m.frustumCulled = false; m.castShadow = true; dynamic.add(m); }
-const ambulances = [];
-const clothes = CLOTHES.map(c => new THREE.Color(c)), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
-// Draws the first n instances of an instanced mesh, and sends only those to the GPU.
-function upload(mesh, n) {
-  mesh.count = n;
-  for (const [a, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, n * size); a.needsUpdate = n > 0; }
-}
+const ambulances = createAmbulances(dynamic, look);
+const V = new THREE.Vector3();
 // extra: see frame; danger: the countdown rings; busy: the spot to ring and number now (see showBusiest in ui-evening.js),
 // or none; wrong: where the last attempt went wrong, or none
-function happenings(extra, danger, busy, wrong) {
-  const time = extra.spot?.t ?? ev.t, onTrails = !!extra.trails, crowd = held ? NOBODY : ev;
+function happenings(extra, danger, busy, wrong, fraction = 1) {
+  const onTrails = !!extra.trails, crowd = held ? NOBODY : ev;
   // a countdown ring per dangerous spot, none within 8 m of another
   const spots = [];
   if (danger) for (const [key, s] of [...ev.hot].filter(([, s]) => s >= 8).sort((a, b) => b[1] - a[1])) {
@@ -451,38 +482,14 @@ function happenings(extra, danger, busy, wrong) {
       }
     }
   }
-  // the fainted
-  let s = 0;
-  down.forEach((p, i) => {
-    if (i >= lying.instanceMatrix.count) return;
-    const h = p.h ?? elevation(p);
-    lying.setMatrixAt(i, M4.compose(V.set(p.x, h + 0.22, p.y), Q.setFromAxisAngle(UP, -p.hd), S1)); lying.setColorAt(i, clothes[Math.min(CLOTHES.length - 1, Math.floor(p.c * CLOTHES.length))]);
-    for (let k = 0; k < 3 && s < stars.instanceMatrix.count; k++, s++) { const a = time * 3 + k * 2.1 + p.c * 6; stars.setMatrixAt(s, M4.makeTranslation(p.x + Math.cos(a) * 0.5, h + 0.75, p.y + Math.sin(a) * 0.5)); }
-  });
-  upload(lying, Math.min(down.length, lying.instanceMatrix.count)); upload(stars, s);
-  // first-aiders: two by two
-  let m = 0;
-  for (const a of crowd.aid) for (const k of [-1, 1]) {
-    if (m >= medics.instanceMatrix.count) break;
-    const bob = a.state === "treat" ? 0 : Math.abs(Math.sin(time * 9 + k)) * 0.15;
-    medics.setMatrixAt(m++, M4.makeTranslation(a.x + k * 0.55 * Math.sin(a.hd), groundAt(a.x, a.y) + bob, a.y - k * 0.55 * Math.cos(a.hd)));
-  }
-  upload(medics, m);
-  // ambulances, blue light flashing
-  crowd.medics.forEach((md, i) => {
-    if (!ambulances[i]) { ambulances[i] = ambulance(); dynamic.add(ambulances[i].group); }
-    const a = ambulances[i];
-    a.group.visible = true; a.group.position.set(md.x, 0, md.y); a.group.rotation.y = -md.hd;
-    a.light.material.color.set(Math.floor(time * 4) % 2 ? 0x3aa0ff : 0xb9dcff);
-  });
-  for (let i = crowd.medics.length; i < ambulances.length; i++) ambulances[i].group.visible = false;
+  ambulances.update(crowd.medics, ev.t, ev.t - (1 - fraction) * STEP, clock ?? performance.now() / 1000, look.lit.uLookNight.value, groundAt);
   // a toilet door turns red while its cabin is taken
   for (const { doors, free } of site.doors.values()) doors.forEach((d, i) => { d.material = free[i]; });
   for (const p of crowd.serving) {
     const place = ev.places.get(p.q), set = place.kind === "toilet" && site.doors.get(p.q);
     if (set && dist(p.x, p.y, p.tx, p.ty) <= 0.3 && set.doors[p.slot]) set.doors[p.slot].material = taken;
   }
-  if (site.train) site.train.visible = time / 60 < terrain.train.at;
+  if (site.train) site.train.visible = (extra.spot?.t ?? ev.t) / 60 < terrain.train.at;
   ball.visible = ev.pitches.length > 0 && activeShows().some(s => s.color === ev.pitches[0].color);
 }
 const taken = new THREE.MeshStandardMaterial({ color: 0xc81e1e });
@@ -625,7 +632,7 @@ function layoutSigns(arrows = [], markers = []) {
   }
 }
 // The labels of the evening; behind the result only the places and, for Path use, how often each busy path was walked.
-function labels(extra, watching) {
+function labels(extra, watching, fraction) {
   tagCount = 0;
   const evening = extra.mode === "evening", waits = [];
   if (evening && !watching && !held) {
@@ -663,7 +670,7 @@ function labels(extra, watching) {
     }
   }
   said.length = 0;
-  happenings(extra, evening && !watching && !held, !watching && extra.busy, !watching && extra.wrong);
+  happenings(extra, evening && !watching && !held, !watching && extra.busy, !watching && extra.wrong, fraction);
   if (evening && !held) bubbles();
   layoutSigns(watching ? [] : flowArrows(extra), watching ? [] : activeMarkers(extra));
   for (let i = tagCount; i < tagPool.length; i++) tagPool[i].hidden = true;
@@ -718,6 +725,11 @@ function bubbles() {
 // ---------- over the evening and its result: walking lines, the darkened view, where it went wrong, path use ----------
 const overlays = new THREE.Group();   // shown with the evening, not while building
 scene.add(overlays);
+const aid = createAid(dynamic, overlays, look, near, {
+  open: (x, y) => !inBuilding(terrain, x, y, 0.1) && (!inWater(terrain, x, y, 0) || groundAt(x, y) > 0.05),
+  propsNear: (x, y) => props.filter(m => Math.hypot(m[0] - x, m[1] - y) < 4 + Math.hypot(m[4], m[5])),
+  heightAt: (x, y, deck = true) => { const h = groundAt(x, y, deck ? bridges : FLAT); return deck && h ? h + 0.05 : h; },
+});
 // A layer over the whole view in one colour, with a clear patch round a spot when it has one (spot: x, y in device
 // pixels from the bottom left, and a radius; none when the radius is below 0).
 function screenLayer(color, alpha, order) {
@@ -1252,6 +1264,7 @@ function lay(d) {
   laid = d; d.network.root.visible = true;
   ({ net, site, bridges } = d);
   look.setLights([...base.lights, ...d.network.lights]); look.setGround([...base.marks, ...d.network.marks]);
+  props = [...base.marks, ...d.network.marks].filter(m => m[7] && !m[8] && !m[9] && !m[10]);
   look.setScreens(d.network.screens).forEach((wall, i) => { d.network.screens[i].wall = wall; });
   near.plant(base.root, d.network.root);
 }
@@ -1568,7 +1581,7 @@ function shoot({ rec, t, moves, clock: at, ...from }) {
   // a phone out of doors shows less in the dark than the screen the game is played on
   renderer.toneMappingExposure *= 1.1 + 0.6 * nightfall;
   figures.setShadows(!look.staticShadow);
-  for (const m of [lying, stars, ball]) m.castShadow = !look.staticShadow;
+  ball.castShadow = aid.shadows = !look.staticShadow;
   look.movingShadows = !look.staticShadow;
   if (look.movingShadows) look.redrawShadow();
   near.update(eye, true, 0, true);
@@ -1602,7 +1615,7 @@ export default {
     if (own) lay(own);
     above = true; topKey = ""; drag = cam.follow = cam.fly = pilotHome = null;
     showMode();
-    look.movingShadows = false;
+    look.movingShadows = false; look.flashes = [];
     dynamic.visible = drops.visible = marker.visible = overlays.visible = false; groundMarks.visible = true;
     placedFor = []; figures.begin(overhead); figures.end();
   },
@@ -1704,14 +1717,15 @@ export default {
       if (map) focusView(cam.target.x, cam.target.z, cam.dist, cam.pitch);
     }
     placePeople(fraction, shows, extra);
-    labels(extra, watching);
+    labels(extra, watching, fraction);
     walkingLines(extra.trails, extra.paused); failMark(extra.fail); pathUse(extra.usage); shadeOver(extra.mode === "result", extra.spot);
     precipitation(light(minute, shows), real);
     // under the moon the shadow is drawn once, so what moves casts none then
     const still = look.staticShadow;
     figures.setShadows(QUALITY[quality].figureShadows && !still);
-    for (const m of [lying, stars, medics, ball, ...ambulances.map(a => a.group.children[0])]) m.castShadow = !still;
-    look.movingShadows = QUALITY[quality].figureShadows && figures.drawn[0] > 0;
+    for (const m of [ball, ...ambulances.casters]) m.castShadow = !still;
+    aid.shadows = !still;
+    look.movingShadows = QUALITY[quality].figureShadows && (figures.drawn[0] > 0 || ambulances.count > 0 || aid.count > 0);
     if (!canDraw()) return;
     near.update(eye, quality === "high", map?.S || 0);
     look.update(real);

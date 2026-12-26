@@ -147,16 +147,15 @@ function testEvening({ terrain, net, heads, labels }) {
   let told = performance.now();
   while (!ev.done && !ev.failed && !missedField(ev)) {
     stepEvening(ev);
-    for (const i of ev.incidents) if (!i.cause) i.cause = diagnose(ev, i);
+    noteCause(ev);
     if (performance.now() - told > 100) { told = performance.now(); postMessage({ t: ev.t }); }
   }
   postMessage({ t: ev.t, over: true, broke: breakOf(ev) });
 }
-// What makes that a design does not hold a crowd, with the moment and the spot, or null when it holds. A site breaks when
-// people faint and no first aid gets there in time, when a field is full, when people are still on site at the end, and when
-// too few are in time for an act or the train. The points do not count.
+// What makes that a design does not hold a crowd, with the moment and the spot, or null when it holds. It holds a crowd when
+// the player passes with it (eveningPassed): the number is an invitation to play that crowd, so nothing else may count.
 //   why  "unsafe" (with rho and cause of the incident; cause.shared holds numbers of flows), "field", "stuck" (n people, of
-//        whom `waiting` at `place` when it is a queue), "act" or "train"
+//        whom `waiting` at `place` when it is a queue), "act", "train" or "points" (tooSlow)
 function breakOf(ev) {
   const { train } = ev.terrain, field = missedField(ev), act = missedAct(ev);
   const at = (why, id, more) => { const { x, y } = ev.places.get(id); return { why, t: ev.t, x, y, place: id, ...more }; };
@@ -165,7 +164,14 @@ function breakOf(ev) {
   if (ev.stuck) { const { t, x, y, n, place, waiting } = ev.stuck; return { why: "stuck", t, x, y, n, place, waiting }; }
   if (act) return at("act", act.flow.to, { t: act.flow.target.at * 60 });
   if (train && ev.boarded < train.minimum) return at("train", train.gate);
-  return null;
+  return eveningPassed(ev) ? null : tooSlow(ev);
+}
+// Safe, but short of the goal, which grows with the crowd. route is the number of the flow that lost the most points. The spot
+// is the longest line it stood in (place) when it lost most of its time in lines, else the busiest one of the evening (cause).
+function tooSlow(ev) {
+  const loss = r => r.spawned * POINTS_PER_PERSON - r.points, worst = ev.routes.reduce((a, b) => loss(b) > loss(a) ? b : a);
+  const inLine = worst.queuePeak && worst.lost[0] === Math.max(...worst.lost), { t, x, y, place, cause } = inLine ? worst.queuePeak : ev.peak;
+  return { why: "points", t, x, y, place, cause, route: ev.routes.indexOf(worst), score: eveningScore(ev), goal: ev.terrain.goal };
 }
 
 self.onmessage = async ({ data }) => {

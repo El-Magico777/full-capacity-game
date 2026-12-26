@@ -50,7 +50,7 @@ import { EffectComposer } from "../../vendor/addons/postprocessing/EffectCompose
 import { RenderPass } from "../../vendor/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "../../vendor/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "../../vendor/addons/postprocessing/OutputPass.js";
-import { createLamps, LAMP_GLSL } from "./lamps.js";
+import { createLamps, LAMP_GLSL, SHOWS } from "./lamps.js";
 import { GROUND_GLSL, groundTextures, needsScan } from "./ground.js";
 import { AirPass } from "./air.js";
 import { setLeaves } from "./impostor.js";
@@ -971,7 +971,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
   // piece from close by. It is drawn again only when that piece or the light moves, or while figures move near by.
   let shadowKey = "", shadowTick = 0, lightsGen = 0, lightsKey = "";
   const ray = new THREE.Vector3(), focus = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), scale = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), col = new THREE.Color();
-  const look = { setDensity(d) { density = d; }, lit: litUniforms, movingShadows: false, staticShadow: false, setSite, setTime, setQuality, setCamera, compile, redrawShadow() { shadowKey = ""; }, update, render, adopt, surface, setLights, setGround, setWater, addStage, setScreens, addGlow };
+  const look = { flashes: [], setDensity(d) { density = d; }, lit: litUniforms, movingShadows: false, staticShadow: false, setSite, setTime, setQuality, setCamera, compile, redrawShadow() { shadowKey = ""; }, update, render, adopt, surface, setLights, setGround, setWater, addStage, setScreens, addGlow };
   function setCamera(c) {
     camera = c; shadowKey = "";
     if (renderPass) renderPass.camera = c;
@@ -1087,6 +1087,15 @@ export function createLook(renderer, scene, camera, quality = "high") {
       litUniforms.uShowPos.value[i].set(s.x + s.fx * 0.4, 5.4, s.z + s.fz * 0.4, 1); litUniforms.uShowDir.value[i].set(s.fx * (s.front + 7) / l, -4.4 / l, s.fz * (s.front + 7) / l, 0.3);
       litUniforms.uShowColor.value[i].copy(s.wash).multiplyScalar(330 * k * flicker); litUniforms.uShowCount.value = i + 1;
     }
+    // the ambulances of this frame: their lights fall on what is round them (color, power; aim and wide make it a cone), and
+    // a lamp that flashes glows by day as well
+    for (const f of look.flashes) {
+      if (f.halo && nh < halos.instanceMatrix.count) { halos.setMatrixAt(nh, m4.makeScale(f.halo, f.halo, f.halo).setPosition(f.x, f.y, f.z)); halos.setColorAt(nh++, col.copy(f.color).multiplyScalar(f.glow)); }
+      const i = litUniforms.uShowCount.value;
+      if (!f.power || night <= 0 || i >= SHOWS) continue;
+      litUniforms.uShowPos.value[i].set(f.x, f.y, f.z, 1); litUniforms.uShowDir.value[i].set(...(f.aim || [0, -1, 0]), f.wide ?? -2);
+      litUniforms.uShowColor.value[i].copy(f.color).multiplyScalar(f.power * night); litUniforms.uShowCount.value = i + 1;
+    }
     lamps.sendShows();
     // only the part in use goes to the GPU: the buffers hold room for thousands
     for (const [mesh, n] of [[pools, np], [beams, nb], [halos, nh]]) {
@@ -1095,7 +1104,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     }
     reaches.clearUpdateRanges(); reaches.addUpdateRange(0, np); reaches.needsUpdate = np > 0;
   }
-  let mapLit = true;
+  let mapLit = true, flashed = false;
   // at: the clock of a clip, instead of dt more
   function update(dt, at = time + dt) {
     renderer.info.reset();
@@ -1105,7 +1114,8 @@ export function createLook(renderer, scene, camera, quality = "high") {
     if (!groundDrawn) drawGround();
     if (shadowsDue && night > 0) { shadowsDue = false; lamps.bakeShadows(scene, lightCam, Q.post ? 4096 : 2048); }
     if (density?.userData.due) { density.userData.due = false; drawMap(densityMap, density, true); }
-    const animated = stages.some(s => s.shown > 0.001);
+    const flashes = look.flashes.length > 0, animated = stages.some(s => s.shown > 0.001) || flashes || flashed;   // and once more without them
+    flashed = flashes;
     const lk = animated ? "" : lightsGen + ":" + night.toFixed(3);
     if (!lk || lk !== lightsKey) {
       lightsKey = lk;

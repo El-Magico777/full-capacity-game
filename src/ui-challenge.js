@@ -190,7 +190,7 @@ function showChallengeTicket(passed) {
 
 // ---------- After a limit test ----------
 // What the browser keeps of the challenge itself: "open" once the player did a limit test or gave up, so the sender's design
-// is no longer a secret; "own", the player's design while the sender's lies on the site; and "holds", whether the sender's
+// is no longer a secret; "own", the player's design while the sender's lies on the site; and "passes", whether the sender's
 // design still holds its number in this version of the game.
 const challengeKey = what => `cc2-challenge-${challenge.key}-${what}`, challengeNote = what => store.get(challengeKey(what), null);
 
@@ -218,12 +218,12 @@ function showChallengeActs(result) {
 // The number in the link was true in the version of the game it was made in. Play that one evening again, out of sight,
 // and say so when the design no longer holds it.
 async function checkSender(c) {
-  if (challengeNote("holds") === null) {
+  if (challengeNote("passes") === null) {
     const holds = c.people === crowdPeople(siteOf(c), c.scale) && await holdsAt(siteOf(c), c.net, c.scale).catch(() => null);
     if (challenge !== c || holds === null) return;
-    store.set(challengeKey("holds"), holds);
+    store.set(challengeKey("passes"), holds);
   }
-  if (!challengeNote("holds")) $("cresult").textContent += " " + L(`In this version of the game ${whose(c)} does not hold ${fmt(c.people)} people.`);
+  if (!challengeNote("passes")) $("cresult").textContent += " " + L(`In this version of the game ${whose(c)} does not hold ${fmt(c.people)} people.`);
 }
 
 // Lay the sender's design on the site, or the player's own back. Either is a step to undo.

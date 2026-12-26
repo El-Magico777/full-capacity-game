@@ -2,7 +2,7 @@
 // and where something stands between a lamp and the ground (the visibility map, drawn once when the site changes).
 import * as THREE from "../../vendor/three.module.min.js";
 
-export const CELL = 4, PER_CELL = 8, SHOWS = 16;
+export const CELL = 4, PER_CELL = 8, SHOWS = 24;   // 16 for the shows, the rest for the ambulances
 const POWER = 185;     // what a lamp of strength 1 gives
 
 export const LAMP_GLSL = `

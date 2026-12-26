@@ -177,7 +177,7 @@ const openTab = tabs => tabs.find(g => g[1].includes(game.tool))[1];
 // picked: the tool last used in each tab, which a click on the tab brings back
 const game = { terrain: null, index: 0, mode: "intro", tool: "narrow", picked: { [TOOL_GROUPS[0][0]]: "narrow" }, shape: "recht", undo: [], redo: [],
   drag: null, pan: null, keys: new Set(), hover: null, openCount: -1, ev: null, speed: 2, paused: false, acc: 0, last: 0,
-  toastTimer: 0, hints: 0, seek: null, scrub: false, gen: 0, sel: null, peaks: null, busy: [], crowdScale: 1,
+  toastTimer: 0, hints: 0, seek: null, scrub: false, gen: 0, sel: null, peaks: null, busy: [], crowdScale: 1, holds: 0,
   // turn: how the player turned the big screen in hand (0 to 3), or null while it turns by itself
   turn: null,
   // part: the part of the evening being tried by itself, or null; weak: the part where the last evening went wrong;
@@ -225,13 +225,16 @@ const plannedVisitors = (t, scale = 1) => Math.round(plannedSimVisitors(t, scale
 const costPerVisitor = (cost, t, scale = game.crowdScale) => cost / Math.max(1, plannedVisitors(t, scale));
 // The biggest crowd a computer can still work out.
 const crowdFits = (t, s) => s === 1 || (plannedVisitors(t, s) <= 50000 && plannedSimLegs(t, s) <= 25000);
+// The crowds to choose from: the fixed steps, the one the last limit test ended on (game.holds) and the one chosen now.
 function crowdScalesFor(t) {
   if (!t || t.custom || t.week) return [1];
-  return CROWD_STEPS.filter(s => crowdFits(t, s));
+  const steps = CROWD_STEPS.filter(s => crowdFits(t, s)), own = t.id === game.terrain?.id ? [game.holds, game.crowdScale] : [];
+  return [...new Set([...steps, ...own.filter(Boolean)])].sort((a, b) => a - b);
 }
+// A limit test can end on every 5% up to the last step, so a record may be set there too.
 function clampCrowdScale(t, scale) {
-  const allowed = crowdScalesFor(t);
-  return allowed.includes(scale) ? scale : allowed.reduce((best, s) => Math.abs(s - scale) < Math.abs(best - scale) ? s : best, 1);
+  const allowed = crowdScalesFor(t), tested = !t.custom && !t.week && scale > 1 && scale < Math.max(...allowed) && Math.round(scale * 100) % 5 === 0;
+  return tested || allowed.includes(scale) ? scale : allowed.reduce((best, s) => Math.abs(s - scale) < Math.abs(best - scale) ? s : best, 1);
 }
 const givenCache = new WeakMap();
 function givenValue(t) {
@@ -382,7 +385,7 @@ function easyDraft(t, paths = t.easyStart.paths) {
 // the site opens apart from the player's own game on it.
 function openTerrain(i, t = TERRAINS[i], from = null) {
   setChallenge(from);
-  game.index = i; game.terrain = t; game.crowdScale = 1; game.tested = !t.custom && !!bestLimit(t.id);
+  game.index = i; game.terrain = t; game.crowdScale = 1; game.holds = 0; game.tested = !t.custom && !!bestLimit(t.id);
   useHeads(t.heads || 2);
   document.body.classList.toggle("custom", !!t.custom);
   const saved = loadNetwork(t, store.get(netKey(), null));
