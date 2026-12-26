@@ -1,5 +1,7 @@
 # Full Capacity
 
+[![Watch the trailer (58 seconds)](docs/trailer.jpg)](https://el-magico777.github.io/full-capacity-game/docs/trailer.mp4)
+
 A browser game about crowds: build the paths, junctions and queues of an event site, then see whether the evening stays safe.
 
 Play it at https://el-magico777.github.io/full-capacity-game/
