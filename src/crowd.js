@@ -1135,7 +1135,7 @@ function visitorMix(terrain) {
       return { pair: .06, relaxed: .08, hurried: .16, unfamiliar: .18 };
     case "stadion": case "dubbele-wissel": case "protest":
       return { pair: .18, relaxed: .06, hurried: .14, unfamiliar: .08 };
-    case "het-voorplein": case "de-pendel": case "stadsloop": case "de-sluiproute": case "grachtengordel":
+    case "de-pendel": case "stadsloop": case "de-sluiproute": case "grachtengordel":
       return { pair: .08, relaxed: .06, hurried: .20, unfamiliar: .12 };
     default:
       // Only campaign sites have a chapter. Keep synthetic capacity tests neutral.

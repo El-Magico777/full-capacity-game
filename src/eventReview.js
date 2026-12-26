@@ -12,11 +12,8 @@ function designLesson(ev) {
   if (id === "eerste-avond" && net.extra.eten > (net.free.extra.eten || 0) && ev.adj.get("eten")?.length > 1) {
     return L("More counters kept the queue at Fries stand short, so walkers got past it. A side path for the queue works too: then the queue stands out of the way.", "Met extra balies bleef de rij bij de frietkraam kort. Op een eigen zijpad houdt de rij ook de doorgang vrij.");
   }
-  if (id === "het-voorplein" && (net.extra.arena || 0) - (net.free.extra.arena || 0) === 1 && edges.some(e => !e.given)) {
-    return L("One extra scanner was enough, because your path kept the people for the metro out of the queue. A second scanner costs € 900 more and empties the queue sooner.", "Eén extra scanner volstond. Vergelijk de wachttijd bij de controle met de vertraging op weg naar Metro.");
-  }
-  if (id === "het-voorplein" && !edges.some(e => !e.given) && edges.some(e => e.kind === "wide")) {
-    return L("Widening the shared path let passengers for Metro walk past the ticket queue. A direct path from Station to Metro costs less and keeps them out of the queue altogether.", "Het brede pad gaf overstappers naar Metro ruimte naast de rij voor de controle. Een rechtstreekse route van Station naar Metro kan die drukte ook vermijden.");
+  if (id === "oude-straat" && edges.filter(e => !e.given && spansX(e, 76)).length > 1) {
+    return L("Both crowds got a route around the houses. One route for the largest crowd is enough here, and it costs half.");
   }
   if (id === "de-bui" && net.toilets.filter(t => t.kind === "shelter").length > 2 && exits < 4) {
     return L("Some of your tents shared an opening in the fence. That saves € 1,500 per opening. An opening for each tent gets the crowd under cover a little sooner.", "Enkele tenten deelden een opening in het hek. Dat bespaart € 1.500 per opening. Een eigen opening per tent brengt het publiek iets sneller onder dak.");
