@@ -18,7 +18,13 @@ const maxZoom = () => Math.max(4, view.f / 5 / view.S0);
 const DESKTOP = matchMedia("(min-width: 1280px)"), PHONE = matchMedia("(max-width: 699px), (max-height: 499px)"), UPRIGHT = matchMedia("(max-width: 699px) and (orientation: portrait)");
 const ROUTE_SPACE = 340 + 36 + 12;   // route card, edge scrolling strip and gap on the map side
 const docked = () => DESKTOP.matches && game.mode !== "evening" && $("routes").open;
-const room = () => ({ l: 0, r: document.body.dataset.mode === "builder" ? 300 : docked() ? ROUTE_SPACE : 0, t: PHONE.matches ? 48 : 52, b: UPRIGHT.matches ? 104 : PHONE.matches ? 60 : 88 });
+const routesFolded = () => store.get("cc2-fold", true);
+const room = () => ({
+  l: 0, r: game.mode === "builder" ? 300 : docked() ? ROUTE_SPACE : 0,
+  t: PHONE.matches ? 48 : 52,
+  // The open chooser sits 12 px above the toolbar and is 148 px high.
+  b: UPRIGHT.matches ? 104 : PHONE.matches ? 60 : game.mode === "build" && !$("tools").classList.contains("folded") ? 248 : 88,
+});
 const freeW = () => innerWidth - room().l - room().r, freeH = () => innerHeight - room().t - room().b;
 const midX = () => room().l + freeW() / 2;
 const midY = () => room().t + freeH() / 2;
@@ -44,7 +50,7 @@ const homeYaw = () => UPRIGHT.matches && W > H ? Math.PI * 3 / 2 : 0;
 // the near edge is the widest, and the terrain from far to near edge is as high as the page height says.
 function fitView() {
   // Keep the overview scale stable when the route card folds away for playback.
-  const width = game.mode === "evening" && DESKTOP.matches && !store.get("cc2-fold", false) ? innerWidth - ROUTE_SPACE : freeW();
+  const width = game.mode === "evening" && DESKTOP.matches && !routesFolded() ? innerWidth - ROUTE_SPACE : freeW();
   const f = freeH() / 2 / Math.tan(FOV / 2), cp = Math.cos(FAR), sp = Math.sin(FAR), w = width * 0.94, h = freeH() * 0.94;
   const [across, deep] = homeYaw() ? [H, W] : [W, H];
   const fits = d => across * f / (d - deep / 2 * cp) <= w && f * sp * (deep / 2 / (d - deep / 2 * cp) + deep / 2 / (d + deep / 2 * cp)) <= h;

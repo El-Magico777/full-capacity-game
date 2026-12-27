@@ -229,6 +229,7 @@ function renderPanels() {
   } else {
     if (!base.custom && walkingCrowd() > 1) set($("lvl"), "textContent", `${L("Site", "Terrein")} ${game.index + 1} · ${scaleText(walkingCrowd())} ${L("crowd")}`);
     set($("pause"), "ariaLabel", game.paused ? L("Resume", "Verder") : L("Pause", "Pauze"));
+    set($("pause"), "title", game.paused ? L("Resume (space)") : L("Pause (space)"));
     if (!$("routes").open) return;
   }
 
@@ -280,7 +281,11 @@ function renderPanels() {
   const rows = !lean || n === [...groups.values()].flat().length ? groupRows(sorted) : groupRows(only(true))
     + (n ? `<button type="button" class="done" aria-expanded="${routeView.done}">${L(`${n} connected`, `${n} verbonden`)}</button>` + (routeView.done ? groupRows(linked) : "") : "");
   const todo = [...lines.values()].filter(waves => open.has(waves[0])).length;
-  set($("rhead").firstElementChild, "textContent", activePhase || routeView.place ? L("Site routes", "Alle routes") : L("Routes"));
+  set($("routeTitle"), "textContent", activePhase || routeView.place ? L("Site routes", "Alle routes") : L("Routes"));
+  $("rsum").dataset.count = ev ? String(lines.size) : `${lines.size - todo} / ${lines.size}`;
+  // The paths stay fixed during playback. Keep the final connection count beside the score.
+  if (!ev) set($("liveRoutes").lastElementChild, "textContent", $("rsum").dataset.count);
+  $("rsum").classList.toggle("ready", !todo);
   set($("rsum"), "textContent", ev ? String(lines.size) : L(`${lines.size - todo} of ${lines.size} connected`, `${lines.size - todo} van ${lines.size} verbonden`));
   const lacks = ev ? "" : facilitySummary(flows);
   const extras = siteDemandRows(t, ev, activePhase);
@@ -477,10 +482,9 @@ function renderFlows() {
   $("more").hidden = !many; $("more").textContent = allRoutes ? L("show less", "toon minder") : more;
 }
 
-// The routes are a card over the top right of the map. On a desktop screen it is open, with the site fitted left of
-// it, until the player folds it away with its header: then the map gets the room. The choice is kept. On a small
-// screen and in the evening the card covers the map, so there it starts folded and opens on a click.
-function showRoutes() { $("routes").open = DESKTOP.matches && game.mode !== "evening" && !store.get("cc2-fold", false); }
+// Routes start folded. On desktop we remember the player's choice and fit the site beside an open list.
+// On smaller screens and during playback the list floats over the map.
+function showRoutes() { $("routes").open = DESKTOP.matches && game.mode !== "evening" && !routesFolded(); }
 const refit = () => { showRoutes(); fitView(); };
 // turning a phone shows the whole site again, the way it fits best now
 UPRIGHT.addEventListener("change", () => { if (game.terrain && (ABOVE.includes(game.mode) || game.mode === "evening")) wholeView(); });
@@ -489,5 +493,9 @@ $("rhead").onclick = e => {
   e.preventDefault();
   store.set("cc2-fold", docked()); refit(); renderPanels();
 };
-$("routes").addEventListener("toggle", () => { if ($("routes").open && game.mode === "evening") renderPanels(); });
+$("routes").addEventListener("toggle", () => {
+  if (game.mode !== "evening") return;
+  busyPanel($("side").classList.contains("show-busy"));
+  if ($("routes").open) renderPanels();
+});
 addEventListener("resize", refit);

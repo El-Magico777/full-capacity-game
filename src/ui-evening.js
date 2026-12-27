@@ -76,7 +76,7 @@ const partScore = (ev, k) => {
 // The evening or the part is over: its ticket.
 const finish = () => game.part === null ? showResult() : showPart();
 
-// Try a part: a menu over the play button, one row per part with its hours and its share of the goal. The part where
+// Try a part: a menu by the play button, one row per part with its hours and its share of the goal. The part where
 // the last evening went wrong is marked, on the menu's button too.
 function renderParts() {
   const t = activeTerrain(), parts = partsOf(t), goals = partGoals(t), last = Math.max(EVENING_MINUTES, ...t.flows.map(f => f.t1));
@@ -190,6 +190,7 @@ $("stop").onclick = stopEvening;
 
 const togglePause = () => {
   game.paused = !game.paused;
+  if (!game.paused) inspectEvening(false);
   $("pause").innerHTML = game.paused ? ICON_PLAY : ICON_PAUSE;
   renderPanels();
 };
@@ -231,7 +232,10 @@ const PACE = { slow: 2, fast: 24 };
 function setSpeed(s) {
   game.auto = s === "auto"; game.speed = PACE[s];
   store.set("cc2-pace", s);
-  for (const o of document.querySelectorAll("#speeds button")) o.classList.toggle("on", o.dataset.s === s);
+  for (const o of document.querySelectorAll("#speeds button")) {
+    o.classList.toggle("on", o.dataset.s === s);
+    o.ariaPressed = String(o.dataset.s === s);
+  }
 }
 for (const b of document.querySelectorAll("#speeds button")) b.onclick = () => setSpeed(b.dataset.s);
 
@@ -240,6 +244,7 @@ for (const b of document.querySelectorAll("#speeds button")) b.onclick = () => s
 const PILOT_VIEW = 90;   // metres across the screen when zoomed in on a spot
 const pilot = { speed: PILOT_START, until: 0, spot: null, follow: false };
 function setCrowdCamera(on) {
+  if (on && readingPath()) inspectEvening(false);
   pilot.follow = on;
   $("v3busy").ariaPressed = String(on);
   $("v3orbit").ariaPressed = String(!on && !view3d.api?.cam.follow);
@@ -304,7 +309,7 @@ function showBusiest(ev) {
   set($("peakat"), "textContent", peak.rho ? `${held ? held.peakName : whereKey(peak.key ?? cell2(peak.x, peak.y), peak.x, peak.y)}, ${clockText(peak.t / 60)}` : L("nothing yet", "nog niets"));
   set($("peakv"), "textContent", density(peak.rho)); set($("peakv"), "className", peak.rho >= DANGER ? "bad" : "");
   set($("densv"), "textContent", density(top));
-  set($("densl"), "textContent", held ? L("p/m² then") : L("p/m² now", "p/m² nu"));
+  set($("densl"), "textContent", held ? L("p/m² then") : "p/m²");
   set($("dens"), "className", top >= DANGER ? "bad" : top >= BUSY ? "warn" : "");
 }
 busyRows.forEach((row, i) => { row.onclick = () => view3d.api.fly(game.busyRows[i].x, game.busyRows[i].y); });
@@ -348,9 +353,9 @@ function showEvening(ev, now, real, refresh = false) {
     }
     // the score so far against the goal
     const train = ev.terrain.train, have = train ? ev.boarded * HEADS : Math.max(0, eveningScore(ev)), need = train ? train.minimum * HEADS : ev.terrain.goal;
-    set($("llabel"), "textContent", train ? L("On board", "Aan boord") : "Score");
+    set($("llabel"), "textContent", train ? L("On board", "Aan boord") : PHONE.matches ? L("Score") : "");
     set($("lscore"), "textContent", fmt(have));
-    set($("lgoal"), "textContent", train ? L(`at least ${fmt(need)}`, `minstens ${fmt(need)}`) : need ? L(`goal ${fmt(need)}`, `doel ${fmt(need)}`) : "");
+    set($("lgoal"), "textContent", train ? L(`at least ${fmt(need)}`, `minstens ${fmt(need)}`) : need ? `/ ${fmt(need)}` : "");
     set($("lbar").style, "width", need ? Math.min(100, have / need * 100) + "%" : "0%");
     $("live").classList.toggle("made", !!need && have >= need);
     showGhostScore(ev, have, need);

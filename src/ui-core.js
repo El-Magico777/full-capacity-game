@@ -447,6 +447,12 @@ function setMode(mode) {
   $("title").hidden = mode !== "title";
   document.body.classList.toggle("titled", mode === "title");
   document.body.dataset.mode = mode;
+  layoutHud();
+  cameraPanel(false);
+  busyPanel(false);
+  inspectEvening(false);
+  toggleHeat(false);
+  if (mode === "intro" || mode === "build") foldTray(false);
   $("tools").hidden = mode !== "build" && mode !== "intro" && mode !== "builder";
   $("keys").hidden = mode !== "build";
   $("hud").hidden = mode !== "evening" && mode !== "computing"; $("hud").inert = mode === "computing";

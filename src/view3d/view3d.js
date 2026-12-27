@@ -500,6 +500,7 @@ function tag(x, y, z, text, kind, dot, owner) {
   el._tag = { el, x: (P3.x + 1) / 2 * view.w, y: (1 - P3.y) / 2 * view.h, kind, owner };
   if (el.className !== cls) el.className = cls;
   if (el.textContent !== text) el.textContent = text;
+  if (kind === "tag" || (kind !== "place" && el.dataset.icon)) signIcon(el, kind === "tag" && facilityIcon(text));
   if (el._dot !== dv) { el._dot = dv; el.style.setProperty("--dot", dv); }
   if (el.hidden) el.hidden = false;
   return el;
@@ -520,6 +521,7 @@ function sign(p) {
   const at = site.signs.get(p.id);
   const el = tag(...at, signName(p), "place", p.color);
   if (!el) return;
+  signIcon(el, placeIcon(p));
   if (el.dataset.id !== p.id) el.dataset.id = p.id;
   const role = p.approach ? L("Gate", "Poort") : p.transport ? L("Transit", "Vervoer") : p.movable && game.mode === "build" ? L("Movable") : "";
   if (role && el.dataset.role !== role) el.dataset.role = role;
@@ -578,7 +580,7 @@ function wallName(t, w, height) {
   }
 }
 
-const panels = ["side", "bside", "cam", "useKey", "keys", "v3bar", "result", "look"].map($);
+const panels = ["side", "bside", "pcard", "cam", "useKey", "keys", "v3bar", "result", "look", "top", "tools", "tray", "hud", "mapHeat", "heatKey", "controlsHelp", "lastUse"].map($);
 // Cache the last measured size per pool slot. Dynamic text, e.g. queue lengths, cannot grow the cache.
 let fontVersion = 0;
 document.fonts.ready.then(() => fontVersion++);
@@ -591,7 +593,7 @@ function layoutSigns(arrows = [], markers = []) {
   }
   for (let i = 0; i < tagCount; i++) {
     const el = tagPool[i];
-    const key = fontVersion + "|" + el.className + "|" + (el.dataset.role || "") + "|" + el.textContent;
+    const key = fontVersion + "|" + hudRevision + "|" + el.className + "|" + (el.dataset.role || "") + "|" + (el.dataset.icon || "") + "|" + el.textContent;
     if (el._key !== key) { el._key = key; el._w = el.offsetWidth; el._h = el.offsetHeight; }
     tags.push(Object.assign(el._tag, { id: el.dataset.id, w: el._w, h: el._h }));
   }
@@ -1029,6 +1031,7 @@ function orbitPlace() {
   camera.near = Math.min(8, Math.max(0.2, (camera.position.y - BODY_TOP) * 0.2)); camera.updateProjectionMatrix();
 }
 function follow(p) {
+  if (readingPath()) inspectEvening(false);
   setCrowdCamera(false); pilotHome = cam.fly = null;
   cam.follow = p; cam.dist = Math.min(cam.dist, 14); cam.pitch = Math.min(cam.pitch, 0.45);
   showMode();
@@ -1113,7 +1116,7 @@ canvas.addEventListener("pointerdown", e => {
 canvas.addEventListener("pointermove", e => { if (drag && !above) cameraDrag(drag, e); });
 canvas.addEventListener("pointerup", e => {
   // a click without dragging follows whoever is under the pointer
-  if (drag && !above && !drag.moved && drag.button === 0) {
+  if (drag && !above && !drag.moved && drag.button === 0 && !pickEveningPath(e)) {
     const at = pointAt(e.offsetX, e.offsetY), p = at && nearest(at.x, at.z, byFinger() ? Math.max(2.5, 24 * at.distanceTo(eye.position) / view.h) : 2.5);
     if (p) follow(p);
   }
@@ -1429,7 +1432,7 @@ export default {
     }
     // A changed filter or key needs new labels but not another 3D render.
     const flow = routeView.hoverFlow || routeView.flow, phase = routeView.hoverPhase || routeView.phase;
-    const usage = $("lastUse").ariaPressed;
+    const usage = $("lastUse").ariaPressed + "|" + hudRevision + "|" + (pcard.hidden ? "" : pcard.style.transform);
     if (redraw || t.custom || labelFlow !== flow || labelPhase !== phase || labelUsage !== usage) {
       labelFlow = flow; labelPhase = phase; labelUsage = usage;
       buildLabels(t, n);
@@ -1437,6 +1440,7 @@ export default {
   },
   // The bands marks.js shows on the ground while building: [[lines, width, "rgba(...)"], ...].
   groundMarks: setGroundMarks,
+  onView,
   // Where a point of the site is on the page (CSS pixels), or null when it is behind the camera.
   screen(x, y) {
     eye.updateMatrixWorld();

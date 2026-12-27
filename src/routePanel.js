@@ -36,7 +36,10 @@ function inspectPlace(id) {
   routeView.place = id || null;
   if (id) {
     game.sel = null;
-    $("routes").open = true;
+    if (!$("routes").open) {
+      $("routes").open = true;
+      if (docked()) fitView();
+    }
   }
   $("rlist").scrollTop = 0;
   renderPanels();

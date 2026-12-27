@@ -7,6 +7,7 @@ const steers = () => !!view3d.api && (game.mode !== "title" || isWatching());
 
 addEventListener("keydown", e => {
   if ($("clip").open) return;   // the window with the clip has the keys
+  if (!$("sites").hidden) { if (e.key === "Escape") $("sclose").click(); return; }
   // How to play covers the screen: until it closes, no key reaches what lies under it
   if (!$("how").hidden) { if (e.key === "Escape" || e.key === "?") closeHow(); return; }
   if (e.key === "?" && (game.mode === "build" || game.mode === "evening" && !game.seek) && !e.target.matches("input")) { openHow(); return; }
@@ -16,6 +17,9 @@ addEventListener("keydown", e => {
   // The evening can end just as the player reaches for pause: that space, or one still held down, presses no button on the ticket.
   if (e.key === " " && game.mode === "result" && (e.repeat || e.timeStamp - game.modeAt < 1000)) e.preventDefault();
   if (e.key === "Escape") {
+    cameraPanel(false);
+    busyPanel(false);
+    inspectEvening(false);
     if (game.mode === "build" && (routeView.place || routeView.flow || routeView.phase)) clearRouteFilter();
     game.drag = null; game.sel = null; game.pick = null; $("sites").hidden = true; $("levels").hidden = true;
     if (!$("look").hidden) lookAtSpot(false);
@@ -31,7 +35,10 @@ addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); undoRedo(game.redo, game.undo); }
   const k = e.key.toLowerCase();
   // Shift reserves the horizontal arrows for the timeline.
-  if (k === "i" && !e.repeat && game.mode === "build" && !e.ctrlKey && !e.metaKey && !e.target.matches("input")) $("inspect").click();
+  if (k === "i" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.matches("input")) {
+    if (game.mode === "build") $("inspect").click();
+    else if (game.mode === "evening" && !isWatching()) $("readPath").click();
+  }
   const jump = game.mode === "evening" && e.shiftKey && !e.target.matches("input") && { arrowleft: -1, arrowright: 1 }[k];
   if (jump) { e.preventDefault(); if (!e.repeat) jumpCrowded(jump); }
   if (k === "k" && game.mode === "evening" && !e.ctrlKey && !e.metaKey) toggleWatch();
@@ -219,7 +226,11 @@ function frame(now) {
       busy: game.mode === "evening" && (game.busyRows[busyRows.findIndex(r => r.matches(":hover"))] || (game.busyRows[0] && game.busyRows[0].rho >= CROWDED && game.busyRows[0])),
     });
     if (document.body.classList.contains("watching")) { set($("scene-name"), "textContent", game.terrain.name); set($("scene-time"), "textContent", clockText(title ? minute : ev.t / 60)); }
-    if (game.mode === "evening") showEvening(ev, now, real);
+    if (game.mode === "evening") {
+      showEvening(ev, now, real);
+      drawCrowdMap(ev);
+      if (readingPath()) drawEveningPath(ev);
+    }
   }
   if (look?.aidPath) drawAidRoute(look);
   showMarks();

@@ -121,7 +121,9 @@ function markOutline(points, w, style) {
     const a = points[Math.max(0, i - 1)], b = points[Math.min(last, i + 1)], l = dist(a[0], a[1], b[0], b[1]);
     return [p[0] - (b[1] - a[1]) / l * k, p[1] + (b[0] - a[0]) / l * k];
   });
-  markShape([...side(w / 2), ...side(-w / 2).reverse()], style);
+  const a = side(w / 2), b = side(-w / 2).reverse();
+  markShape([...a, ...b], style);
+  return [a[0], a[last], b[0], b[last]];
 }
 // Bands w metres wide along lines on the ground, round at their ends and bends, in one colour (fill, "rgba(...)").
 // They lie in the 3D scene (groundMarks in view3d.js), so a building in front of them hides them.
@@ -264,6 +266,19 @@ function drawMove(net, plan) {
 
 function drawEdgeHighlight(net, edges, color) {
   markBands(edges.map(e => edgeEnds(net, e).map(n => [n.x, n.y])), KINDS[edges[0].kind].w + 4 / view.S, color);
+}
+
+// Double chevrons keep the walking direction visible through the blue selection.
+function markDirection(a, b) {
+  const p = toS(a.x, a.y), q = toS(b.x, b.y);
+  if (!p || !q) return;
+  const dx = q[0] - p[0], dy = q[1] - p[1], length = Math.hypot(dx, dy);
+  if (length < 24) return;
+  const tilt = Math.atan2(dy, dx) * 180 / Math.PI, count = Math.max(1, Math.round(length / 110));
+  for (let i = 0; i < count; i++) {
+    const f = (i + .5) / count, x = p[0] + f * dx, y = p[1] + f * dy;
+    marked.out.push(`<path d="M-6 -5l5 5-5 5M1 -5l5 5-5 5" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${tilt.toFixed(1)})" ${ink("#d6edff", 2.5)}/>`);
+  }
 }
 
 // A screen-sized arrowhead at world point (x, y) pointing along (tx, ty), lifted h metres off the ground.

@@ -127,12 +127,25 @@ function renderSites() {
 
 $("begin").onclick = () => game.first ? startFirst() : setMode("build");
 $("tl").onclick = openTitle;
-$("sclose").onclick = () => { $("sites").hidden = true; $("tall").focus(); };
+let resumeAfterSites = false;
+$("changeSite").onclick = () => {
+  if (game.seek) return;
+  if (game.mode === "build") flushSteps();
+  resumeAfterSites = game.mode === "evening" && !game.paused;
+  if (resumeAfterSites) togglePause();
+  renderSites();
+};
+$("sclose").onclick = () => {
+  $("sites").hidden = true;
+  if (game.mode === "evening" && resumeAfterSites && game.paused) togglePause();
+  (game.mode === "title" ? $("tall") : $("changeSite")).focus();
+};
 $("tall").onclick = () => renderSites();
 // How to play opens from the title screen, and with ? while building or during the event: the event stands still
 // while the page is open, and goes on as it went when it closes.
 let howPaused = false;
 function openHow() {
+  cameraPanel(false);
   howPaused = game.mode === "evening" && !game.paused;
   if (howPaused) togglePause();
   $("howFull").hidden = !(game.mode === "title" ? TERRAINS.some(fullRevealed) : fullRevealed(game.terrain));

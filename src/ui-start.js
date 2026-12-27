@@ -24,6 +24,7 @@ function showViewError() {
 // ?look=classic draws the game with the earlier, simpler look (src/view3d/); everything else stays the same
 import(new URL(new URLSearchParams(location.search).get("look") === "classic" ? "src/view3d/view3d.js" : "src/view3d-real/view3d.js", document.baseURI).href)
   .then(m => { view3d.api = m.default; showView(); }, err => { console.error("The 3D view did not load:", err); showViewError(); });
+setupHud();
 setTrails(store.get("cc2-trails", false));
 showSound();
 setSpeed(store.get("cc2-pace", "auto"));

@@ -102,6 +102,8 @@ function menuRows() {
     [$("crival").textContent, press("crival"), build && !$("crival").hidden],
     [L("Remove everything"), press("clear"), build],
     [trails.on ? L("Hide walking lines") : L("Walking lines"), press("trails"), evening],
+    [heatVisible() ? L("Hide heatmap") : L("Heatmap"), press("mapHeat"), evening],
+    [readingPath() ? L("Stop inspecting") : L("Inspect a path"), press("readPath"), evening],
     [view3d.api?.cam.follow ? L("Stop following") : L("Follow a visitor"), press(view3d.api?.cam.follow ? "v3orbit" : "v3follow"), evening],
     [$("v3names").textContent, press("v3names"), evening && !$("v3names").hidden],
     [sound.muted() ? L("Sound on") : L("Sound off"), toggleSound, true],

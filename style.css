@@ -1059,6 +1059,337 @@ body.weekly #rplot { display: none; }   /* campaign par does not apply here */
 #clip #clipsave:hover { background: #ffc766; }
 #clip :is(button, a):focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
+/* ---------- In-game HUD ---------- */
+/* The narrow layout and the site builder share the original grid. */
+#tray, #launch, #pace { display: contents; }
+.symbol, #tl > span, #changeSite, #cameraToggle, #controlsHelp, #mapHeat, #heatKey, #readPath,
+#quickTools, #trayHead, #tabs button small, .switch, .card .cost, #liveRoutes { display: none; }
+.symbol { width: 21px; height: 21px; flex: none; fill: currentColor; }
+#dens { padding: 0; }
+#v3 #densityMap { pointer-events: none; opacity: .76; filter: blur(5px); transition: none; }
+body:is(.held, .watching) #densityMap { display: none; }
+#v3.read-path canvas { cursor: crosshair; }
+#pcard .fact { display: flex; align-items: center; justify-content: space-between; padding: 4px 12px; color: var(--soft); }
+#pcard .fact b { color: var(--strong); font-weight: 500; }
+#pcard .head.path { align-items: center; }
+#pcard .path button { margin-left: auto; display: grid; place-items: center; padding: 4px; border-radius: 6px; }
+#pcard .path button:hover { color: white; background: var(--held); }
+#pcard .path button .symbol { display: block; width: 18px; height: 18px; }
+
+body.wide-hud {
+  --frame: #101316; --raised: #262b30; --strong: #f7f8fa; --text: #e4e6ea; --soft: #c1c6cc;
+  --dim: #acb3bc; --faint: #929ca6; --rule: #eef4ff1b; --held: #e5eeff17;
+  --glass: linear-gradient(115deg, #191e22ed, #0d1013eb);
+  --edge: inset 0 0 0 1px #cddce820;
+  --shadow: 0 3px 14px #0005, 0 8px 26px #0003;
+  --blue: #9dcfff;
+  --highlight: linear-gradient(125deg, #b2d8ff3b, #70b6ff23);
+  --bar-width: min(950px, 100vw - 166px);
+  --tray-width: min(970px, 100vw - 48px);
+
+  #v3 { inset: 0; }
+  .symbol { display: block; }
+  :is(#side, #pcard, #tabrow, #tray, #hud, #cam, #mapHeat, #partmenu, #tip, #keys, #levels, #controlsHelp) {
+    background: var(--glass); box-shadow: var(--edge), var(--shadow);
+    backdrop-filter: blur(14px) saturate(.72); border-radius: 14px; border: 0;
+  }
+  #top { background: linear-gradient(105deg, #121518f5, #0b0d10ee); border: 0; height: 49px; box-shadow: 0 1px 12px #0003; backdrop-filter: blur(18px); }
+  #tl { display: flex; gap: 11px; align-items: center; width: clamp(210px, 15.5vw, 258px); padding: 0 12px 0 25px; background: linear-gradient(130deg, #111518, #1d2023); clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
+  #tl .ico, #lvl { display: none; }
+  #tl span { display: block; color: var(--strong); font-size: 20px; letter-spacing: -.035em; font-weight: 700; }
+  #tl .symbol { width: 26px; height: 26px; }
+  #where { position: relative; background: #ffffff09; border-radius: 12px; padding: 0 40px 0 14px; margin: 0 4px; width: clamp(152px, 11.6vw, 214px); height: 39px; display: flex; align-items: center; flex-shrink: 1; }
+  #tname { font-size: 14px; }
+  #changeSite { display: flex; position: absolute; inset: 0; padding: 0 12px; border-radius: inherit; align-items: center; justify-content: end; color: var(--strong); }
+  #changeSite:hover, #tl:hover { background-color: var(--held); }
+  #changeSite .symbol { width: 18px; }
+  &.challenge #changeSite, &:not([data-mode="build"]):not([data-mode="evening"]) #changeSite { display: none; }
+
+  /* Keep the cost, live score and clock legible while the map moves underneath. */
+  #facts { flex: 0 1 auto; margin: 0 auto; align-items: center; background: #0c0f12b3; border-radius: 0 0 16px 16px; box-shadow: inset 0 -1px #ffffff12; }
+  #facts:empty { display: none; }
+  #run { margin-left: 0; padding: 0 9px; gap: 1px; }
+  #run button { border-radius: 8px; }
+  #run #versus button { padding: 0 8px; }
+  #run #versus:has([data-v="last"]:disabled), #run #versus:has([data-v="last"]:disabled) + #gwalk { display: none; }
+  #facts .cell, #dens { gap: 9px; padding: 0 clamp(10px, 1.1vw, 22px); height: 32px; border-color: #ffffff21; }
+  #facts .cell:first-child, #live { border-left: none; }
+  #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 15px; font-weight: 500; letter-spacing: -.015em; }
+  #facts :is(#cvis, #goalv) { color: var(--strong); }
+  #facts .symbol { color: #bfc5cb; margin-right: 2px; }
+  #crowd .label, #goal .label { display: none; }
+  #crowd .cstep { order: 1; border-radius: 7px; }
+  #crowd .cstep button { padding: 0 6px; min-width: 22px; font-size: 12px; }
+  #crowd #cscale { min-width: 40px; }
+  #blabel, #llabel { letter-spacing: .01em; text-transform: none; font-size: 12px; }
+  #budget { position: relative; flex-shrink: 1; }
+  #facts :is(#budget, #live) > i { position: absolute; height: 2px; width: auto; left: 18px; right: 18px; bottom: -5px; background: var(--rule); }
+  #cap, #lgoal { color: var(--soft); font-size: 13px; }
+  #live { position: relative; order: -1; }
+  #llabel:empty { display: none; }
+  #facts #lgoal { font-size: 14px; }
+  #dens { display: none; min-width: 0; color: var(--text); border-left: 1px solid var(--rule); font-size: 13px; }
+  &[data-mode="evening"] #dens { display: flex; align-items: center; gap: 5px; }
+  #dens .symbol { margin-right: 5px; }
+  #dens.warn .symbol { color: var(--warn); }
+  #dens.bad .symbol { color: var(--problem); }
+  :is(#dens, #liveRoutes):is(:hover, [aria-expanded="true"]) { background: var(--held); }
+  #act:empty { display: none; }
+  #clock { min-width: 0; }
+  #act { min-width: 0; max-width: 116px; }
+  #launch, #pace { flex: none; align-items: center; margin: 0 14px 0 1px; display: none; }
+  &[data-mode="build"] #launch, &[data-mode="evening"] #pace { display: flex; }
+  #go, #stop { margin: 0; padding: 0 15px; gap: 10px; height: 36px; border-radius: 10px; color: var(--strong); font-weight: 600; font-size: 14px; background: linear-gradient(115deg, #49627c, #304a63); box-shadow: inset 0 0 0 1px #9dcfffbb; }
+  #go:hover, #stop:hover { filter: brightness(1.2); }
+  #go kbd { background: #1426385c; border: none; font-weight: 500; font-size: 11px; color: #e2efff; padding: 5px; margin-left: 7px; }
+  #tryp { align-self: center; margin: 0 0 0 4px; width: 34px; height: 36px; border-radius: 9px; }
+  #tryp span { display: none; }
+  #tryp svg { transform: rotate(180deg); }
+  #partmenu { top: calc(100% + 10px); bottom: auto; }
+  #pace { background: #080a0c99; border-radius: 12px; }
+  #pause { width: 48px; border-radius: 11px; background: var(--held); box-shadow: var(--edge), 0 2px 6px #0004; }
+  #pause:hover { background: #ffffff26; }
+  #speeds { box-shadow: none; border-radius: 10px; }
+  #speeds button { display: flex; height: 39px; min-width: 42px; justify-content: center; gap: 6px; align-items: center; padding: 0 10px; border: 0; border-radius: 9px; }
+  #speeds button:not(.on) span { display: none; }
+  #speeds .symbol { width: 19px; }
+  #speeds button.on { background: #ffffff0d; font-size: 14px; }
+  #speeds button.on .symbol { color: var(--blue); }
+
+  /* The bottom row stays put when the chooser opens or a shortcut changes group. */
+  #tools, #hud { inset: auto 0 16px; width: var(--bar-width); margin: 0 auto; border: 0; height: 69px; }
+  #tools { display: block; background: none; }
+  #tools:has(#quickTools:empty) { width: min(660px, var(--bar-width)); }
+  #tools:not(:has(.card:nth-child(6))) { --tray-width: min(710px, 100vw - 48px); }
+  #tabrow, #hud { height: 100%; padding: 0 25px; border: 0; align-items: center; gap: 16px; border-radius: 18px; }
+  #tabs { flex: 1; align-items: center; gap: 2px; }
+  #tabs button { flex: 1; display: grid; justify-items: center; align-content: center; gap: 3px; height: 55px; border-radius: 11px; font-size: 13px; font-weight: 500; color: var(--text); }
+  #tabs button::before { display: none; }
+  #tabs button.new::after { top: 8px; right: 12px; background: var(--blue); }
+  #tabs .symbol, #cards .symbol { color: #b6bec7; width: 24px; height: 24px; filter: drop-shadow(0 2px 2px #0005); }
+  #inspect, #quickTools button, #readPath { display: grid; place-items: center; padding: 0; flex: none; margin: 0; width: 50px; height: 50px; background: linear-gradient(130deg,#262d32,#101316); color: var(--text); border-radius: 11px; box-shadow: var(--edge), 0 3px 7px #0009; }
+  :is(#inspect, #readPath) .symbol { width: 23px; height: 23px; }
+  #inspect :is(.wide, .phone, kbd) { display: none; }
+  #quickTools { display: flex; padding-left: clamp(14px, 2vw, 33px); gap: clamp(12px, 1.4vw, 23px); border-left: 1px solid var(--rule); }
+  #quickTools:empty { display: none; }
+  #tools button:hover, #readPath:hover, #v3busy:hover { background-color: var(--held); filter: brightness(1.16); }
+  :is(#tabrow, #hud) [aria-pressed="true"]:is(#inspect, #readPath, #quickTools button), #tabs [aria-selected="true"], #cards .on {
+    color: white; background: var(--highlight); box-shadow: inset 0 0 0 1.4px var(--blue), 0 0 10px #529fff0f;
+  }
+  #tabs [aria-selected="true"] .symbol { color: #c5e3ff; }
+  #tools.folded #tabs button:has(small) { font-size: 0; gap: 0; }
+  #tools.folded #tabs button small { display: block; font-size: 12px; margin-top: 3px; }
+  #tray { display: block; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: var(--tray-width); padding: 0 15px 10px; }
+  #tools.folded #tray { display: none; }
+  #trayHead { display: flex; align-items: center; gap: 14px; height: 46px; border-bottom: 1px solid var(--rule); margin-bottom: 6px; white-space: nowrap; }
+  #toolGroup { font-size: 16px; font-weight: 700; color: white; }
+  #toolInfo { margin-left: auto; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+  #shape { margin-left: 0; padding-left: 10px; border-left: 1px solid var(--rule); }
+  #shape span.label { display: none; }
+  #shape button { display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 6px 11px; border: 0; margin-left: 2px; font-size: 12.5px; font-weight: 500; color: var(--soft); }
+  #shape .symbol { width: 17px; height: 17px; }
+  #shape button.on { color: var(--strong); }
+  #foldTools { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--soft); }
+  #cards { padding: 0; border: 0; gap: 4px; justify-content: safe center; }
+  #cards .card { position: relative; flex: 1 1 0; display: grid; justify-items: center; gap: 6px; align-content: center; padding: 0 3px; height: 86px; border-radius: 10px; border: 0; text-align: center; min-width: 84px; max-width: 175px; }
+  #cards .card i { display: none; }
+  #cards .card > span { min-width: 0; max-width: 100%; }
+  #cards .card :is(.size, .cost + small) { display: none; }
+  #cards .card .cost { display: block; white-space: nowrap; }
+  #cards .card b { color: var(--strong); font-size: 12px; font-weight: 500; white-space: normal; }
+  #cards .card small { margin-top: 2px; color: var(--soft); white-space: normal; font-size: 11px; }
+  #cards .card kbd { position: absolute; top: 7px; left: 7px; padding: 0; min-width: 0; border: 0; font-size: 11px; font-weight: 500; color: var(--faint); }
+  #cards .card em { position: absolute; top: 7px; right: 6px; }
+  #tip { position: fixed; bottom: 256px; }
+  #tools:not(.folded, [hidden]) ~ #toast { bottom: 260px; }
+
+  /* Only the timeline and controls that act on the map stay over the event. */
+  #hud { height: auto; min-height: 78px; gap: 14px; padding: 0 16px; width: min(1120px, 100vw - 166px); }
+  #hud #line { margin: 19px 8px 8px; container-type: inline-size; }
+  #line .part span { max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; }
+  @container (max-width: 420px) {
+    #lim { display: none; }
+  }
+  #hud .end, #hud #ghold, #hud #stop { border-radius: 9px; height: 38px; font-size: 13px; }
+  #hud #v3busy { display: flex; align-items: center; gap: 8px; border-radius: 9px; padding: 0 8px; height: 38px; font-size: 12px; white-space: nowrap; }
+  #hud #v3busy .symbol { display: none; }
+  #mapHeat { position: fixed; top: 62px; right: 16px; gap: 13px; align-items: center; padding: 0 11px 0 15px; width: 198px; height: 45px; font-weight: 500; font-size: 14px; color: var(--strong); }
+  &[data-mode="evening"]:not(.watching) #mapHeat { display: flex; }
+  #mapHeat i, #heatKey i { width: 24px; height: 11px; background: linear-gradient(90deg, #4cbbda, #55dba9, #ffda53, #ff903d, #ff3b23); border-radius: 6px; }
+  &:not(.watching) #mapHeat[aria-pressed="true"] + #heatKey { position: fixed; top: 116px; right: 16px; display: flex; padding: 10px 14px; align-items: center; gap: 9px; font-size: 12px; font-weight: 500; border-radius: 11px; background: var(--glass); }
+  #heatKey i { width: 80px; height: 6px; }
+  .switch { display: flex; margin-left: auto; padding: 2px; background: #2b3035; border-radius: 20px; width: 39px; height: 22px; }
+  .switch::after { content: ""; width: 18px; border-radius: 50%; background: #5a6066; box-shadow: 0 2px 5px #0005; }
+  button:hover .switch { filter: brightness(1.25); }
+  [aria-pressed="true"] > .switch { background: #49779d; }
+  [aria-pressed="true"] > .switch::after { margin-left: auto; background: white; }
+  #side { top: 62px; right: 16px; max-height: calc(100dvh - 322px); overflow: auto; scrollbar-width: thin; }
+  &:has(#tools.folded) #side { max-height: calc(100dvh - 170px); }
+  #routes summary { padding: 0 15px; height: 45px; min-width: 204px; gap: 14px; color: var(--strong); font-size: 13.5px; letter-spacing: -.01em; text-transform: none; font-weight: 500; }
+  #rhead > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
+  #rsum { color: var(--amber); font-size: 0; }
+  #rsum.ready { color: #bcdfbe; }
+  #rsum::after { content: attr(data-count); font-size: 13px; }
+  &[data-mode="evening"] #side { top: 118px; max-height: calc(100dvh - 226px); }
+  &[data-mode="evening"] #mapHeat[aria-pressed="true"] ~ #side { top: 163px; max-height: calc(100dvh - 271px); }
+  &[data-mode="evening"] #side:not(.show-busy) { display: none; }
+  #side:has(#routes[open]) #rsum { font-size: 12px; }
+  #side:has(#routes[open]) #rsum::after { display: none; }
+
+
+  /* The inspection card, place names and facility signs share one visual language. */
+  #pcard { width: 310px; max-height: calc(100dvh - 174px); overflow: auto; scrollbar-width: thin; }
+  &:has(#tools:not(.folded, [hidden])) #pcard { max-height: calc(100dvh - 318px); }
+  #pcard::before, #pcard::after { display: none; }
+  #pcard .head.path { padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--rule); gap: 12px; }
+  #pcard .head b { font-size: 15px; font-weight: 600; letter-spacing: -.015em; text-transform: none; }
+  #pcard .path > .symbol { color: #769dcc; width: 19px; }
+  #pcard .head.path b { font-size: 16px; }
+  #pcard .fact, #pcard .last { font-size: 14px; padding: 8px 0; margin: 0 18px; gap: 8px; }
+  #pcard .fact b { text-align: right; }
+  #pcard .fact:last-child { padding-bottom: 14px; }
+  #pcard .fact + .fact { border-top: 1px solid var(--rule); }
+  #pcard .last { padding-bottom: 12px; font-size: 13px; }
+  #pcard .last i { margin-inline: 5px; background: #50575e; height: 4px; }
+  #pcard .last u:not(.bad, .busy) { background: var(--blue); }
+  #pcard .lbtns button.on, #pcard .lbtns button.on small, #pcard .acts button.on { color: var(--blue); background: #9dcfff12; }
+  /* In a short window, put path details in the chooser's space until the player closes them. */
+  @media (max-height: 699px) {
+    &[data-mode="build"]:has(#tools:not(.folded)):has(#pcard:not([hidden]) .head.path) {
+      #tray { display: none; }
+      #pcard { inset: auto auto 97px 50%; transform: translateX(-50%) !important; max-height: 220px; }
+      #toast { bottom: auto; top: 60px; }
+    }
+  }
+  .t3.place, .t3.tag[data-icon] {
+    display: flex; gap: 9px; align-items: center; padding: 0 13px; height: 36px; border: 0; border-radius: 9px;
+    background: linear-gradient(120deg, #191c20f5, #101417ed); box-shadow: inset 0 1px #ffffff18, 0 3px 11px #0007;
+    color: #f7f8fa; font-size: 13.5px; letter-spacing: -.01em; font-weight: 600; text-transform: none;
+  }
+  .t3.place .symbol, .t3.tag .symbol { width: 19px; height: 19px; }
+  .t3.place[data-role]::before { order: 1; margin: 0; text-transform: uppercase; }
+  .t3.tag[data-icon] { padding: 0 9px; font-size: 0; gap: 0; }
+  .t3.place::after { width: 1px; opacity: .7; }
+
+  #controlsHelp, #cameraToggle { display: grid; place-items: center; padding: 0; width: 46px; height: 46px; color: var(--soft); font-size: 19px; font-weight: 600; border-radius: 13px; }
+  #controlsHelp { position: fixed; bottom: 28px; left: 16px; }
+  #cameraToggle .ico { stroke: none; fill: currentColor; width: 22px; height: 22px; }
+  #controlsHelp:hover, #cameraToggle:hover { color: white; }
+  #keys { display: none; bottom: 100px; left: 16px; max-width: calc(100vw - 32px); flex-wrap: wrap; z-index: 1; }
+  &:has(#controlsHelp:is(:focus-visible, :hover)) #keys { display: flex; }
+  #cam { right: 16px; bottom: 28px; padding: 0; gap: 0; }
+  #v3bar { top: 62px; left: 16px; }
+  &:not(.show-camera):not(.watching) #v3bar,
+  &:not(.show-camera) #cam :is(.turn, .tilt, .seg button:not(#lastUse)) { display: none; }
+  &:not(.show-camera) #cam .seg { box-shadow: none; }
+  &:not(.show-camera) #lastUse { position: absolute; bottom: calc(100% + 10px); right: 0; height: 32px; border: 0; border-radius: 9px; background: var(--glass); box-shadow: var(--edge); }
+  &:not(.show-camera) #useKey { width: 265px; bottom: calc(100% + 48px); }
+  &.show-camera #cam { padding: 8px 14px; bottom: 103px; gap: 12px; z-index: 1; }
+  &.show-camera #cameraToggle { position: absolute; right: 0; top: calc(100% + 29px); color: var(--blue); background: var(--glass); box-shadow: var(--edge), var(--shadow); }
+  &.watching #controlsHelp, &[data-mode="intro"] #controlsHelp, &[data-mode="computing"] #controlsHelp { display: none; }
+
+  @media (max-width: 1540px) {
+    #tl { width: 194px; gap: 8px; padding-left: 17px; }
+    #tl span { font-size: 17px; }
+    #where { min-width: 115px; }
+    #facts .cell, #dens { padding-inline: 10px; gap: 6px; }
+    #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 14px; }
+    #goalv small, #go kbd { display: none; }
+    #go { width: auto; }
+    #run { padding-inline: 6px; }
+  }
+  @media (max-width: 1340px) {
+    #tl { width: 58px; }
+    #tl span, #blabel { display: none; }
+    #facts .symbol { width: 18px; }
+    #run button { width: 31px; }
+    #run #versus button { padding: 0 5px; }
+    #versus { margin-inline: 2px; }
+    #go { padding-inline: 10px; font-size: 13px; }
+    #crowd .cstep button { min-width: 21px; padding: 0 5px; }
+    #where { width: 150px; padding-left: 10px; }
+    #hud #v3busy { font-size: 0; gap: 0; }
+    #hud #v3busy .symbol { display: block; margin-right: 7px; }
+  }
+  @media (max-width: 1160px) {
+    #facts .cell, #dens { padding-inline: 7px; gap: 5px; }
+    #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 13px; }
+    #facts #crowd .symbol, #pace #speeds span { display: none; }
+    #budget.clickable #cap { display: none; }
+    #facts .cell { flex-shrink: 0; }
+    #facts #goal { flex-shrink: 1; }
+    #run button { width: 29px; }
+    #launch, #pace { margin-right: 6px; }
+    #speeds button { min-width: 34px; padding-inline: 6px; }
+    #tabrow { padding-inline: 16px; gap: 10px; }
+    #tabs button { font-size: 12px; }
+    #hud { gap: 9px; }
+    #hud #stop { width: auto; }
+  }
+  @media (max-width: 999px) {
+    #go span, #stop span { display: inline; }
+    #cvis, #trailNote, #gholdt { display: none; }
+    #crowd .symbol { display: block; }
+    #where { min-width: 90px; }
+    #hud #ghold, #hud .end, #hud #stop { padding: 0 8px; }
+    #hud #v3busy { padding: 0; }
+    #run #versus .ico, #hud #v3busy .symbol { display: none; }
+    #hud #v3busy .switch { margin-left: 0; }
+    #cards .card .cost { font-size: 10px; }
+  }
+  @media (max-width: 869px) {
+    #quickTools, #go span, #stop span { display: none; }
+    #go, #stop { width: 38px; justify-content: center; padding: 0; }
+    #facts #crowd .symbol { display: none; }
+    #facts .cell { padding-inline: 5px; }
+    #hud { padding-inline: 11px; }
+    #hud #ghold { padding-inline: 6px; }
+    #hud #line { margin-inline: 0; }
+    #speeds button { min-width: 30px; }
+    #pause { width: 36px; }
+    #tl { width: 46px; padding-left: 9px; }
+    #where { width: 118px; padding-right: 28px; }
+    #changeSite { padding-right: 6px; }
+    #facts #goal .symbol { display: none; }
+    #run { padding-inline: 3px; }
+    #tname { font-size: 12px; }
+    #run #versus button { padding: 0 4px; }
+    #tray { padding-inline: 10px; }
+    #cards .card { min-width: 74px; }
+    #cards .card b { font-size: 11px; }
+    #shape button { padding-inline: 6px; }
+  }
+
+  /* The comparison buttons and the speed label change the space left for the score. */
+  &[data-mode="evening"] #facts { flex: 1; min-width: 216px; justify-content: center; container: playback / inline-size; }
+  @container playback (min-width: 640px) {
+    #liveRoutes { display: flex; flex: none; }
+  }
+  @container playback (width < 900px) {
+    #facts .cell, #dens { gap: 6px; padding-inline: 9px; }
+    #llabel { display: none; }
+  }
+  @container playback (width < 760px) {
+    #act { display: none; }
+  }
+  @container playback (width < 520px) {
+    #gdens { display: none; }
+  }
+  @container playback (width < 460px) {
+    #facts .cell, #dens { gap: 5px; padding-inline: 5px; }
+    #facts .cell .symbol { display: none; }
+  }
+  @container playback (width < 360px) {
+    #facts #live { display: grid; grid-template-columns: max-content auto; gap: 0 6px; text-align: center; }
+    #facts #lgoal { grid-row: 2; font-size: 11px; }
+    #gdiff { grid-area: 1 / 2 / 3; }
+    #dens { flex-direction: column; justify-content: center; gap: 0; }
+    #dens .symbol { height: 15px; margin: 0; }
+    #densl { display: none; }
+  }
+}
+
+
 /* ---------- The phone ---------- */
 /* A layout of its own for a small screen, upright and lying down; PHONE and UPRIGHT in camera.js are the same sizes. The map
    gets the room: one slim bar on top, the tools or the evening's controls in one row (two when upright) under the thumbs,
@@ -1174,7 +1505,8 @@ body.weekly #rplot { display: none; }   /* campaign par does not apply here */
   #v3bar button { height: 40px; }
   body.watching #v3bar { display: none; }
   /* the card of a path or a facility stands still over the tools, and what a drag does at the top */
-  #pcard { left: 8px; top: auto; bottom: calc(var(--dock) + 8px); width: min(340px, calc(100vw - 68px)); transform: none !important; z-index: 2; }
+  #pcard { left: 8px; top: auto; bottom: calc(var(--dock) + 8px); width: min(340px, calc(100vw - 68px)); max-height: calc(100dvh - var(--dock) - var(--top) - 16px); overflow-y: auto; transform: none !important; z-index: 2; }
+  #pcard .path button { width: 34px; height: 34px; }
   #pcard::before { display: none; }
   #pcard :is(.acts, .lbtns) button { padding-block: 11px 12px; }
   #ptag { max-width: calc(100vw - 16px); }

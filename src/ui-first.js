@@ -57,8 +57,12 @@ function guideStep() {
   const open = game.terrain.flows.filter(f => !isConnected(f));
   if (t.id === OPENING.site && at === "fix") {
     if (open.length) return null;   // the player took paths away: the routes say what is missing
-    if (stretchRelieved()) return { text: L("Now start the event again."), el: $("go"), side: "left" };
-    if (game.inspect || game.tool !== "wide") return { text: L("Too many people for a narrow path. Pick Wide path."), el: document.querySelector('[data-tool="wide"]'), side: "right" };
+    if (stretchRelieved()) return { text: L("Now start the event again."), el: $("go"), side: PHONE.matches ? "left" : "bottom" };
+    if (game.inspect || game.tool !== "wide") {
+      const tile = document.querySelector('[data-tool="wide"]');
+      if (!tile?.offsetWidth) return { text: L("Pick Wide path in Paths."), el: $("tabs").firstElementChild, side: "top" };
+      return { text: L("Too many people for a narrow path. Pick Wide path."), el: tile, side: "top" };
+    }
     return { text: L("Click this path to make it wide."), spot: [80, 45], side: "top" };
   }
   if (t.id === "eerste-avond") {
@@ -74,12 +78,12 @@ function guideStep() {
 const guideShown = { key: "", step: null, text: "", w: 0, h: 0 };
 function showGuide() {
   if (game.first) endFirst();
-  const key = [game.mode, game.gen, game.terrain?.id, game.tool, game.inspect, guideAt()].join();
+  const key = [game.mode, game.gen, game.terrain?.id, game.tool, game.inspect, guideAt(), hudRevision].join();
   if (key !== guideShown.key) { guideShown.key = key; guideShown.step = guideStep(); }
   const step = guideShown.step, box = $("guide"), r = step?.el?.getBoundingClientRect(), at = step && (r ? [r.left + r.width / 2, r.top + r.height / 2] : toS(...step.spot));
   set(box, "hidden", !at || !!game.drag);
   if (box.hidden) return;
-  if (guideShown.text !== step.text) {
+  if (guideShown.text !== step.text || box.dataset.side !== step.side && !PHONE.matches) {
     $("guidet").textContent = guideShown.text = step.text;
     box.dataset.side = step.side;
     guideShown.w = box.offsetWidth; guideShown.h = box.offsetHeight;

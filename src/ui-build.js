@@ -80,31 +80,48 @@ const straightOnly = () => game.tool === "stairs" || game.tool === "ferry";
 function setShape(shape) { if (straightOnly()) return; game.shape = shape; store.set("cc2-shape", shape); renderCards(); }
 function setDose(rate) { game.dose = rate; store.set("cc2-dose", rate); renderCards(); }
 
-function pickTool(tool) {
+function pickTool(tool, fold = false) {
   game.inspect = false;
+  foldTray(fold);
   game.tool = tool; game.sel = null; game.pick = null; game.turn = null; game.picked[TOOL_GROUPS.find(g => g[1].includes(tool))[0]] = tool; renderCards();
 }
 $("inspect").onclick = () => {
   game.inspect = !game.inspect;
-  game.sel = null;
+  game.sel = game.pick = null;
+  foldTray(false);
   renderCards();
 };
 
 // The tile of tool k, the i-th of its tab: for a path a bar as thick as the path is wide, then its name, what it
 // carries and costs, and the key that picks it.
-const toolTile = (k, tool, on, i, flag = "") => `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${KINDS[k] ? `<i style="height:${Math.round(KINDS[k].w * 1.5)}px"></i>` : ""}<span><b>${tool.name}${KINDS[k] && k !== "ferry" ? ` · ${KINDS[k].w} m` : ""}${flag}</b><small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
+function toolTile(k, tool, on, i, flag = "") {
+  const icon = game.mode === "builder" ? "" : hudIcon(toolIcon[k] || k);
+  const width = KINDS[k] && k !== "ferry" ? `${KINDS[k].w} m` : "";
+  const size = width ? `<span class="size"> · ${width}</span>` : "";
+  const cost = width && game.mode !== "builder" ? `<small class="cost">${width} · € ${KINDS[k].price}/m</small>` : "";
+  const bar = KINDS[k] ? `<i style="height:${Math.round(KINDS[k].w * 1.5)}px"></i>` : "";
+  return `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${icon}${bar}<span><b>${tool.name}${size}${flag}</b>${cost}<small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
+}
 
 function renderCards() {
   document.body.classList.toggle("inspecting", !!game.inspect);
   $("inspect").ariaPressed = String(!!game.inspect);
   const tabs = toolTabs(), shown = openTab(tabs), isNew = k => game.index > 0 && toolset().added.includes(k);
   const bar = $("tabs");
-  bar.innerHTML = tabs.map(([name, tools]) => `<button role="tab" aria-selected="${tools === shown}"${tools !== shown && tools.some(isNew) ? ' class="new"' : ""}>${name}</button>`).join("");
+  renderDock(tabs, shown);
+  bar.innerHTML = tabs.map(([name, tools]) => {
+    const icon = tabIcon[TOOL_GROUPS.findIndex(g => g[0] === name)];
+    const selected = tools === shown && !game.inspect;
+    return `<button role="tab" aria-selected="${selected}"${!selected && tools.some(isNew) ? ' class="new"' : ""}>${hudIcon(icon)}${name}${selected ? `<small>${TOOLS[game.tool].name}</small>` : ""}</button>`;
+  }).join("");
   [...bar.children].forEach((b, i) => { b.onclick = () => { const [name, tools] = tabs[i]; pickTool(tools.includes(game.picked[name]) ? game.picked[name] : tools[0]); }; });
   const shape = $("shape");
   shape.hidden = straightOnly() || (TOOLS[game.tool].kind !== "path" && game.tool !== "dose");
   shape.innerHTML = '<span class="label">' + (game.tool === "dose" ? L("Per hour", "Per uur") + "</span>" +DOSES.map(r => `<button data-dose="${r}" class="${game.dose === r ? "on" : ""}" aria-pressed="${game.dose === r}" title="${L(`The gate lets at most ${fmt(r * PER_HOUR)} people per hour through`, `Het hek laat hoogstens ${fmt(r * PER_HOUR)} mensen per uur door`)}">${fmt(r * PER_HOUR)}</button>`).join("") : L("Shape", "Vorm") + "</span>" + Object.entries(SHAPES).map(([k, [name, text, key]]) => `<button data-shape="${k}" class="${game.shape === k ? "on" : ""}" aria-pressed="${game.shape === k}" title="${text} (${key})">${name}</button>`).join(""));
-  for (const b of shape.querySelectorAll("button")) b.onclick = () => b.dataset.dose ? setDose(+b.dataset.dose) : setShape(b.dataset.shape);
+  for (const b of shape.querySelectorAll("button")) {
+    if (b.dataset.shape) b.insertAdjacentHTML("afterbegin", hudIcon({ recht: "line", boog: "arc", vrij: "free" }[b.dataset.shape]));
+    b.onclick = () => b.dataset.dose ? setDose(+b.dataset.dose) : setShape(b.dataset.shape);
+  }
   const box = $("cards"), tip = $("tip"), scrolled = box.scrollLeft;
   box.innerHTML = shown.map((k, i) => toolTile(k, TOOLS[k], !game.inspect && game.tool === k, i, isNew(k) ? `<em>${L("NEW", "NIEUW")}</em>` : "")).join("");
   tip.hidden = true; box.scrollLeft = scrolled;
@@ -115,9 +132,9 @@ function renderCards() {
     // with it made every look-up of their kind (KINDS[e.kind]) slow, so the evening ran several times slower
     b.onclick = () => pickTool(shown[i]);
     b.onmouseenter = () => {
-      const tool = TOOLS[b.dataset.tool], bar = $("tools").getBoundingClientRect(), r = b.getBoundingClientRect();
+      const tool = TOOLS[b.dataset.tool], r = b.getBoundingClientRect();
       tip.innerHTML = `<b>${tool.name}</b><p>${tool.tip}</p>`;
-      tip.style.left = Math.max(12, Math.min(r.left + r.width / 2 - 140, bar.width - 292)) + "px"; tip.hidden = false;
+      tip.style.left = clamp(r.left + r.width / 2 - 140, 12, innerWidth - 292) + "px"; tip.hidden = false;
     };
     b.onmouseleave = () => { tip.hidden = true; };
   });
@@ -634,15 +651,15 @@ function gripAt(sx, sy) {
   const edge = selected();
   return edge && grips(game.net, runOf(game.net, edge)).find(n => onGrip(n, sx, sy));
 }
-// How busy the ground under paths got in the evening last played: the fullest 2 m cell along them, as
-// [people per m², second of the evening].
-function lastPeak(edges) {
+// Sample the same 2 m cells under a path in a paused event and after the last run.
+function pathPeak(edges, cells, densityOf) {
   let best = null;
   for (const e of edges) {
     const [a, b] = edgeEnds(game.net, e), l = dist(a.x, a.y, b.x, b.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, w = KINDS[e.kind].w, level = (KINDS[e.kind].level || 0) * 500000;
     for (let s = 0; s <= l; s++) for (let o = 0.5 - w / 2; o < w / 2; o++) {
-      const seen = game.peaks.get(cell2(a.x + ux * s - uy * o, a.y + uy * s + ux * o) + level);
-      if (seen && (!best || seen[0] > best[0])) best = seen;
+      const key = cell2(a.x + ux * s - uy * o, a.y + uy * s + ux * o) + level;
+      const seen = cells.get(key);
+      if (seen && (!best || densityOf(seen) > densityOf(best))) best = seen;
     }
   }
   return best;
@@ -682,6 +699,23 @@ function setDivider(edge, shift) {
   const ids = run.map(o => o.e.id);
   edit(() => applyDivider(game.net, ids, shift, sign));
 }
+function pathHeading(edge) {
+  const k = KINDS[edge.kind];
+  return `<div class="head path">${hudIcon(toolIcon[edge.kind] || edge.kind)}<b>${k.name}</b><button data-close aria-label="${L("Close")}" title="${L("Close")} (Esc)">${hudIcon("close")}</button></div>`;
+}
+function pathFacts(edge, run, len) {
+  const k = KINDS[edge.kind];
+  const fact = (name, value) => `<div class="fact"><span>${name}</span><b>${value}</b></div>`;
+  const length = fact(L("Length"), Math.round(len) + " m");
+  if (edge.kind === "ferry") return length + fact(L("Crossing"), ferryFrequency(len));
+  let facts = fact(L("Width"), k.w + " m") + length;
+  if (k.cap) facts += fact(edge.oneway ? L("Capacity") : L("Capacity per direction"), perHour(k.cap));
+  if (edge.oneway) {
+    const [, , sign] = canonicalEnds(game.net, run), [toB, toA] = dividerLabels(game.net, run);
+    facts += fact(L("One-way"), L("To ") + buildText((edge.oneway === edge.a ? 1 : -1) * sign > 0 ? toB : toA));
+  }
+  return facts;
+}
 function pathCard(edge, run) {
   const net = game.net, edges = run.map(o => o.e), ids = edges.map(e => e.id), k = KINDS[edge.kind], json = saveNetwork(net), spent = networkCost(net), left = budgetOf() - spent;
   // what a change would do to the bill: tried on a copy
@@ -711,8 +745,7 @@ function pathCard(edge, run) {
     const legend = cur === null
       ? `<span class="ldir"><i class="da"></i>→ ${toB} <i class="db"></i>→ ${toA}</span>`
       : `<span class="ldir"><i class="da"></i><b>${nB}</b> → ${toB} · <i class="db"></i><b>${nA}</b> → ${toA}</span>`;
-    const oneWay = edge.oneway ? `<p class="state bad">${TOOLS.oneway.name}: → ${(edge.oneway === edge.a ? 1 : -1) * sign > 0 ? toB : toA}</p>` : "";
-    lanesHtml = oneWay + `<div class="lanes"><div class="lhead"><span class="label">${L("Lanes", "Stroken")}</span>${legend}</div><div class="lbtns">`
+    lanesHtml = `<div class="lanes"><div class="lhead"><span class="label">${L("Lanes", "Stroken")}</span>${legend}</div><div class="lbtns">`
       + splitBtn("off", null, L(`${total} shared`, `${total} gedeeld`))
       + splitBtn("0", 0, L("equal", "gelijk"))
       + splitBtn("-1", -STRIP, `→ ${toB}`)
@@ -720,20 +753,20 @@ function pathCard(edge, run) {
       + `</div></div>`;
   }
   const measured = edges.every(e => game.pathCounts.has(e.id));
-  const peak = measured && lastPeak(edges), len = edges.reduce((s, e) => s + edgeLength(net, e), 0);
+  const peak = measured && pathPeak(edges, game.peaks, p => p[0]), len = edges.reduce((s, e) => s + edgeLength(net, e), 0);
   const narrow = kinds[i - 1], warning = narrow && removesDivider(edge, narrow)
     ? `<p class="state bad">${L(`Narrow: ${k.w} → ${KINDS[narrow].w} m. Removes the divider.`, `Smaller: ${k.w} → ${KINDS[narrow].w} m. De scheiding vervalt.`)}</p>` : "";
-  let header;
+  let header = pathHeading(edge) + pathFacts(edge, run, len);
   if (edge.kind === "ferry") {
     const [west, east] = edgeEnds(net, edge).sort((a, b) => a.x - b.x);
     const landing = (node, label) => {
       const files = boardingFiles(net, node);
       return `<span>${label}<small>${files ? L(`${heads(files * FERRY.rows)}/trip`) : L("No way in")}</small></span>`;
     };
-    header = `<div class="head"><b>${k.name}</b><span>${ferryFrequency(len)}</span></div><div class="acts">`
+    header += '<div class="acts">'
       + landing(west, L("West")) + landing(east, L("East"));
   } else {
-    header = `<div class="head"><b>${k.name} · ${k.w} m</b><span>${Math.round(len)} m ${L("long", "lang")}${k.cap ? " · " + perHour(k.cap) : ""}</span></div>${warning}<div class="acts">`
+    header += `${warning}<div class="acts">`
       + turn(kinds[i + 1], edge.kind === "stairs" ? L("Use ramps") : L("Widen", "Breder"), one || L("widest", "breedst"))
       + turn(narrow, narrow === "stairs" ? L("Add steps") : L("Narrow", "Smaller"), one || L("narrowest", "smalst"));
   }
@@ -747,7 +780,7 @@ function pathCard(edge, run) {
 const pcard = $("pcard"), pcardShown = { key: "", w: 0, h: 0 };
 // The card under the selected path, or above it where there is no room below. line: the path's points on the site.
 function placeCard(edge, run, line, w) {
-  const key = [game.gen, edge.id, budgetOf()].join();
+  const key = [game.gen, edge.id, budgetOf(), PHONE.matches].join();
   if (key !== pcardShown.key) { pcard.innerHTML = pathCard(edge, run); Object.assign(pcardShown, { key, w: pcard.offsetWidth, h: pcard.offsetHeight }); }
   placeCardOver(line, w / 2 * scaleAt(...line[line.length >> 1]) + 14);
 }
@@ -756,14 +789,35 @@ function placeCard(edge, run, line, w) {
 function placeCardOver(line, pad) {
   const on = line.map(p => toS(...p));
   if (on.includes(null)) { pcard.hidden = true; return; }   // partly behind the eye
-  const r = room(), xs = on.map(p => p[0]), ys = on.map(p => p[1]), lo = r.t + 8, hi = innerHeight - r.b - 50 - pcardShown.h;   // above the keys (#keys)
+  const r = room(), xs = on.map(p => p[0]), ys = on.map(p => p[1]), lo = r.t + 8;
+  const hi = innerHeight - r.b - (PHONE.matches ? 50 : 10) - pcardShown.h;
+  if (!PHONE.matches) {
+    // Keep the entire selection in sight when the card fits beside it.
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const min = r.l + 14, max = innerWidth - r.r - pcardShown.w - 14;
+    const left = x0 - pad - pcardShown.w, right = x1 + pad;
+    const x = left >= min ? left : right <= max ? right : (x0 + x1 - pcardShown.w) / 2;
+    // Leave the continuation across a junction clickable when widening successive paths.
+    const above = y0 - pad - pcardShown.h, below = y1 + pad;
+    const y = above >= lo || below > hi ? above : below;
+    pcard.style.transform = `translate(${Math.round(clamp(x, min, max))}px, ${Math.round(clamp(y, lo, hi))}px)`;
+    return;
+  }
   const below = Math.max(...ys) + pad, above = Math.min(...ys) - pad - pcardShown.h, up = below > hi && above >= lo;
   const mid = (Math.min(...xs) + Math.max(...xs)) / 2, left = clamp(mid - pcardShown.w / 2, r.l + 8, innerWidth - r.r - 8 - pcardShown.w);
   pcard.classList.toggle("up", up);
   pcard.style.setProperty("--ax", clamp(mid - left, 14, pcardShown.w - 14).toFixed(1) + "px");
   pcard.style.transform = `translate(${left.toFixed(1)}px, ${clamp(up ? above : below, lo, hi).toFixed(1)}px)`;
 }
-// The selected path on the map: a dashed outline, a square on each end that can move, and its card. Returns whether
+function highlightPath(line, width, run) {
+  const corners = markOutline(line, width, ink("#e0efff", 1.65, "", "rgba(70,150,230,.46)"));
+  for (const p of corners) markCircle(...p, 3.8, ink("#fff", 2, "", "#263544"));
+  for (const { e } of run) if (e.oneway) {
+    const start = game.net.nodes.get(e.oneway), end = game.net.nodes.get(e.a === e.oneway ? e.b : e.a);
+    markDirection(start, end);
+  }
+}
+// The selected path on the map: a blue outline, a square on each end that can move, and its card. Returns whether
 // the pointer is on a square.
 function drawSelected() {
   const edge = selected(), net = game.net;
@@ -771,7 +825,7 @@ function drawSelected() {
   pcard.hidden = !edge || !!(game.drag && game.drag.node);
   if (!edge) { set(stage.style, "cursor", ""); pcardShown.key = ""; return false; }
   const run = runOf(net, edge), line = runNodes(net, run).map(n => [n.x, n.y]), w = KINDS[edge.kind].w + 5 / view.S, ends = grips(net, run);
-  fine(markOutline, "#fff", "5 4", line, w);
+  highlightPath(line, w, run);
   for (const n of ends) markSquare(n.x, n.y, 9, ink("#fff", 1.5, "", "#0c1110"));
   const held = !!game.pointer && ends.some(n => onGrip(n, ...game.pointer));
   set(stage.style, "cursor", held ? "grab" : "");
@@ -784,6 +838,8 @@ function drawSelected() {
 }
 pcard.onclick = e => {
   const b = e.target.closest("button"), edge = selected();
+  if (b?.hasAttribute("data-close")) { game.sel = null; pcard.hidden = true; return; }
+  if (game.mode !== "build") return;
   if (b && !edge && picked()) { objectAction(b); return; }
   if (!b || !edge) return;
   if (b.dataset.split) { setDivider(edge, b.dataset.split === "off" ? null : +b.dataset.split * STRIP); return; }
@@ -812,12 +868,19 @@ function trackEdge(e, leaving) {
   if (!["build", "builder", "evening"].includes(game.mode) && !(game.mode === "title" && isWatching()) || !$("sites").hidden || !$("how").hidden) return;
   const x = e.clientX, y = e.clientY;
   const map = !leaving && (e.target === stage || (e.target.tagName === "CANVAS" && stage.contains(e.target)));
-  if (!leaving && !map && e.target.closest("button, input, summary, #line, #cam, #side")) return;
+  if (!leaving && !map && e.target.closest("button, input, summary, #top, #tools, #hud, #cam, #side, #pcard")) return;
   const r = map ? stage.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  // The wide map extends behind the controls. A captured drag should scroll at their visible edges.
+  let { top, bottom } = r;
+  if (map && carrying() && game.mode === "build" && !PHONE.matches) {
+    top = $("top").getBoundingClientRect().bottom;
+    const bar = ($("tools").classList.contains("folded") ? $("tools") : $("tray")).getBoundingClientRect();
+    if (x >= bar.left && x <= bar.right) bottom = bar.top;
+  }
   const band = map ? 44 : 26, all = !map || carrying();
   const edge = (d, rim) => all || rim ? clamp((band - d) / (band - 12), 0, 1) : 0;
   const dx = edge(x - r.left, r.left <= 0) - edge(r.right - 1 - x, r.right >= innerWidth);
-  const dy = edge(y - r.top, r.top <= 0) - edge(r.bottom - 1 - y, r.bottom >= innerHeight);
+  const dy = edge(y - top, top <= 0) - edge(bottom - 1 - y, bottom >= innerHeight);
   if (!dx && !dy) return;
   // Ignore passing through the strip on the way to a toolbar.
   const now = performance.now(), start = leaving || carrying() ? now : previous?.start ?? now + 80;
