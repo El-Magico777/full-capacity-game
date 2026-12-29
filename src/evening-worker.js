@@ -166,7 +166,7 @@ function breakOf(ev) {
   if (ev.failed) { const { t, x, y, rho, cause } = ev.failed; return { why: "unsafe", t, x, y, rho, cause }; }
   if (field) return at("field", field[0]);
   if (ev.stuck) { const { t, x, y, n, place, waiting } = ev.stuck; return { why: "stuck", t, x, y, n, place, waiting }; }
-  if (act) return at("act", act.flow.to, { t: act.flow.target.at * 60 });
+  if (act) return at("act", act.flow.to === "@shelter" ? act.flow.from : act.flow.to, { t: act.flow.target.at * 60, rain: act.flow.to === "@shelter" });
   if (train && ev.boarded < train.minimum) return at("train", train.gate);
   return eveningPassed(ev) ? null : tooSlow(ev);
 }

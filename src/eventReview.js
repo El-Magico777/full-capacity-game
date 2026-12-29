@@ -57,10 +57,6 @@ function designLesson(ev) {
   }
   if (id === "strandfestival") {
     const creek = edges.filter(e => isBridge(e.kind) && spansX(e, 120));
-    const tents = net.toilets.filter(t => t.kind === "shelter");
-    if (tents.length && (tents.every(t => t.x < 120) || tents.every(t => t.x > 120))) {
-      return L("All your shelter tents stood on one bank. People at the other stage had to cross the creek through the changeover, or stayed out in the rain. A tent beside each field keeps them off the bridges.", "Alle schuiltenten stonden op dezelfde oever. Bij het andere podium moesten mensen door de wisseldrukte naar de overkant of in de regen blijven. Een tent bij elk veld houdt die groep van de bruggen.");
-    }
     if (creek.length === 1 && creek[0].kind === "widebridge") {
       return L("One wide bridge carried the changeover across the creek for less than two separate bridges. Shelters on each bank still kept the rain rush out of that crossing.", "Eén brede brug kostte minder dan twee losse bruggen. De tenten aan weerszijden hielden de schuilers buiten de wisseldrukte.");
     }

@@ -1327,12 +1327,6 @@ function buildLabels(t, n) {
   if (t.id === "grachtengordel") tag(89, 0, 80, L("Damstraat"), "tag");
   if (t.id === "twee-kanten-op") tag(80, 0, 50, L("Dam"), "tag");
   if (t.id === "de-onderdoorgang") tag(161, 0, 45, L("Underpass"), "tag");
-  if (t.id === "de-pendel") {
-    for (const e of n.edges.values()) if (isBridge(e.kind)) {
-      const [a, b] = edgeEnds(n, e), inbound = 2 - Math.sign(b.x - a.x) * (e.shift || 0) / STRIP;
-      tag((a.x + b.x) / 2, 0, (a.y + b.y) / 2 - 9, e.divided ? L(`${inbound} to Festival · ${4 - inbound} to Ferry`) : e.kind === "widebridge" ? L("4 shared lanes") : L("2 shared lanes"), "tag");
-    }
-  }
   for (const w of t.walls || []) if (w.name) wallName(t, w, 0);
   // A WC or tent label is pinned to its building. Let a nearby gate use the other side of its pole.
   const facilities = [];

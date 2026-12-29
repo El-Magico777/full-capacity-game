@@ -117,14 +117,41 @@ function foodQueueAdvice() {
 // On the first site the ticket says what went wrong and leaves the repair to the player. The advice comes with the fourth attempt.
 const findItYourself = () => game.terrain.id === "eerste-avond" && !game.terrain.week && !record(game.terrain.id).passed && record(game.terrain.id).tries.length < 4;
 
+// The beach: whoever changes banks shares what lies across the creek. When those crowds lost most of the points, the ticket
+// names that crossing, at its busiest moment, and what it still lacks.
+function creekAdvice(ev) {
+  const net = ev.net, w = e => KINDS[e.kind].w;
+  const over = [...net.edges.values()].filter(e => { const [p, q] = edgeEnds(net, e); return isBridge(e.kind) && (p.x - 120) * (q.x - 120) < 0; });
+  const across = ev.routes.filter(r => over.some(e => r.edgeUse.has(e.id))), lost = rs => rs.reduce((sum, r) => sum + lossOf(r), 0);
+  if (!over.length || lost(across) < lost(ev.routes) / 2) return;
+  const thin = over.reduce((sum, e) => sum + w(e), 0) < KINDS.widebridge.w;
+  if (!thin && over.every(e => edgeEnds(net, e).every(n => edgesAt(net, n.id).some(o => o !== e && w(o) >= w(e))))) return;
+  let spot = null;
+  for (const [key, [rho, t]] of ev.cellPeak) {
+    const [x, y] = cellMid(key);
+    if (!(rho <= spot?.rho) && over.some(e => edgeEnds(net, e).some(n => dist(n.x, n.y, x, y) < 8))) spot = { x, y, t, rho };
+  }
+  return { spot, text: L(`People who changed banks lost ${fmt(lost(across))} points at the creek. `) + (thin
+    ? L("Both crowds shared one footbridge. Lay a second one, or a wide footbridge with wide paths at both ends.")
+    : L("The path to the bridge is narrower than the bridge. Widen it at both ends.")) };
+}
+
 // Use the paths these crowds actually took. A place can work in more than one spot.
 function placementAdvice(ev, worst) {
+  if (ev.terrain.id === "strandfestival" && !ev.failed) return creekAdvice(ev);
   if (ev.terrain.id === "de-pont" && worst) {
     if (worst.quayPeak) return { spot: worst.quayPeak, text: quayAdvice(worst.quayPeak) };
     if ([...worst.edgeUse.keys()].some(id => edgeLength(ev.net, ev.net.edges.get(id)) > 200))
       return { text: L("The walk across the harbour took too long. Give this crowd a shuttle ferry between the two banks.") };
     if (["tram", "market"].includes(worst.flow.from) && ["tram", "market"].includes(worst.flow.to))
       return { text: L("The walk between the tram and the market took too long. Try a short footbridge over the inlet.") };
+  }
+  // The river: whatever lies on the ground, the crossing itself is the limit
+  if (ev.terrain.id === "de-brug" && !ev.terrain.week) {
+    const spot = ev.blame || ev.peak, net = ev.net, west = n => n.x < 92;
+    const crossing = spot.cause?.why === "cross" || [...net.nodes.values()].some(n => n.plaza && dist(n.x, n.y, spot.x, spot.y) < plazaR(n) + 2);
+    if (west(spot) && crossing && ![...net.edges.values()].some(e => apart(e.kind) && edgeEnds(net, e).every(west)))
+      return { spot, text: L("Fans and campers crossed at the same level. That is too many people for one junction, even with a plaza. Take the campers over the main path on a footbridge, or under it in a tunnel.") };
   }
   if (ev.terrain.id === "dorpsfeest") {
     const fries = ev.routes.find(r => r.flow.to === "friet");
@@ -151,12 +178,6 @@ function causeText(cause, at) {
     return L("Both quays empty towards the same tram stop. Widen the final approach or split the crowd before it reaches the junction.", "Beide kades lopen leeg naar dezelfde tramhalte. Verbreed het laatste stuk of verdeel de drukte al vóór de kruising.");
   if (campaign === "eerste-hulp" && game.ev.failed)
     return L("The old gates cannot be widened. Check how far the medics can walk from one post. A short emergency route can save a detour around the pond.", "De oude poorten kunnen niet breder. Bekijk hoe ver de EHBO kan lopen vanaf één post. Een korte noodroute kan de omweg om de vijver besparen.");
-  if (campaign === "de-pendel") {
-    const wide = [...game.net.edges.values()].filter(e => e.kind === "widebridge");
-    if (!wide.length) return L("Use a wide footbridge for four lanes. Use Divider to give the larger crowd more lanes.", "Een brede loopbrug heeft vier stroken. Met een scheiding kun je de grootste groep meer stroken geven.");
-    if (!wide.some(e => e.divided)) return L("Put a divider on the wide footbridge. Then click it until the larger crowd has three of the four lanes.", "Zet een scheiding op de brede loopbrug. Klik tot de grootste groep drie van de vier stroken krijgt.");
-    if (wide.some(e => e.divided && !e.shift)) return L("The divider splits the footbridge evenly, but one crowd is larger. Click it again until that crowd has three of the four lanes.", "De scheiding verdeelt de loopbrug in gelijke helften, maar één groep is groter. Klik opnieuw tot die groep drie van de vier stroken heeft.");
-  }
   if (campaign === "eerste-avond" && findItYourself()) {
     if (at < 14 * 60) return L("The queue for fries filled the path.");
     return openings(game.net, "weide") > 1 ? L("Everyone went home at once, and most of them took the same narrow path.")
@@ -396,7 +417,7 @@ function showResult() {
   if (base.custom) $("rtries").innerHTML = $("rplot").innerHTML = $("rboard").innerHTML = "";
   $("rterrain").textContent = base.custom ? base.name : `${L("Site", "Terrein")} ${game.index + 1} · ${base.name} · ${scaleText(scale)}`;
   const next = TERRAINS.slice(game.index + 1).find(x => !passedAny(x.id)) || TERRAINS.find(x => !passedAny(x.id));
-  $("rtitle").textContent = passed && base.custom && !t.goal && !t.train && !arrival ? L("Safe!", "Veilig!") : passed ? (earned?.id && earned.id !== "passed" ? `${earned.name}!` : L("Passed!", "Gehaald!")) : ev.failed ? L("Not safe!", "Niet veilig!") : ev.stuck ? L("Still on site", "Nog op het terrein") : actMiss ? L("Missed the act", "Act gemist") : fieldMiss ? L("No room left", "Geen plaats") : L("Too late!", "Te laat!");
+  $("rtitle").textContent = passed && base.custom && !t.goal && !t.train && !arrival ? L("Safe!", "Veilig!") : passed ? (earned?.id && earned.id !== "passed" ? `${earned.name}!` : L("Passed!", "Gehaald!")) : ev.failed ? L("Not safe!", "Niet veilig!") : ev.stuck ? L("Still on site", "Nog op het terrein") : actMiss ? actMiss.flow.to === "@shelter" ? L("Caught in the rain!") : L("Missed the act", "Act gemist") : fieldMiss ? L("No room left", "Geen plaats") : L("Too late!", "Te laat!");
   game.failMark = main || ev.stuck;
   // what each part scored, against its share of the goal. The part to try again by itself is the one that went wrong,
   // or fell furthest short; on a train level the last one, where the train leaves.
@@ -442,6 +463,10 @@ function showResult() {
       $("rwhy").textContent += L(" It went wrong there on your previous attempt. The bulb at the top right gives a hint for this site.", " Daar ging het de vorige avond ook mis. Het lampje rechtsboven geeft een aanwijzing voor dit terrein.");
   } else if (ev.stuck) {
     $("rwhy").textContent = clearanceReport(ev, budgetOf() - spent);
+  } else if (actMiss?.flow.to === "@shelter") {
+    const { flow, released, spawned, onTime } = actMiss;
+    $("rwhy").textContent = L(`${heads(released - onTime)} of the ${heads(released)} people who left ${ev.places.get(flow.from).name} for shelter were still in the rain when it stopped at ${clockText(flow.target.at)}. `)
+      + (spawned < released ? L("Every tent they could reach was full. Place another tent beside that field.") : L("Their tent was too far away. Place one beside that field, so they do not have to cross the creek."));
   } else if (actMiss) {
     const target = actMiss.flow.target;
     $("rwhy").textContent = actMiss.atStart ? missedStartText(ev, actMiss) : L(`${waveName(ev, actMiss.flow)}: ${heads(actMiss.onTime)} of the required ${fmt(target.people)} arrived by ${target.name} at ${clockText(target.at)}.`,

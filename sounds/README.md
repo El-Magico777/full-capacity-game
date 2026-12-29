@@ -24,4 +24,4 @@ Run `node tools/sound-regression.cjs` with Playwright and Chromium (optional `PL
 - The plaza: listen close to the same stage in both sets, across the break, and again from above. Individual voices should fall away before the band. Once a warning begins, those voices should give way to the warning.
 - Stadium: compare a normal queue with sustained danger **before** a siren. Compare a stand with the pitch, then pause and resume.
 - The trade fair: move through a hall doorway and back. The PA and reflections should follow the building, not the whole map.
-- Under one roof: pause and seek during the shower. The outdoor bed must not replace the weather. Listen through a full rain loop: the baked overlap should not replay its intro or dip at the join.
+- The beach festival: pause and seek during the shower. The outdoor bed must not replace the weather. Listen through a full rain loop: the baked overlap should not replay its intro or dip at the join.

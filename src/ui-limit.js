@@ -304,7 +304,7 @@ function breakText(broke) {
   switch (broke.why) {
     case "field": return L(`At ${time} ${name} is full and people cannot get in.`);
     case "stuck": return name ? L(`When time runs out at ${time}, ${heads(broke.waiting)} people are still in line at ${name}.`) : L(`When time runs out at ${time}, ${heads(broke.n)} people are still on site.`);
-    case "act": return L(`Too few people reach ${name} by ${time}.`);
+    case "act": return broke.rain ? L(`Too many people from ${name} are still in the rain when it stops at ${time}.`) : L(`Too few people reach ${name} by ${time}.`);
     case "train": return L(`Too few people catch the ${time} train.`);
     case "points": return L(`Everyone is safe, but it is too slow: ${fmt(broke.score)} of the ${fmt(broke.goal)} points you need. ${flowName(game.terrain.flows[broke.route])} loses the most${name ? `, in line at ${name}` : ""}.`);
     default: return L(`At ${time} people faint ${whereText(broke.x, broke.y)}.`);
@@ -316,6 +316,7 @@ function breakAdvice(broke) {
   // the busiest spot is on the way round the lake, but the points were lost at the gate
   if (t.id === "twee-podia" && why === "points" && t.flows[broke.route].from === "noord") return L("The path from North entrance could not carry everyone who came in.");
   if (cause) return causeText({ ...cause, edge: cause.edge && game.net.edges.get(cause.edge.id), shared: cause.shared?.map(k => flowName(t.flows[k])) }, broke.t);
+  if (broke.rain) return L("Place more tents beside that field.");
   if (why === "field") return toolset().available.includes("screen") ? L("A big screen elsewhere takes part of that crowd.") : L("Only so many people fit in front of a stage.");
   if (place && (why === "stuck" || why === "points")) return queueAdvice(place, limitBudget(t) - limitRun.result.cost);
   if (why === "stuck" && t.tools?.includes("ferry") && game.ev.people.some(p => p.edge?.kind === "ferry" && dist(p.x, p.y, broke.x, broke.y) < 2))

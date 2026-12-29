@@ -1162,7 +1162,7 @@ function visitorMix(terrain) {
       return { pair: .06, relaxed: .08, hurried: .16, unfamiliar: .18 };
     case "stadion": case "dubbele-wissel": case "protest":
       return { pair: .18, relaxed: .06, hurried: .14, unfamiliar: .08 };
-    case "de-pendel": case "stadsloop": case "grachtengordel":
+    case "stadsloop": case "grachtengordel":
       return { pair: .08, relaxed: .06, hurried: .20, unfamiliar: .12 };
     default:
       // Only campaign sites have a chapter. Keep synthetic capacity tests neutral.
@@ -2107,7 +2107,11 @@ function walk(ev, list) {
         // path yet steers for where it starts.
         const s = (p.x - a.x) * dx + (p.y - a.y) * dy, end = l - back;
         if ((tick + Math.floor(p.c * 1000)) % LOOK === 0) lookAhead(ev, p, s);
-        const on = Math.min(end, Math.max(0, s + (p.sure > ev.t ? STEER : AHEAD))), side = laneOf(ev, p);
+        let on = Math.min(end, Math.max(0, s + (p.sure > ev.t ? STEER : AHEAD)));
+        const side = laneOf(ev, p);
+        // Whoever comes off a plaza beside their path goes to its mouth first. Steering for a point past the grass would
+        // slide them along the rim, and two people who slide towards each other there hold each other up for good.
+        if (a.plaza && dist(p.x, p.y, a.x, a.y) < plazaR(a) && Math.abs((p.y - a.y) * dx - (p.x - a.x) * dy) > hw) on = Math.min(end, Math.max(s, plazaR(a) * 0.85));
         tx = a.x + dx * on - dy * side; ty = a.y + dy * on + dx * side;
         // a junction is passed once you are on it, wherever on its width
         // at the end of a path into an audience field, a hall or an open food court people fan out to their spot;

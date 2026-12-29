@@ -995,20 +995,6 @@ function podium(width, depth, color, awards) {
   return { group: g, screen, height: 5, deckTop: 1, deck: { along: 0, width: 16, depth } };
 }
 
-// A passenger ferry along z, with its boarding side towards -x.
-export function ferry() {
-  const g = group(box(M.train, -3.8, 0.1, -10, 3.8, 1.3, 10), box(M.white, -3.9, 1.3, -10.1, 3.9, 1.6, 10.1),
-    box(M.white, -2.6, 1.6, -7, 2.6, 4.2, 7), box(WINDOW, -2.7, 2.4, -7.05, 2.7, 3.6, 7.05),
-    box(M.train, -3, 4.2, -7.5, 3, 4.5, 7.5), box(M.white, -2.4, 4.5, -6.3, 2.4, 6.5, -3),
-    box(M.glass, -2.45, 5.3, -6.4, 2.45, 6.1, -3), post(M.steel, 0, 4.5, 2, 0.12, 5),
-    post(M.red, 0, 4.5, 5, 0.82, 2.8), post(M.dark, 0, 7.3, 5, 0.82, 0.55));
-  for (const side of [-1, 1]) {
-    for (let z = -7; z <= 7; z += 2) g.add(post(M.white, side * 2.65, 2.4, z, 0.08, 1.4));
-    for (const z of [-8, 8]) g.add(post(M.coral, side * 2.9, 1.6, z, 0.45, 0.5));
-  }
-  return g;
-}
-
 export function bikeStand() {
   const g = new THREE.Group();
   for (let i = 0; i < 8; i++) {

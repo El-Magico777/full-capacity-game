@@ -355,13 +355,6 @@ export function buildGround(terrain, renderer) {
   }
   s.arrivals = new Map();
   for (const p of terrain.places) if (p.kind === "gate" && !p.approach) transport(p);
-  if (terrain.id === "de-pendel") {
-    // The embarkation dock is west of the playable bank; the footbridge crosses the next channel.
-    s.rect(F.water, 0.05, { x0: -60, x1: 0, y0: -160, y1: H + 160 });
-    s.bare.push({ x0: -61, x1: 0, y0: -160, y1: H + 160 });
-    add(place(P.ferry(), -9, 45, -1, 0), P.box(P.M.wood, -5, 0, 41, 0, 0.25, 49));
-    for (const y of [41, 49]) add(place(P.railing(5), -2.5, y, 1, 0, 0.25));
-  }
   if (terrain.id === "stadsloop") {
     // The marshalled run-out goes round the ring road, outside the buildable area.
     const run = [[223, 64], [248, 64], [248, 143], [222, 143], [222, 135]];
@@ -421,7 +414,6 @@ export function buildGround(terrain, renderer) {
     }
     if (routes.length) return;
     if (id === "metro") route([1.5], [2.4, 0, -2]);
-    else if (id === "ferry" && terrain.id === "de-pendel") route([0, 0, 0.25], [5.5, 0, 0.25]);
     else if (id === "finish") route([8], [8, -26], [-71, -26]);
     else if (city || beach) {
       // Join the entrance from both directions along the pavement, not across the buildings.

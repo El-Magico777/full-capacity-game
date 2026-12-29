@@ -16,6 +16,7 @@ const LOCALE = L("en-US", "nl-NL");
 // Every terrain is 160 × 90 metres. A place's (x, y) is where paths connect to it.
 // Flows are people per minute of evening, from minute t0 to t1. The evening lasts EVENING_MINUTES.
 // A flow to "@toilet" goes to the nearest toilet block and back; a short rush can say when it is with `note`.
+// A flow can have a target: at least `minimum` visitors (shown as `people`) must arrive by minute `at`, or the event fails.
 // Places can have a service: a gate with `scan` seconds per visitor at `lanes` scan points, food with `serve`
 // seconds per customer at `counters` counters. A checkIn gate scans at the end of a route, on the public side.
 // A wall (a building) can have a `look` for the 3D view only (see landmark in src/view3d/props.js): church, civic,
@@ -173,24 +174,24 @@ const campaignSites = [
     id: "het-plein",
     startHour: 14,
     scenery: { grass: ["#d2cb94", 0.8], patch: ["#d3a3c6", 0.85], leaves: ["#4f6b3c", "#5f7a44", "#7d8450"], trees: [0.35, 0.5], woods: 0.4, fields: 0, quiet: 0.5, roof: "#d8d2c2" },
-    lesson: { title: L("Crossing flows go better round a circle", "Kruisende stromen draaien beter rond"), text: L("At a junction one flow must always wait until the other has passed, and a crowd is bad at that. On a round plaza all flows go the same way and merge, like traffic on a roundabout. A small plaza is the cheapest circle. A ring of wide one-way paths costs a little more and keeps people moving better.", "Op een kruising moet steeds een stroom wachten tot de andere voorbij is, en dat lukt een menigte slecht. Op een rond plein lopen alle stromen in één richting mee en voegen ze in, net als verkeer op een rotonde. Een klein plein is de goedkoopste cirkel. Een ring van brede paden in één richting kost iets meer en houdt de mensen beter in beweging.") },
+    lesson: { title: L("Crossing flows go better round a circle"), text: L("Where two flows cross, one must wait until the other has passed. A crowd is bad at that. Wider paths only bring more people to the crossing at once. On a round plaza everyone goes the same way and merges, like traffic on a roundabout. A ring of wide one-way paths does the same.") },
     hints: [
       { text: L("Trace Campsite to Picnic area and West entrance to Stage. Where do the routes cross?"), at: [80, 46] },
-      { text: L("Join the four paths directly south of the picnic area. Choose Small plaza and click the junction."), at: [80, 46] },
-      { text: L("Keep all four paths narrow. That is the cheapest way to reach the goal."), at: [80, 46] },
+      { text: L("Wider paths bring more people to the crossing at once. Join all four paths south of the picnic area. Choose Small plaza and click the junction."), at: [80, 46] },
+      { text: L("A path carries 1,500 people per hour, and over 2,000 leave each entrance. Make the path to Stage wide, and the path from West entrance or Campsite too."), at: [100, 46] },
     ],
     hardHints: [
       { text: L("Trace Campsite to Picnic area and West entrance to Stage. Where do the routes cross?"), at: [80, 46] },
-      { text: L("Join all four places with narrow paths meeting directly south of Picnic area. Wide paths do not fit the Gold budget."), at: [80, 46] },
-      { text: L("Pick Small plaza and click the four-way junction. Keep all four paths narrow."), at: [80, 46] },
+      { text: L("The crossing needs a plaza, however wide the paths are. A small one is enough."), at: [80, 46] },
+      { text: L("Not every path has to be wide. Widen the one to Stage first, then the one from Campsite. The other two can stay narrow."), at: [100, 46] },
     ],
     name: L("The plaza", "Het plein"),
     story: L("A festival weekend on the heath. Campers head north for food as fans from West entrance head east to the stage. Both groups arrive together. Where can their paths cross without holding each other up?"),
     tool: { name: L("Plaza", "Plein"), text: L("Join the paths first. Then choose Plaza and click the junction. Everyone walks around the centre in the same direction.") },
-    budget: 12700,
-    // by hand, not 93% of the hint design: the hint is the lean small plaza of par, and the goal leaves it about 2% room
-    goal: 32100,
-    par: { cost: 9800, calm: 3.25 },
+    budget: 20500,
+    // by hand, not 93% of the hint design: between a small plaza with only the path to Stage wide and one with a second wide path
+    goal: 33400,
+    par: { cost: 14800, calm: 5 },
     tools: ["narrow", "wide", "oneway", "smallplaza", "plaza", "largeplaza"],
     places: [
       { id: "west", kind: "gate", name: L("West entrance", "Ingang west"), x: 4, y: 46, color: "#2f6fdc", label: [10, 39] },
@@ -199,22 +200,23 @@ const campaignSites = [
         stage: { x0: 149, y0: 20, x1: 157, y1: 72 }, field: { x0: 124, y0: 18, x1: 146, y1: 74 } },
       { id: "eten", kind: "food", name: L("Picnic area", "Picknickveld"), x: 80, y: 23, color: "#e8833a", label: [58, 12], area: { x0: 66, y0: 8, x1: 94, y1: 19 } },
     ],
-    water: [{ kind: "ellipse", x: 34, y: 26, rx: 16, ry: 18 }, { kind: "ellipse", x: 104, y: 74, rx: 14, ry: 9 }],
+    water: [{ kind: "ellipse", x: 34, y: 22, rx: 16, ry: 18 }, { kind: "ellipse", x: 104, y: 74, rx: 14, ry: 9 }],
     // the crew yard behind the stage, and party lights along the fence by the campsite gate
     decor: [
       { kind: "backstage", x0: 161, y0: 24, x1: 183, y1: 68 },
       { kind: "festoon", points: [[14, 94], [30, 94]] }, { kind: "festoon", points: [[42, 94], [58, 94]] },
     ],
+    // every path can be wide, and there is room for each size of plaza where they meet
     walls: [
-      { x0: 63, y0: 21, x1: 77, y1: 32 }, { x0: 83, y0: 21, x1: 97, y1: 32 },
-      { x0: 57, y0: 38, x1: 69, y1: 44 },
-      { x0: 15, y0: 48.2, x1: 48, y1: 61 },
+      { x0: 61, y0: 20.5, x1: 75, y1: 30 }, { x0: 85, y0: 20.5, x1: 99, y1: 30 },
+      { x0: 50, y0: 34, x1: 62, y1: 40 },
+      { x0: 15, y0: 52, x1: 48, y1: 61 },
     ],
     flows: [
-      { from: "west", to: "podium", rate: 147, t0: 0, t1: 7 },
-      { from: "camping", to: "eten", rate: 147, t0: 0, t1: 7 },
-      { from: "podium", to: "west", rate: 122, t0: 11, t1: 19.5 },
-      { from: "eten", to: "camping", rate: 138, t0: 12, t1: 19.5 },
+      { from: "west", to: "podium", rate: 205, t0: 0, t1: 7 },
+      { from: "camping", to: "eten", rate: 205, t0: 0, t1: 7 },
+      { from: "podium", to: "west", rate: 170, t0: 11, t1: 19.5 },
+      { from: "eten", to: "camping", rate: 193, t0: 12, t1: 19.5 },
     ],
     shows: [{ name: L("Main act", "Hoofdact"), t0: 5, t1: 11 }],
   },
@@ -373,7 +375,8 @@ const campaignSites = [
     story: L("The stage is across the river. Campers heading south for food also have to cross the main stream of fans from West entrance. Where do you need a crossing on dry land?"),
     tool: { name: L("Footbridge and tunnel", "Loopbrug en tunnel"), text: L("Drag a bridge between two banks or across another path. A wide bridge carries twice as many people. A tunnel can pass under buildings. A stair bridge costs less. Keep a second route open for people who need to avoid steps.") },
     budget: 36200,
-    goal: 28800,
+    // by hand, not 93% of the hint design: between a large plaza on the crossing and a bridge or tunnel over it
+    goal: 29500,
     par: { cost: 31200, calm: 2.75 },
     tools: ["narrow", "wide", "oneway", "smallplaza", "plaza", "largeplaza", "bridge", "widebridge", "tunnel", "stairs"],
     places: [
@@ -460,8 +463,8 @@ const campaignSites = [
     startHour: 13,
     name: L("The beach festival", "Het strandfestival"),
     w: 240, h: 135, ground: "beach",
-    story: L("Fans cross the creek for the next show. Others head the opposite way for the special drinks at the bar on the far bank. Rain hits during the changeover. Both crowds need shelter at once."),
-    tool: { name: L("Building by the sea", "Bouwen aan zee"), text: L("Start with the two entrances on each bank and their nearest stage. Link the banks, connect both bars and add toilets. Check how many people need shelter on each side.") },
+    story: L("Fans cross the creek for the next show. Others head the opposite way for the special drinks at the bar on the far bank. Rain hits during the changeover. Both crowds need to get under a tent before it stops."),
+    tool: { name: L("Shelter tent"), text: L("Place a shelter tent on open ground and drag a short path from its white dot to the field. A tent holds 240 people. Routes shows how many people at each stage have to be under a tent, and by when.") },
     lesson: { title: L("The rain does not wait for the changeover", "De bui wacht niet op de wissel"), text: L("When the music stops, the crowd is already crossing to the next stage. Then the rain starts. Tents beside each field keep the people who shelter off the bridges. Two footbridges or one wide bridge can carry the changeover itself.", "Als de muziek stopt, steekt het publiek al over naar het volgende podium. Dan begint het te regenen. Met tenten bij elk veld blijven schuilers van de bruggen af. Twee loopbruggen of één brede brug kunnen de wissel aan.") },
     hints: [
       { text: L("At the first changeover, look at the creek. Many people walk to the next stage at once. Whoever wants a drink walks the other way too.", "Kijk bij de eerste wissel naar de kreek. Naar het volgende podium lopen veel mensen tegelijk. Wie iets wil drinken, loopt ook de andere kant op."), at: [120, 68] },
@@ -474,9 +477,10 @@ const campaignSites = [
       { text: L("Put two shelter tents by Dune stage and one by Surf stage. Connect the west toilets to the south shelter path so they do not need another opening on the field."), at: [66, 105] },
     ],
     budget: 59000,
-    goal: 60950,
+    goal: 60800,
     par: { cost: 54100, calm: 2 },
-    rain: { t0: 9.8, t1: 11.8 },
+    // whoever crosses the creek for a tent is still in the rain when it stops; whoever has one by their own field is not
+    rain: { t0: 9.8, t1: 11.6 },
     tools: ["alley", "narrow", "wide", "bridge", "widebridge", "oneway", "toilet", "shelter", "counter", "zigzag"],
     places: [
       { id: "west", kind: "gate", name: L("West promenade", "Boulevard west"), x: 48, y: 130, color: "#2f6fdc", label: [31, 121] },
@@ -510,8 +514,8 @@ const campaignSites = [
       { from: "duin", to: "bar-oost", rate: 36, t0: 8.3, t1: 10.8 },
       { from: "duin", to: "branding", rate: 120, t0: 8.7, t1: 13.2 },
       { from: "branding", to: "bar-west", rate: 40, t0: 9.1, t1: 11.6 },
-      { from: "duin", to: "@shelter", rate: 200, t0: 9.8, t1: 11, rush: 1.4, within: 24 },
-      { from: "branding", to: "@shelter", rate: 100, t0: 9.8, t1: 11, rush: 1.4, within: 24 },
+      { from: "duin", to: "@shelter", rate: 190, t0: 9.8, t1: 11, rush: 1.4, within: 24, target: { name: L("Under a tent"), at: 11.6, minimum: 200, people: 400 } },
+      { from: "branding", to: "@shelter", rate: 95, t0: 9.8, t1: 11, rush: 1.4, within: 24, target: { name: L("Under a tent"), at: 11.6, minimum: 100, people: 200 } },
       { from: "branding", to: "@toilet", rate: 24, t0: 10, t1: 13 },
       { from: "branding", to: "duin", rate: 120, t0: 12.9, t1: 17.4 },
       { from: "branding", to: "zeepad", rate: 120, t0: 15.5, t1: 20 },
@@ -519,7 +523,7 @@ const campaignSites = [
       { from: "duin", to: "west", rate: 145, t0: 16.1, t1: 20 },
       { from: "duin", to: "duinpad", rate: 130, t0: 16.1, t1: 20 },
     ],
-    shows: [{ name: L("Dune concert", "Duinconcert"), t0: 4.7, t1: 8.7, color: "#8b5cf6" }, { name: L("Seaside set", "Set aan zee"), t0: 10.3, t1: 12.9, color: "#e0457b" }, { name: L("Closing act", "Afsluiter"), t0: 14.8, t1: 16.1, color: "#8b5cf6" }, { name: L("Rain", "Bui"), t0: 9.8, t1: 11.8, color: "#5b8fb0" }],
+    shows: [{ name: L("Dune concert", "Duinconcert"), t0: 4.7, t1: 8.7, color: "#8b5cf6" }, { name: L("Seaside set", "Set aan zee"), t0: 10.3, t1: 12.9, color: "#e0457b" }, { name: L("Closing act", "Afsluiter"), t0: 14.8, t1: 16.1, color: "#8b5cf6" }, { name: L("Rain", "Bui"), t0: 9.8, t1: 11.6, color: "#5b8fb0" }],
   },
   {
     id: "eerste-hulp",
@@ -1401,52 +1405,6 @@ const campaignSites = [
     ],
   },
   {
-    id: "een-tent",
-    startHour: 14,
-    name: L("Under one roof"),
-    story: L("Two small gigs share a campsite. A storm is coming. One tent fits both audiences. Folk draws three times the crowd of Soul. Where do you put the tent?"),
-    tool: { name: L("One tent, two stages"), text: L("Place a shelter tent on open ground. Draw paths to the white dot at its entrance. Each field needs a way there and back. Routes shows how many people shelter from each field.") },
-    lesson: { title: L("Put shelter where the crowd is", "Bied dekking waar de meeste mensen zijn"), text: L("Halfway between the stages looks fair, but then everyone has a long walk. Next to the bigger crowd, most people have a short walk to cover. Only the small crowd walks far.", "Een plek tussen beide podia lijkt eerlijk, maar iedereen moet dan een eind lopen. Kijk hoeveel mensen aan elke kant moeten schuilen.") },
-    hints: [
-      { text: L("Check Routes. How many people leave each field when the rain starts?"), at: [51, 38] },
-      { text: L("A tent halfway between the fields gives both crowds the same long walk. Most of the people are at Folk."), at: [80, 38] },
-      { text: L("Put the tent entrance a few steps east of the Folk field entrance. Connect it to both field entrances with paths."), at: [59, 38] },
-    ],
-    hardHints: [
-      { text: L("Check Routes. How many people leave each field when the rain starts?"), at: [51, 38] },
-      { text: L("A tent halfway between the fields gives both crowds the same long walk. Most of the people are at Folk."), at: [80, 38] },
-      { text: L("Put the tent entrance a few steps east of the Folk field entrance. Connect it to both field entrances with Alley instead of Path."), at: [59, 38] },
-    ],
-    budget: 5800,
-    goal: 1950,
-    par: { cost: 5000, calm: 1.5 },
-    rain: { t0: 5, t1: 7 },
-    tools: ["shelter", "narrow", "alley"],
-    places: [
-      { id: "camp", kind: "gate", name: L("Campsite"), x: 80, y: 86, color: "#2f6fdc", label: [96, 83] },
-      { id: "folk", kind: "stage", name: L("Folk"), x: 51, y: 38, color: "#e0457b", label: [35, 17],
-        stage: { x0: 13, y0: 22, x1: 21, y1: 54 }, field: { x0: 22, y0: 24, x1: 48, y1: 52 } },
-      { id: "soul", kind: "stage", name: L("Soul"), x: 109, y: 38, color: "#8b5cf6", label: [125, 17],
-        stage: { x0: 139, y0: 22, x1: 147, y1: 54 }, field: { x0: 112, y0: 24, x1: 138, y1: 52 } },
-    ],
-    water: [{ kind: "ellipse", x: 30, y: 72, rx: 16, ry: 9 }, { kind: "ellipse", x: 130, y: 72, rx: 16, ry: 9 }],
-    decor: [
-      { kind: "backstage", x0: -12, y0: 22, x1: 9, y1: 54 }, { kind: "backstage", x0: 151, y0: 22, x1: 172, y1: 54 },
-      { kind: "forest", x0: 0, y0: -22, x1: 160, y1: 0 },
-      { kind: "festoon", points: [[50, 92], [75, 92]] }, { kind: "festoon", points: [[85, 92], [110, 92]] },
-    ],
-    given: [
-      [[80, 86], [80, 73]], [[80, 73], [51, 61]], [[51, 61], [51, 38]], [[80, 73], [109, 61]], [[109, 61], [109, 38]],
-    ],
-    flows: [
-      { from: "camp", to: "folk", rate: 46, t0: 0, t1: 2 },
-      { from: "camp", to: "soul", rate: 16, t0: 0, t1: 2 },
-      { from: "folk", to: "@shelter", rate: 180, t0: 5, t1: 5.505, rush: 1.5, within: 14 },
-      { from: "soul", to: "@shelter", rate: 60, t0: 5, t1: 5.505, rush: 1.5, within: 14 },
-    ],
-    shows: [{ name: L("Live sets"), t0: 2, t1: 5, color: "#8b5cf6" }, { name: L("Rain"), t0: 5, t1: 7, color: "#5b8fb0" }],
-  },
-  {
     id: "het-fort",
     startHour: 12,
     name: L("The old fort"),
@@ -1504,40 +1462,6 @@ const campaignSites = [
       { from: "eten", to: "camp", rate: 120, t0: 15.5, t1: 19.5, note: L("after a snack") },
     ],
     shows: [{ name: L("Support act", "Voorprogramma"), t0: 5, t1: 8.5 }, { name: L("Main act", "Hoofdact"), t0: 13, t1: 15 }],
-  },
-  {
-    id: "de-pendel",
-    name: L("The ferry rush"),
-    startHour: 14,
-    story: L("A ferry unloads while fans head home on the opposite bank. Build a crossing between the two approach roads and divide its width between the crowds."),
-    tool: { name: L("Bridge and lane split"), text: L("Connect the roads with a wide footbridge. Use Divider on the deck. Click again to shift the barrier by one lane.") },
-    lesson: { title: L("Match the lanes to the crowd", "Verdeel de stroken naar drukte"), text: L("More than three times as many people arrive as leave. With two lanes each way, space sits empty on one side while a queue builds on the other.", "Er komen ruim drie keer zoveel mensen aan als er vertrekken. Bij een gelijke verdeling kan aan de ene kant ruimte overblijven terwijl zich aan de andere kant een rij vormt.") },
-    hints: [
-      { text: L("Compare the two rates in Routes. Which side of the river sends more people?"), at: [10, 45] },
-      { text: L("People keep right. From the ferry they walk along the lower edge of the bridge when north is up."), at: [60, 47] },
-      { text: L("Click the bridge with Divider until the fence is near the top edge. Leave three lanes for people coming from the ferry."), at: [80, 43.5] },
-    ],
-    budget: 28000,
-    goal: 8250,
-    par: { cost: 24300, calm: 1.75 },
-    tools: ["widebridge", "divider"],
-    places: [
-      { id: "ferry", kind: "gate", name: L("Ferry"), x: 10, y: 45, color: "#2f6fdc", label: [12, 35] },
-      { id: "festival", kind: "gate", name: L("Festival"), x: 150, y: 45, color: "#e0457b", label: [148, 35] },
-    ],
-    water: [{ kind: "rect", x0: 57, y0: -10, x1: 103, y1: 100 }],
-    walls: [
-      { x0: 9, y0: 12, x1: 42, y1: 29, look: "station" }, { x0: 113, y0: 59, x1: 149, y1: 70, look: "huts" },
-    ],
-    decor: [
-      { kind: "festoon", points: [[107, 37], [128, 37], [150, 37]] }, { kind: "festoon", points: [[107, 53], [128, 53], [150, 53]] },
-    ],
-    given: [{ tool: "boulevard" }, [[10, 45], [53, 45]], [[107, 45], [150, 45]]],
-    flows: [
-      { from: "ferry", to: "festival", rate: 205, t0: 0, t1: 3.5 },
-      { from: "festival", to: "ferry", rate: 60, t0: 0, t1: 3.5 },
-    ],
-    shows: [{ name: L("Ferry docks"), t0: 0, t1: 3.5 }],
   },
   {
     id: "oude-straat",
@@ -1633,7 +1557,7 @@ const campaignSites = [
 // Alternate small interventions with complete layouts. The order also determines tool unlocks.
 const CHAPTERS = [
   { title: L("Crowd basics"), ids: ["eerste-avond", "oude-straat", "de-rij", "twee-kanten-op"] },
-  { title: L("Crossings and shelter"), ids: ["het-plein", "een-tent", "het-fort", "dorpsfeest", "de-brug", "de-pendel", "strandfestival"] },
+  { title: L("Crossings and shelter"), ids: ["het-plein", "het-fort", "dorpsfeest", "de-brug", "strandfestival"] },
   { title: L("Managing crowds"), ids: ["stadsloop", "eerste-hulp", "de-pont", "twee-podia", "de-onderdoorgang", "de-huldiging", "kerstmarkt", "protest", "de-oversteek"] },
   { title: L("Major events"), ids: ["beurs", "stadion", "megafestival", "driedaags", "expo", "grachtengordel", "dubbele-wissel"] },
 ];
@@ -1683,14 +1607,12 @@ const SITE_PARTS = {
   "oude-straat": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.504 }, { name: L("Departure", "Vertrek"), t0: 8, share: 0.496 }],
   "de-rij": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.433 }, { name: L("Changeover", "Wissel"), t0: 10.5, share: 0.079 }, { name: L("Departure", "Vertrek"), t0: 17, share: 0.488 }],
   "twee-kanten-op": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.223 }, { name: L("Changeover", "Wissel"), t0: 7, share: 0.626 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.151 }],
-  "het-plein": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.453 }, { name: L("Departure", "Vertrek"), t0: 11, share: 0.547 }],
+  "het-plein": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.469 }, { name: L("Departure", "Vertrek"), t0: 11, share: 0.531 }],
   // a quiet arrival asks nothing of a design, so it is no part of its own: it goes with the part after it
-  "een-tent": [{ name: L("Rain", "Regen"), t0: 0 }],
   "het-fort": [{ name: L("Lunch"), t0: 0, share: 0.474 }, { name: L("Break"), t0: 8.5, share: 0.101 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.425 }],
   "dorpsfeest": [{ name: L("Arrival and changeover", "Aankomst en wissel"), t0: 0, share: 0.572 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.428 }],
   "de-brug": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.556 }, { name: L("Changeover", "Wissel"), t0: 8.5, share: 0.086 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.358 }],
-  "de-pendel": [{ name: L("Ferry docks", "Veerboot legt aan"), t0: 0 }],
-  "strandfestival": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.385 }, { name: L("Seaside set", "Strandoptreden"), t0: 8.3, share: 0.226 }, { name: L("Departure", "Vertrek"), t0: 15.5, share: 0.389 }],
+  "strandfestival": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.386 }, { name: L("Seaside set", "Strandoptreden"), t0: 8.3, share: 0.225 }, { name: L("Departure", "Vertrek"), t0: 15.5, share: 0.389 }],
   "stadsloop": [{ name: L("Finish", "Finish"), t0: 0 }, { name: L("To the train", "Naar de trein"), t0: 10.5 }],
   "eerste-hulp": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.114 }, { name: L("Quay parade", "Parade langs de kade"), t0: 3.5, share: 0.489 }, { name: L("Tram rush", "Tramdrukte"), t0: 13, share: 0.397 }],
   "de-pont": [{ name: L("Open docks"), t0: 0, share: 0.294 }, { name: L("Return trips"), t0: 5, share: 0.706 }],
