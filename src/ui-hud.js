@@ -1,6 +1,6 @@
 "use strict";
 
-// Keep the same buttons, keyboard bindings and state in the compact and wide layouts.
+// The bars of a large screen (body.wide-hud in style.css). A phone and the site builder lay the same buttons out their own way.
 let hudRevision = 0;
 const hudIcon = name => `<svg class="symbol" aria-hidden="true"><use href="assets/hud.svg#${name}"/></svg>`;
 const tabIcon = ["path", "sign", "tent", "edit"];
@@ -11,34 +11,16 @@ const toolIcon = {
 };
 
 function layoutHud() {
-  const wide = !PHONE.matches && ["intro", "build", "evening", "computing"].includes(game.mode);
+  const wide = !PHONE.matches && ["intro", "build", "evening", "computing", "result"].includes(game.mode);
   if (wide === document.body.classList.contains("wide-hud")) return;
   document.body.classList.toggle("wide-hud", wide);
-  if (wide) {
-    $("top").append($("launch"), $("pace"));
-    $("now").before($("dens"));
-    $("line").after($("v3busy"));
-    $("foldTools").before($("shape"));
-  } else {
-    $("bplay").before($("launch"));
-    $("hud").prepend($("pace"));
-    $("line").after($("dens"));
-    $("v3orbit").after($("v3busy"));
-    $("tabrow").append($("shape"));
-  }
+  // among the switches of the map, and on a phone alone over it
+  if (wide) $("heatKey").after($("v3busy")); else $("v3orbit").after($("v3busy"));
   $("tip").hidden = true;
   hudRevision++;
 }
 
 function setupHud() {
-  for (const [id, icon] of Object.entries({ crowd: "people", goal: "trophy", live: "trophy", now: "time", v3busy: "eye" })) {
-    $(id).insertAdjacentHTML("afterbegin", hudIcon(icon));
-  }
-  for (const b of $("speeds").children) {
-    b.setAttribute("aria-label", b.textContent);
-    b.innerHTML = hudIcon({ slow: "play", auto: "fast", fast: "skip" }[b.dataset.s]) + `<span>${b.textContent}</span>`;
-  }
-  $("v3busy").insertAdjacentHTML("beforeend", '<span class="switch"></span>');
   PHONE.addEventListener("change", () => {
     layoutHud();
     cameraPanel(false);
@@ -52,7 +34,7 @@ function setupHud() {
     if (!pcard.hidden) Object.assign(pcardShown, { w: pcard.offsetWidth, h: pcard.offsetHeight });
   }).observe(pcard);
   $("controlsHelp").onclick = openHow;
-  $("foldTools").onclick = () => foldTray(true);
+  $("foldTools").onclick = () => foldTray(!$("tools").classList.contains("folded"));
   $("cameraToggle").onclick = () => cameraPanel(!document.body.classList.contains("show-camera"));
   $("dens").onclick = () => busyPanel($("dens").ariaExpanded !== "true");
   $("liveRoutes").onclick = () => {
@@ -85,22 +67,19 @@ function foldTray(fold) {
   if ($("tools").classList.contains("folded") === closed) return;
   hudRevision++;
   $("tools").classList.toggle("folded", closed);
+  nameFold(closed);
   $("tip").hidden = true;
   if (game.mode === "build" && !PHONE.matches) fitView();
 }
 
-// The same actions as the tiles. Always select the tool from its own tab so a shortcut cannot
-// offer something this terrain does not have.
-function renderDock(tabs, shown) {
-  const [name] = tabs.find(([, list]) => list === shown), k = game.tool;
-  $("toolGroup").textContent = name;
-  $("toolInfo").textContent = TOOLS[k].name + (KINDS[k] && k !== "ferry" ? ` · ${KINDS[k].w} m` : "") + " · " + TOOLS[k].sub;
-  const quick = ["oneway", "divider", "toilet", "counter", "stall", "screen", "zigzag", "ehbo"]
-    .filter(tool => tabs.some(([, list]) => list.includes(tool))).slice(0, 4);
-  $("quickTools").innerHTML = quick.map(tool => `<button title="${TOOLS[tool].name}" aria-label="${TOOLS[tool].name}" aria-pressed="${!game.inspect && k === tool}">${hudIcon(toolIcon[tool] || tool)}</button>`).join("");
-  [...$("quickTools").children].forEach((b, i) => {
-    b.onclick = () => pickTool(quick[i], true);
-  });
+// The button beside the tabs opens and closes the tiles. While they are closed it names the tool in hand.
+function nameFold(closed) {
+  $("foldTools").ariaExpanded = String(!closed);
+  $("foldTools").title = closed ? L("Show the tools") : L("Close the tools and keep this one in hand");
+}
+function renderHand() {
+  $("foldTools").innerHTML = hudIcon(toolIcon[game.tool] || game.tool) + `<b>${TOOLS[game.tool].name}</b>` + hudIcon("down");
+  nameFold($("tools").classList.contains("folded"));
 }
 
 // Signs are pooled by both 3D renderers. Only change the pictogram when a slot is reused.

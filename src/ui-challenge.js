@@ -149,7 +149,7 @@ function showChallengeBar(spent) {
   if (challenge.week) return;
   const budget = limitBudget(game.terrain), over = spent - budget, more = isFull(challenge) ? L(`then hold ${fmt(challenge.people)} people for less than ${euros(challenge.cost)}`) : L(`then hold more than ${fmt(challenge.people)} people`);
   set($("lvl"), "textContent", L("Challenge"));
-  set($("goalv"), "innerHTML", `${goalText(activeTerrain())}, <b>${more}</b>`);
+  set($("goalv"), "innerHTML", goalFacts(activeTerrain(), more));
   set($("blabel"), "textContent", L("Gold budget"));
   set($("cap"), "textContent", over > 0 ? L(`${euros(over)} too much`) : L(`of ${euros(budget)}`));
   set($("budget"), "className", over > 0 ? "cell over" : "cell");

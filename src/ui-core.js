@@ -147,14 +147,14 @@ const liveStages = t => t.places.filter(p => p.kind === "stage" && !p.pitch), li
 const TOOLSETS = (() => {
   const learned = new Set();
   return TERRAINS.map(t => {
-    const { tools, rain } = t;
+    const { tools, rain, lends = [] } = t;
     // a tool for something this terrain does not have stays in the shed: a shelter without rain, a stall without a food court,
     // a big screen without a limited field. Sites opt in to stair bridges and ferries.
     const idle = tool => ((tool === "stairs" || tool === "ferry") && !tools.includes(tool)) || (tool === "shelter" && !rain) || (tool === "stall" && !foodCourts(t).length) || (tool === "screen" && !limitedStage(t));
     const added = tools.filter(tool => !learned.has(tool));
     for (const tool of added) learned.add(tool);
     const order = TOOL_GROUPS.flatMap(g => g[1]), always = tool => tool === "erase" || tool === "move";
-    return { available: order.filter(tool => (learned.has(tool) && !idle(tool)) || always(tool)), added };
+    return { available: order.filter(tool => (learned.has(tool) && !idle(tool)) || lends.includes(tool) || always(tool)), added };
   });
 })();
 // A custom site brings its own toolset (site.js), with the shelter tent when it has rain.
@@ -421,7 +421,7 @@ function openTerrain(i, t = TERRAINS[i], from = null) {
   setMode(saved && !challenge ? "build" : "intro");
   renderCards();  // the toolbar must be visible to scroll the selected tool into view
   if (game.first) showFirstCard();
-  if (draft) $("istory").textContent += " " + t.easyStart.note + " " + L(`Undo once to get € ${fmt(networkCost(draft))} back.`);
+  if (draft && !game.first) $("istory").textContent += " " + t.easyStart.note + " " + L(`Undo once to get € ${fmt(networkCost(draft))} back.`);
   wholeView();
 }
 

@@ -258,6 +258,8 @@ export function buildGround(terrain, renderer) {
         const random = rng(Math.round(w.x * 17 + w.y * 41));
         for (let i = 0; i < (w.rx + w.ry) / 3; i++) {
           const a = random() * Math.PI * 2;
+          // ellipses that overlap are one lake: no reeds where they meet
+          if (water.some(o => o !== w && o.kind === "ellipse" && Math.hypot((w.x + w.rx * Math.cos(a) - o.x) / o.rx, (w.y + w.ry * Math.sin(a) - o.y) / o.ry) < 1)) continue;
           add(place(P.reeds(random), w.x + (w.rx - 0.55) * Math.cos(a), w.y + (w.ry - 0.55) * Math.sin(a), -w.rx * Math.sin(a), w.ry * Math.cos(a)));
           if (terrain.id === "twee-podia") {
             const x = w.x + (w.rx - 1.4) * Math.cos(a), z = w.y + (w.ry - 1.4) * Math.sin(a);
@@ -335,8 +337,7 @@ export function buildGround(terrain, renderer) {
     const h = height.get(w);
     const bw = w.x1 - w.x0, bd = w.y1 - w.y0;
     // a landmark turns its tower or front towards the middle of the site
-    const made = terrain.id === "de-sluiproute" && w.look === "civic" ? P.winterSquare(bw, bd, w.x0 < W / 2)
-      : w.look ? P.landmark(w.look, bw, bd, h, W / 2 - (w.x0 + w.x1) / 2, H / 2 - (w.y0 + w.y1) / 2)
+    const made = w.look ? P.landmark(w.look, bw, bd, h, W / 2 - (w.x0 + w.x1) / 2, H / 2 - (w.y0 + w.y1) / 2)
       : harbour ? P.containers(bw, bd, 1, Math.round(w.x0 + w.y0))
       : city && Math.min(bw, bd) >= 4 ? P.cityBlock(bw, bd, h, Math.round(w.x0 * 3 + w.y0 * 7)) : P.shed(bw, bd, h, Math.round(w.x0 + w.y0));
     add(place(made, w.x0, w.y0));
@@ -588,6 +589,13 @@ export function buildGround(terrain, renderer) {
       crewGround(d);
       const w = d.x1 - d.x0, h = d.y1 - d.y0;
       add(w >= h ? place(P.crewYard(w, h, 0), d.x0, d.y0) : place(P.crewYard(h, w, 1), d.x1, d.y0, 0, 1));
+    }
+    // a small island in a lake, with trees on it
+    else if (d.kind === "island") {
+      const R = rng(Math.round(d.x * 11 + d.y * 5));
+      s.ellipse(F.bank, 0.07, d.x, d.y, d.rx + 0.8, d.ry + 0.8);
+      s.ellipse(F.meadow, 0.09, d.x, d.y, d.rx, d.ry);
+      for (let i = 0; i < d.rx; i++) { const a = i * 2.4, r = Math.sqrt((i + 0.4) / d.rx) * 0.75; s.trees.push([d.x + Math.cos(a) * d.rx * r, d.y + Math.sin(a) * d.ry * r, 1.4 + R(), 3.5 + R() * 3]); }
     }
     else if (d.kind === "lawn") s.rect(winter ? F.snow : F.meadow, 0.012, d);   // a park in a paved city
     else if (d.kind === "fountain") {

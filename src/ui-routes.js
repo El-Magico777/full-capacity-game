@@ -116,14 +116,29 @@ function warmupHint(t, lines, open) {
   return count + " " + (linked === total ? part.next : part.start);
 }
 
+// The goal as a number, with the rest and how it went before (note) on a line under it.
+function goalFacts(t, note) {
+  const small = text => text ? `<small>${text}</small>` : "";
+  if (t.custom && !t.goal && !t.train) return (arrivalGoal(t.site) || L("No goal yet", "Nog geen doel") + small(L("keep everyone safe", "hou iedereen veilig")));
+  if (t.train) return L(`${heads(t.train.minimum)} people`, `${heads(t.train.minimum)} mensen`) + small([L(`on the ${clockText(t.train.at)} train`, `op de trein van ${clockText(t.train.at)}`), note].filter(Boolean).join(" · "));
+  return L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`) + small(note);
+}
+
 // Budget bar reference ceiling: the budget of a custom site, Gold in a challenge, or Bronze threshold on campaign sites.
 function barCeiling(t = game.terrain) {
   return t.custom || t.week ? budgetOf() : challenge ? limitBudget(t) : medalBudget(t, "bronze", game.crowdScale);
 }
 
-// Next medal hint for the top bar: always one short actionable target.
+// The bar under the cost ends at the Bronze limit. This marks the limits of the better medals this crowd can win.
+function medalLimits(t, scale) {
+  const wins = m => m.id !== "passed" && m.id !== "bronze" && scale >= m.minScale && (m.id !== "full" || fullRevealed(t));
+  return MEDALS.filter(wins).map(m => `<s style="left:${medalBudget(t, m.id, scale) / barCeiling(t) * 100}%"></s>`).join("");
+}
+
+// Beside the medal: the limit of the next one, or what is left when only more people give a better one.
 function nextMedalNote(t, spent, scale, current, ready) {
   const showFull = fullRevealed(t);
+  const toSpare = id => L(`€ ${fmt(medalBudget(t, id, scale) - Math.round(spent))} to spare`);
   const perVis = fmtPerVisitor(costPerVisitor(spent, t, scale)) + L("/visitor");
   if (!ready) {
     const cap = scale >= 1.5 && showFull ? L(`Full Capacity ≤ € ${fmt(medalBudget(t, "full", scale))}`)
@@ -136,13 +151,13 @@ function nextMedalNote(t, spent, scale, current, ready) {
   if (current.id === "silver") return L(`Gold ≤ € ${fmt(medalBudget(t, "gold", scale))}`);
   if (current.id === "gold") {
     return scale < 1.25
-      ? L("125%+ for Platinum")
+      ? toSpare("gold")
       : L(`Platinum ≤ € ${fmt(medalBudget(t, "platinum", scale))}`);
   }
   if (current.id === "platinum") {
     if (!showFull) return perVis;
     return scale < 1.5
-      ? L("150%+ for Full Capacity")
+      ? toSpare("platinum")
       : L(`Full Capacity ≤ € ${fmt(medalBudget(t, "full", scale))}`);
   }
   return perVis;
@@ -186,9 +201,13 @@ function renderPanels() {
   const flows = shownFlows(t), open = new Set(ev ? [] : flows.filter(f => !isConnected(f)));
   if (!inEvening) {
     const rawSpent = networkCost(game.net), spent = designCost(game.net), budget = budgetOf();
+    const visitors = n => `${fmt(n)}<small> ${L("visitors")}</small>`;
+    $("crowd").classList.toggle("fixed", !!(base.custom || base.week));   // no other crowd to choose
+    set($("crowd"), "hidden", false);
     if (base.custom || base.week) {
       const room = budget - rawSpent;
-      set($("crowd"), "hidden", true);
+      set($("cvis"), "innerHTML", visitors(crowdPeople(base, 1)));
+      set($("limits"), "innerHTML", "");
       set($("blabel"), "textContent", "Budget");
       set($("spent"), "textContent", `€ ${fmt(spent)}`);
       set($("cap"), "textContent", budget === Infinity ? L("unlimited", "onbeperkt") : room >= 0 ? L(`of € ${fmt(budget)}`, `van € ${fmt(budget)}`) : L(`€ ${fmt(-room)} too much`, `€ ${fmt(-room)} te veel`));
@@ -204,9 +223,9 @@ function renderPanels() {
       const current = !showFull && rawMedal.id === "full" ? medalOf("platinum") : rawMedal;
       const ceil = barCeiling(base), canEdit = game.mode === "build";
       const r = record(base.id), bestMedal = r.medal && medalOf(r.medal);
-      set($("crowd"), "hidden", false);
       set($("cscale"), "textContent", scaleText(scale));
-      set($("cvis"), "textContent", `${fmt(plannedVisitors(base, scale))} ${L("visitors")}`);
+      set($("cvis"), "innerHTML", visitors(plannedVisitors(base, scale)));
+      set($("limits"), "innerHTML", challenge ? "" : medalLimits(base, scale));
       set($("cdown"), "disabled", !canEdit || si <= 0);
       set($("cup"), "disabled", !canEdit || si < 0 || si >= scales.length - 1);
       set($("cscale"), "disabled", !canEdit);
@@ -220,9 +239,10 @@ function renderPanels() {
       set($("levels"), "innerHTML", medalPopoverHtml(base, spent, scale, ready));
     }
     const r = base.custom ? siteRecord(base.site) : record(base.id);
-    if (t.custom && !t.goal && !t.train) set($("goalv"), "innerHTML", arrivalGoal(t.site) || L("No goal yet <small>· keep everyone safe</small>", "Nog geen doel <small>· hou iedereen veilig</small>"));
-    else if (base.custom || base.week) set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed && !(base.week && challengeNote("own")) ? L(` <small>· passed${t.train ? "" : ` with ${fmt(r.best)}`}</small>`, ` <small>· gehaald${t.train ? "" : ` met ${fmt(r.best)}`}</small>`) : ""));
-    else set($("goalv"), "innerHTML", (t.train ? L(`${heads(t.train.minimum)} people on the ${clockText(t.train.at)} train`, `${heads(t.train.minimum)} mensen op de trein van ${clockText(t.train.at)}`) : L(`${fmt(t.goal)} points`, `${fmt(t.goal)} punten`)) + (r.passed ? L(` <small>· ${r.medal ? medalOf(r.medal).name : "passed"}${r.holds ? ` · holds ${fmt(r.holds.people)}` : r.crowd > 1 ? ` · ${scaleText(r.crowd)} max` : ""}</small>`) : ""));
+    const note = !r.passed || base.week && challengeNote("own") ? ""
+      : base.custom || base.week ? L(`passed${t.train ? "" : ` with ${fmt(r.best)}`}`, `gehaald${t.train ? "" : ` met ${fmt(r.best)}`}`)
+      : (r.medal ? L(`${medalOf(r.medal).name} won`) : L("passed")) + (r.holds ? L(` · holds ${fmt(r.holds.people)}`) : r.crowd > 1 ? L(` · ${scaleText(r.crowd)} max`) : "");
+    set($("goalv"), "innerHTML", goalFacts(t, note));
     if (challenge) showChallengeBar(designCost(game.net));
     set($("undo"), "disabled", !game.undo.length); set($("redo"), "disabled", !game.redo.length);
     set($("clear"), "disabled", game.mode !== "build" || (!game.net.edges.size && !game.net.toilets.length && !Object.keys(game.net.spots).length));
@@ -283,8 +303,8 @@ function renderPanels() {
   const todo = [...lines.values()].filter(waves => open.has(waves[0])).length;
   set($("routeTitle"), "textContent", activePhase || routeView.place ? L("Site routes", "Alle routes") : L("Routes"));
   $("rsum").dataset.count = ev ? String(lines.size) : `${lines.size - todo} / ${lines.size}`;
-  // The paths stay fixed during playback. Keep the final connection count beside the score.
-  if (!ev) set($("liveRoutes").lastElementChild, "textContent", $("rsum").dataset.count);
+  // An event starts only when all of them are connected, so during playback the number is enough.
+  if (!ev) set($("liveRoutes").firstElementChild, "textContent", lines.size === 1 ? L("1 route") : L(`${lines.size} routes`));
   $("rsum").classList.toggle("ready", !todo);
   set($("rsum"), "textContent", ev ? String(lines.size) : L(`${lines.size - todo} of ${lines.size} connected`, `${lines.size - todo} van ${lines.size} verbonden`));
   const lacks = ev ? "" : facilitySummary(flows);

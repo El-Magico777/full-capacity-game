@@ -57,7 +57,7 @@ kbd { display: inline-block; min-width: 18px; padding: 2px 5px; border: 1px soli
 #tname { display: block; font-size: 13.5px; line-height: 1.25; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lvl { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 11px; color: var(--dim); white-space: nowrap; }
 /* medals & crowd popover, opened from the crowd or cost cell */
-#levels { position: absolute; left: 220px; top: calc(100% + 6px); width: 344px; padding: 10px; display: grid; gap: 10px; }
+#levels { position: absolute; top: calc(100% + 6px); width: 344px; padding: 10px; display: grid; gap: 10px; }
 #levels .mpop-sec { display: grid; gap: 6px; }
 #levels .mscales { display: flex; flex-wrap: wrap; gap: 4px; }
 #levels .mscales button { padding: 4px 9px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--soft); background: rgba(255,255,255,.05); font-variant-numeric: tabular-nums; }
@@ -135,7 +135,6 @@ kbd { display: inline-block; min-width: 18px; padding: 2px 5px; border: 1px soli
 #run { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 0 12px; }
 #run button { width: 32px; height: 32px; border-radius: 5px; display: grid; place-items: center; color: var(--dim); transition: background .12s; }
 #run button:hover:not(:disabled) { background: var(--raised); color: var(--strong); }
-#run #trails[aria-pressed="true"] { background: var(--held); color: var(--strong); }
 #run #gwalk[aria-pressed="true"]:enabled { background: var(--held); color: var(--ghost); }
 /* which attempt is beside this evening; Best stays dim until there is a safe one */
 #versus { display: flex; align-items: center; margin: 0 6px 0 12px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--rule); overflow: hidden; color: var(--ghost); }
@@ -146,7 +145,7 @@ kbd { display: inline-block; min-width: 18px; padding: 2px 5px; border: 1px soli
 #run #versus.unsafe [data-v="best"]:enabled { color: var(--faint); }
 #top #versus button:focus-visible { outline-offset: -2px; }
 #trailNote { max-width: 13em; color: var(--dim); font-size: 11px; }
-body:not([data-mode="evening"]) #run :is(#trails, #trailNote, #versus, #gwalk) { display: none; }
+body:not([data-mode="evening"]) #run :is(#versus, #gwalk) { display: none; }
 @media (min-width: 1000px) { #go, #stop { width: 176px; justify-content: center; } }
 #hud #stop { flex: none; margin: 0; grid-row: 1; }
 /* the volume slides out under the speaker; the strip under the button keeps the pointer on it on the way there */
@@ -334,10 +333,10 @@ body:has(#tip:not([hidden])) #keys { visibility: hidden; }   /* the explanation 
 #speeds button:hover:not(.on) { color: var(--strong); }
 #speeds button.on { background: var(--held); color: var(--strong); }
 /* The timeline: on top how busy it was (a bar per 15 seconds, up to the dashed line where it gets dangerous), under
-   it the programme and the hours of the evening (renderTimeline in ui-evening.js sets its height). */
-#line { position: relative; flex: 1; min-width: 120px; cursor: pointer; touch-action: none; }
+   it the programme and the hours of the evening (renderTimeline in ui-evening.js). */
+#line { position: relative; flex: 1; min-width: 120px; height: 51px; cursor: pointer; touch-action: none; }
 #line::before { content: ""; position: absolute; left: 0; right: 0; top: 5.6px; border-top: 1px dashed rgba(232,96,76,.6); }
-#lim { position: absolute; right: 0; top: -8px; font-size: 9.5px; line-height: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--problem); }
+#lim { position: absolute; right: 0; top: -11px; font-size: 10.5px; line-height: 11px; color: var(--problem); }
 #heat { position: absolute; left: 0; top: 0; width: 100%; height: 28px; overflow: visible; fill: rgba(255,255,255,.26); pointer-events: none; }
 #heat .busy { fill: var(--warn); opacity: .55; }
 #heat .amber { fill: var(--warn); }
@@ -346,14 +345,14 @@ body:has(#tip:not([hidden])) #keys { visibility: hidden; }   /* the explanation 
 #when { position: absolute; top: -30px; transform: translateX(-50%); padding: 3px 7px; border-radius: 4px; background: var(--strong); color: var(--frame); font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 #line .track { position: absolute; left: 0; right: 0; top: 28px; height: 1px; background: var(--rule); }
 #line .show { position: absolute; border-radius: 2px; }
-#line .lbl { position: absolute; font-size: 9.5px; font-weight: 600; line-height: 11px; letter-spacing: .06em; text-transform: uppercase; color: color-mix(in srgb, var(--c) 60%, #fff); white-space: nowrap; }
-#line .hour { position: absolute; transform: translateX(-50%); font-size: 10px; line-height: 11px; color: var(--faint); }
+#line .lbl { position: absolute; top: 39px; margin-left: 1px; font-size: 10.5px; font-weight: 500; line-height: 11px; color: color-mix(in srgb, var(--c) 60%, #fff); white-space: nowrap; }
+#line .hour { position: absolute; top: 40px; transform: translateX(-50%); font-size: 10px; line-height: 11px; color: var(--faint); }
 #line .head { position: absolute; top: -4px; z-index: 1; width: 1px; height: 41px; background: #fff; pointer-events: none; }
 #line .head::before { content: ""; position: absolute; left: -4px; top: -1px; border: 4.5px solid transparent; border-top-color: #fff; }
-/* the parts of the evening: a rule where each starts and its name over the bars; a part tried by itself leaves the
-   others dim */
+/* the parts of the evening: a rule where each starts and its name over the bars, with the names of the shows between
+   them; a part tried by itself leaves the others dim */
 #line .part { position: absolute; top: -11px; height: 39px; border-left: 1px solid rgba(255,255,255,.2); pointer-events: none; }
-#line .part span { position: absolute; left: 4px; top: 0; font-size: 9.5px; font-weight: 600; line-height: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+#line .part span { position: absolute; left: 4px; top: 0; max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-weight: 500; line-height: 11px; color: var(--dim); white-space: nowrap; }
 #line .part.on span { color: var(--strong); }
 #line .part.off { background: rgba(10,16,15,.55); }
 /* where people first fainted in the last attempt */
@@ -894,7 +893,7 @@ body.first #intro { top: auto; bottom: 24px; transform: translateX(-50%); }   /*
 #scene-time { padding-left: 10px; border-left: 1px solid #ffffff45; font-variant-numeric: tabular-nums; }
 #leave-watch { left: 18px; }
 body.watching :is(#scene, #leave-watch) { display: flex; }
-body.watching :is(#title, #top, #side, #hud, #toast) { display: none !important; }
+body.watching :is(#title, #top, #side, #views, #hud, #toast) { display: none !important; }
 body.titled.watching #cam { display: flex !important; }
 /* The builder (builder.js): the same frame, with the site's flows, budget and goal in a column on the right. */
 #bname, #bfacts, #brun, #bside, #bsave { display: none; }
@@ -1060,12 +1059,11 @@ body.weekly #rplot { display: none; }   /* campaign par does not apply here */
 #clip :is(button, a):focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
 
 /* ---------- In-game HUD ---------- */
-/* The narrow layout and the site builder share the original grid. */
-#tray, #launch, #pace { display: contents; }
-.symbol, #tl > span, #changeSite, #cameraToggle, #controlsHelp, #mapHeat, #heatKey, #readPath,
-#quickTools, #trayHead, #tabs button small, .switch, .card .cost, #liveRoutes { display: none; }
+/* The bars of a large screen. The narrow layout and the site builder share the grid above. */
+#tray, #launch, #pace, #column { display: contents; }
+.symbol, #changeSite, #cameraToggle, #controlsHelp, #views, #readPath, #foldTools, .switch, .card .cost,
+#dens, #liveRoutes, #limits, #crowd.fixed { display: none; }
 .symbol { width: 21px; height: 21px; flex: none; fill: currentColor; }
-#dens { padding: 0; }
 #v3 #densityMap { pointer-events: none; opacity: .76; filter: blur(5px); transition: none; }
 body:is(.held, .watching) #densityMap { display: none; }
 #v3.read-path canvas { cursor: crosshair; }
@@ -1077,169 +1075,237 @@ body:is(.held, .watching) #densityMap { display: none; }
 #pcard .path button .symbol { display: block; width: 18px; height: 18px; }
 
 body.wide-hud {
-  --frame: #101316; --raised: #262b30; --strong: #f7f8fa; --text: #e4e6ea; --soft: #c1c6cc;
-  --dim: #acb3bc; --faint: #929ca6; --rule: #eef4ff1b; --held: #e5eeff17;
-  --glass: linear-gradient(115deg, #191e22ed, #0d1013eb);
-  --edge: inset 0 0 0 1px #cddce820;
+  /* Three greys: the panel, a lighter tile on it, and a darker row under the open tools. Blue is for the one main
+     button and for what is in hand or chosen; amber is for the medal and for what gets busy. */
+  --frame: #1b2127; --raised: #333b43; --strong: #f7f8fa; --text: #e4e6ea; --soft: #c5cbd2;
+  --dim: #aab3bd; --faint: #98a2ac; --rule: #eef4ff1f; --held: #ffffff14; --tile: #ffffff0e;
+  --glass: linear-gradient(135deg, #262d34f7, #1b2127f7);
+  --edge: inset 0 1px #ffffff14, inset 0 0 0 1px #cddeee24;
   --shadow: 0 3px 14px #0005, 0 8px 26px #0003;
-  --blue: #9dcfff;
-  --highlight: linear-gradient(125deg, #b2d8ff3b, #70b6ff23);
-  --bar-width: min(950px, 100vw - 166px);
-  --tray-width: min(970px, 100vw - 48px);
+  --blue: #9dcfff; --chosen: #9dcfff1f; --in-hand: linear-gradient(135deg, #9dcfff3d, #70b6ff24);
+  /* The panel below stands in the middle until the main button beside it (--launch) would run under the camera button.
+     79 px is a corner button with its margins. */
+  --launch: 226px;
+  --panel: min(970px, 100vw - 168px - var(--launch));
+  --panel-x: max(79px, min((100vw - 970px) / 2, 100vw - 1059px - var(--launch)));
+  --board: 660px; --mid: 270px;   /* the scoreboard and the number in it */
+  --below: 98px;   /* from here up the map is free of the panel */
+  &:has(#tools:not(.folded, [hidden])) { --below: 208px; }
+  &[data-mode="evening"] { --below: 104px; }
 
   #v3 { inset: 0; }
   .symbol { display: block; }
-  :is(#side, #pcard, #tabrow, #tray, #hud, #cam, #mapHeat, #partmenu, #tip, #keys, #levels, #controlsHelp) {
-    background: var(--glass); box-shadow: var(--edge), var(--shadow);
-    backdrop-filter: blur(14px) saturate(.72); border-radius: 14px; border: 0;
+  :is(#views, #side, #pcard, #tools, #launch, #hud, #cam, #partmenu, #tip, #keys, #levels, #volp, #controlsHelp, #look, #v3bar .float) {
+    background: var(--glass); box-shadow: var(--edge), var(--shadow); border-radius: 14px; border: 0;
   }
-  #top { background: linear-gradient(105deg, #121518f5, #0b0d10ee); border: 0; height: 49px; box-shadow: 0 1px 12px #0003; backdrop-filter: blur(18px); }
-  #tl { display: flex; gap: 11px; align-items: center; width: clamp(210px, 15.5vw, 258px); padding: 0 12px 0 25px; background: linear-gradient(130deg, #111518, #1d2023); clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%); }
+
+  /* The top bar is quiet: where you are on the left, tools for the design and the sound on the right. */
+  #top { height: 46px; border: 0; background: linear-gradient(180deg, #20262cf7, #1a1f25f7); box-shadow: inset 0 -1px #d7e8fa1c, 0 4px 14px #0004; }
+  #tl { width: 42px; height: 38px; margin-left: 10px; border-radius: 9px; }
   #tl .ico, #lvl { display: none; }
-  #tl span { display: block; color: var(--strong); font-size: 20px; letter-spacing: -.035em; font-weight: 700; }
-  #tl .symbol { width: 26px; height: 26px; }
-  #where { position: relative; background: #ffffff09; border-radius: 12px; padding: 0 40px 0 14px; margin: 0 4px; width: clamp(152px, 11.6vw, 214px); height: 39px; display: flex; align-items: center; flex-shrink: 1; }
-  #tname { font-size: 14px; }
-  #changeSite { display: flex; position: absolute; inset: 0; padding: 0 12px; border-radius: inherit; align-items: center; justify-content: end; color: var(--strong); }
-  #changeSite:hover, #tl:hover { background-color: var(--held); }
-  #changeSite .symbol { width: 18px; }
+  #tl .symbol { width: 22px; height: 22px; }
+  #where { position: relative; display: flex; align-items: center; height: 38px; max-width: calc((100vw - var(--board)) / 2 - 58px); padding: 0 32px 0 10px; border-radius: 9px; }
+  #tname { font-size: 16px; letter-spacing: -.01em; }
+  #changeSite { display: flex; position: absolute; inset: 0; padding: 0 10px; border-radius: inherit; align-items: center; justify-content: end; color: var(--dim); }
+  #changeSite .symbol { width: 14px; height: 14px; }
+  #changeSite:hover, #tl:hover { background: var(--held); color: var(--strong); }
   &.challenge #changeSite, &:not([data-mode="build"]):not([data-mode="evening"]) #changeSite { display: none; }
-
-  /* Keep the cost, live score and clock legible while the map moves underneath. */
-  #facts { flex: 0 1 auto; margin: 0 auto; align-items: center; background: #0c0f12b3; border-radius: 0 0 16px 16px; box-shadow: inset 0 -1px #ffffff12; }
-  #facts:empty { display: none; }
-  #run { margin-left: 0; padding: 0 9px; gap: 1px; }
-  #run button { border-radius: 8px; }
-  #run #versus button { padding: 0 8px; }
+  #run { max-width: calc((100vw - var(--board)) / 2); padding: 0 12px 0 6px; gap: 2px; }
+  #run > button, #snd { width: 34px; height: 34px; border-radius: 8px; }
+  #run .btext { width: auto; min-width: 0; padding: 0 10px; display: block; overflow: hidden; text-overflow: ellipsis; }
+  #clear, #hintb { position: relative; margin-left: 13px; }
+  #clear::before, #hintb::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 1px; background: var(--rule); }
+  #run #versus { margin: 0 4px 0 0; height: 32px; border-radius: 8px; }
+  #run #versus button { padding: 0 9px; }
   #run #versus:has([data-v="last"]:disabled), #run #versus:has([data-v="last"]:disabled) + #gwalk { display: none; }
-  #facts .cell, #dens { gap: 9px; padding: 0 clamp(10px, 1.1vw, 22px); height: 32px; border-color: #ffffff21; }
-  #facts .cell:first-child, #live { border-left: none; }
-  #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 15px; font-weight: 500; letter-spacing: -.015em; }
-  #facts :is(#cvis, #goalv) { color: var(--strong); }
-  #facts .symbol { color: #bfc5cb; margin-right: 2px; }
-  #crowd .label, #goal .label { display: none; }
-  #crowd .cstep { order: 1; border-radius: 7px; }
-  #crowd .cstep button { padding: 0 6px; min-width: 22px; font-size: 12px; }
-  #crowd #cscale { min-width: 40px; }
-  #blabel, #llabel { letter-spacing: .01em; text-transform: none; font-size: 12px; }
-  #budget { position: relative; flex-shrink: 1; }
-  #facts :is(#budget, #live) > i { position: absolute; height: 2px; width: auto; left: 18px; right: 18px; bottom: -5px; background: var(--rule); }
-  #cap, #lgoal { color: var(--soft); font-size: 13px; }
-  #live { position: relative; order: -1; }
-  #llabel:empty { display: none; }
-  #facts #lgoal { font-size: 14px; }
-  #dens { display: none; min-width: 0; color: var(--text); border-left: 1px solid var(--rule); font-size: 13px; }
-  &[data-mode="evening"] #dens { display: flex; align-items: center; gap: 5px; }
-  #dens .symbol { margin-right: 5px; }
-  #dens.warn .symbol { color: var(--warn); }
-  #dens.bad .symbol { color: var(--problem); }
-  :is(#dens, #liveRoutes):is(:hover, [aria-expanded="true"]) { background: var(--held); }
-  #act:empty { display: none; }
+  #run #ghold { display: flex; width: auto; height: 32px; margin: 0 4px; padding: 0 9px; gap: 7px; font-size: 12px; }
+  #ghold kbd { padding: 0; border: 0; font-size: inherit; color: inherit; }
+  &:not([data-mode="evening"]) #run #ghold { display: none; }
+  #volp { top: calc(100% + 14px); }
+
+  /* The scoreboard: one large number, and a fact on either side. */
+  #facts {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: var(--board); height: 82px;
+    display: grid; grid-template-columns: 1fr var(--mid) 1fr; align-items: center; border-radius: 0 0 20px 20px;
+    background: linear-gradient(180deg, #232a31, #2a3239fa);
+    box-shadow: inset 0 -1px #cddceb38, inset 1px 0 #cddceb1c, inset -1px 0 #cddceb1c, 0 8px 22px #0006;
+  }
+  #facts .cell { grid-row: 1; padding: 0 12px; border: 0; }
+  :is(#crowd, #now) { grid-column: 1; }
+  :is(#budget, #live) { grid-column: 2; }
+  :is(#goal, #dens) { grid-column: 3; }
+  .cell .label { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dim); }
+  :is(#crowd, #goal, #now) { display: grid; justify-content: center; justify-items: center; gap: 4px 12px; }
+  :is(#cvis, #goalv, #clock, #densv) { font-size: 17px !important; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; }
+  :is(#cvis, #goal #goalv) { color: var(--strong); }
+  #goalv { text-align: center; }
+  #crowd:not(.fixed) { grid-template-columns: auto auto; justify-items: start; }
+  #crowd.fixed .cstep { display: none; }
+  #crowd .cstep { grid-area: 1 / 2 / 3; align-self: center; border-radius: 7px; background: var(--held); }
+  #crowd .cstep button { min-width: 22px; padding: 0; font-size: 14px; font-weight: 500; }
+  #crowd .cstep #cscale { min-width: 38px; border: 0; font-size: 12px; font-weight: 600; }
+  #cvis small { font-size: 0; }   /* the label says it already */
+  #goalv small { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--dim); white-space: normal; text-wrap: balance; }
+
+  :is(#budget, #live) { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: baseline; gap: 5px 7px; }
+  :is(#spent, #lscore) { font-size: 29px; font-weight: 700; line-height: 1; letter-spacing: -.03em; color: white; }
+  :is(#budget, #live) > i { display: block; order: 1; flex: 0 0 100%; height: 5px; border-radius: 5px; background: #e5eeff2b; }
+  :is(#budget, #live) > i > u { border-radius: 5px; }
+  :is(#budget, #live) > :is(.label, #cap, #liveRoutes, #gdiff) { order: 2; font-size: 11.5px; line-height: 1.2; }
+  #budget.clickable { height: 74px; border-radius: 10px; }
+  #budget > i { overflow: visible; }
+  #barp { border-radius: 5px; }
+  #limits { display: block; position: static; }
+  #limits s { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: #dfe6ee; box-shadow: 0 0 0 1.5px #262d34; }
+  /* beside the number and out of its way: the number stays in the middle */
+  #pend { width: 0; margin-right: -7px; overflow: visible; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #cap { color: var(--dim); }
+  #budget[class*="m-"]:not(.m-passed) #blabel { display: flex; align-items: center; gap: 6px; margin-right: -3px; font-weight: 600; }
+  #budget[class*="m-"]:not(.m-passed) #blabel::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  #lgoal { font-size: 15px; font-weight: 500; color: var(--dim); }
+  #live:not(.made) u { background: var(--blue); }
+  #llabel::after { content: " ·"; }
+  #gtick { top: -3px; }
+  #liveRoutes { display: flex; align-items: center; gap: 4px; margin: -4px -6px -4px -9px; padding: 4px 6px; border-radius: 6px; color: var(--soft); }
+  #liveRoutes b { font-size: inherit; font-weight: 500; letter-spacing: 0; color: inherit; }
+  #liveRoutes .symbol { width: 11px; height: 11px; }
+  #act { order: -1; display: flex; gap: 4px; min-width: 0; max-width: 100%; height: 14px; }
+  #act:empty { display: block; }
+  #act .label { overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c) 45%, #fff); }
+  #act span:last-child { font-size: 11px; color: var(--dim); }
+  #now { grid-template-columns: minmax(0, max-content); }
   #clock { min-width: 0; }
-  #act { min-width: 0; max-width: 116px; }
-  #launch, #pace { flex: none; align-items: center; margin: 0 14px 0 1px; display: none; }
-  &[data-mode="build"] #launch, &[data-mode="evening"] #pace { display: flex; }
-  #go, #stop { margin: 0; padding: 0 15px; gap: 10px; height: 36px; border-radius: 10px; color: var(--strong); font-weight: 600; font-size: 14px; background: linear-gradient(115deg, #49627c, #304a63); box-shadow: inset 0 0 0 1px #9dcfffbb; }
-  #go:hover, #stop:hover { filter: brightness(1.2); }
-  #go kbd { background: #1426385c; border: none; font-weight: 500; font-size: 11px; color: #e2efff; padding: 5px; margin-left: 7px; }
-  #tryp { align-self: center; margin: 0 0 0 4px; width: 34px; height: 36px; border-radius: 9px; }
-  #tryp span { display: none; }
-  #tryp svg { transform: rotate(180deg); }
-  #partmenu { top: calc(100% + 10px); bottom: auto; }
-  #pace { background: #080a0c99; border-radius: 12px; }
-  #pause { width: 48px; border-radius: 11px; background: var(--held); box-shadow: var(--edge), 0 2px 6px #0004; }
-  #pause:hover { background: #ffffff26; }
-  #speeds { box-shadow: none; border-radius: 10px; }
-  #speeds button { display: flex; height: 39px; min-width: 42px; justify-content: center; gap: 6px; align-items: center; padding: 0 10px; border: 0; border-radius: 9px; }
-  #speeds button:not(.on) span { display: none; }
-  #speeds .symbol { width: 19px; }
-  #speeds button.on { background: #ffffff0d; font-size: 14px; }
-  #speeds button.on .symbol { color: var(--blue); }
+  #dens { display: flex; flex-wrap: wrap; place-content: center; align-items: baseline; gap: 4px 5px; height: 62px; min-width: 0; margin: 0 24px; border-radius: 10px; }
+  :is(#dens .label, #gdens) { flex: 1 0 100%; text-align: center; }
+  #densl, #gdens { font-size: 12px; }
+  #gdens { margin-top: -2px; font-size: 11px; color: var(--ghost); }
+  :is(#dens, #liveRoutes):is(:hover, [aria-expanded="true"]) { background: var(--held); }
+  #levels { top: 92px; left: 50%; transform: translateX(-50%); }
+  #held b { top: 82px; }
+  &:is([data-mode="evening"], [data-mode="computing"]) #facts > :is(#crowd, #budget, #goal),
+  &:not([data-mode="evening"], [data-mode="computing"]) #facts > :is(#now, #live, #dens) { display: none; }
 
-  /* The bottom row stays put when the chooser opens or a shortcut changes group. */
-  #tools, #hud { inset: auto 0 16px; width: var(--bar-width); margin: 0 auto; border: 0; height: 69px; }
-  #tools { display: block; background: none; }
-  #tools:has(#quickTools:empty) { width: min(660px, var(--bar-width)); }
-  #tools:not(:has(.card:nth-child(6))) { --tray-width: min(710px, 100vw - 48px); }
-  #tabrow, #hud { height: 100%; padding: 0 25px; border: 0; align-items: center; gap: 16px; border-radius: 18px; }
-  #tabs { flex: 1; align-items: center; gap: 2px; }
-  #tabs button { flex: 1; display: grid; justify-items: center; align-content: center; gap: 3px; height: 55px; border-radius: 11px; font-size: 13px; font-weight: 500; color: var(--text); }
-  #tabs button::before { display: none; }
-  #tabs button.new::after { top: 8px; right: 12px; background: var(--blue); }
-  #tabs .symbol, #cards .symbol { color: #b6bec7; width: 24px; height: 24px; filter: drop-shadow(0 2px 2px #0005); }
-  #inspect, #quickTools button, #readPath { display: grid; place-items: center; padding: 0; flex: none; margin: 0; width: 50px; height: 50px; background: linear-gradient(130deg,#262d32,#101316); color: var(--text); border-radius: 11px; box-shadow: var(--edge), 0 3px 7px #0009; }
-  :is(#inspect, #readPath) .symbol { width: 23px; height: 23px; }
-  #inspect :is(.wide, .phone, kbd) { display: none; }
-  #quickTools { display: flex; padding-left: clamp(14px, 2vw, 33px); gap: clamp(12px, 1.4vw, 23px); border-left: 1px solid var(--rule); }
-  #quickTools:empty { display: none; }
-  #tools button:hover, #readPath:hover, #v3busy:hover { background-color: var(--held); filter: brightness(1.16); }
-  :is(#tabrow, #hud) [aria-pressed="true"]:is(#inspect, #readPath, #quickTools button), #tabs [aria-selected="true"], #cards .on {
-    color: white; background: var(--highlight); box-shadow: inset 0 0 0 1.4px var(--blue), 0 0 10px #529fff0f;
-  }
-  #tabs [aria-selected="true"] .symbol { color: #c5e3ff; }
-  #tools.folded #tabs button:has(small) { font-size: 0; gap: 0; }
-  #tools.folded #tabs button small { display: block; font-size: 12px; margin-top: 3px; }
-  #tray { display: block; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: var(--tray-width); padding: 0 15px 10px; }
+  /* One panel in the middle below: the tools while building, the clock while the event runs. The main button has its
+     own place beside it, the same for start and stop. */
+  #tools, #hud { inset: auto auto 16px var(--panel-x); width: var(--panel); height: auto; border-radius: 18px; }
+  #tools { display: flex; flex-direction: column-reverse; }
+  #tabrow { display: flex; align-items: center; height: 68px; padding: 0 8px; border: 0; border-radius: 0 0 18px 18px; position: relative; container: tools / inline-size; }
+  #tools:not(.folded) #tabrow { background: #0e1216a6; }
+  #tabs { flex: none; gap: 2px; }
+  #tabrow button { height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 11px; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  #tabrow button .symbol { width: 19px; height: 19px; color: var(--dim); }
+  #inspect { margin-right: 7px; }
+  #inspect + #tabs { position: relative; padding-left: 8px; }
+  #tabs::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1px; background: var(--rule); }
+  #inspect kbd { display: none; }
+  #tabs button[aria-selected="true"]::before { display: none; }
+  #tabs button.new::after { top: 9px; right: 7px; background: var(--blue); }
+  #tabrow button:hover { background: var(--held); }
+  #tabs button[aria-selected="true"], #tabrow #inspect[aria-pressed="true"] { color: white; background: var(--chosen); }
+  :is(#tabs button[aria-selected="true"], #inspect[aria-pressed="true"]) .symbol { color: var(--blue); }
+  /* the tool in hand, by name while its tile is out of sight */
+  #tabrow #foldTools { margin-left: auto; min-width: 34px; padding: 0 10px; color: var(--strong); }
+  #foldTools b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  #foldTools .symbol:first-child { color: var(--blue); }
+  #foldTools .symbol:last-child { width: 14px; height: 14px; transform: rotate(180deg); }
+  #tools:not(.folded) #foldTools :is(b, .symbol:first-child) { display: none; }
+  #tools:not(.folded) #foldTools .symbol:last-child { transform: none; }
+  &.inspecting :is(#foldTools, #shape) { display: none; }
+  #shape { margin: 0; padding-left: 9px; gap: 2px; border-left: 1px solid var(--rule); }
+  #shape .label { font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dim); margin: 0 4px 0 2px; }
+  #shape:not(:has([data-dose])) .label { display: none; }
+  #tabrow #shape button { height: 34px; padding: 0 10px; margin: 0; gap: 6px; border-radius: 8px; font-size: 12.5px; color: var(--dim); }
+  #shape .symbol { width: 16px !important; height: 16px !important; color: inherit !important; }
+  #tabrow #shape button[data-dose] { padding: 0 8px; }
+  #tabrow #shape button.on { background: var(--held); color: var(--strong); }
+  #tray { display: block; }
   #tools.folded #tray { display: none; }
-  #trayHead { display: flex; align-items: center; gap: 14px; height: 46px; border-bottom: 1px solid var(--rule); margin-bottom: 6px; white-space: nowrap; }
-  #toolGroup { font-size: 16px; font-weight: 700; color: white; }
-  #toolInfo { margin-left: auto; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
-  #shape { margin-left: 0; padding-left: 10px; border-left: 1px solid var(--rule); }
-  #shape span.label { display: none; }
-  #shape button { display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 6px 11px; border: 0; margin-left: 2px; font-size: 12.5px; font-weight: 500; color: var(--soft); }
-  #shape .symbol { width: 17px; height: 17px; }
-  #shape button.on { color: var(--strong); }
-  #foldTools { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: var(--soft); }
-  #cards { padding: 0; border: 0; gap: 4px; justify-content: safe center; }
-  #cards .card { position: relative; flex: 1 1 0; display: grid; justify-items: center; gap: 6px; align-content: center; padding: 0 3px; height: 86px; border-radius: 10px; border: 0; text-align: center; min-width: 84px; max-width: 175px; }
+  #cards { padding: 12px 10px 10px; border: 0; gap: 6px; }
+  #cards .card { position: relative; flex: 1 1 0; min-width: 84px; max-width: 240px; height: 88px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 0 4px; border: 0; border-radius: 11px; text-align: center; background: var(--tile); box-shadow: inset 0 0 0 1px #ffffff12; }
+  #cards .card:hover { background: #ffffff1c; }
   #cards .card i { display: none; }
+  #cards .card .symbol { width: 24px; height: 24px; color: #b6bec7; }
   #cards .card > span { min-width: 0; max-width: 100%; }
-  #cards .card :is(.size, .cost + small) { display: none; }
-  #cards .card .cost { display: block; white-space: nowrap; }
-  #cards .card b { color: var(--strong); font-size: 12px; font-weight: 500; white-space: normal; }
-  #cards .card small { margin-top: 2px; color: var(--soft); white-space: normal; font-size: 11px; }
-  #cards .card kbd { position: absolute; top: 7px; left: 7px; padding: 0; min-width: 0; border: 0; font-size: 11px; font-weight: 500; color: var(--faint); }
-  #cards .card em { position: absolute; top: 7px; right: 6px; }
-  #tip { position: fixed; bottom: 256px; }
-  #tools:not(.folded, [hidden]) ~ #toast { bottom: 260px; }
+  #cards .card :is(.size, .cost ~ small:not(.cost)) { display: none; }
+  #cards .card .cost { display: block; }
+  #cards .card b { white-space: normal; letter-spacing: -.01em; }
+  #cards .card small { margin-top: 2px; font-size: 11px; white-space: normal; }
+  #cards .card kbd { position: absolute; top: 7px; left: 8px; min-width: 0; padding: 0; border: 0; font-size: 10.5px; font-weight: 500; color: var(--faint); }
+  #cards .card em { position: absolute; top: 7px; right: 7px; color: var(--blue); }
+  #cards .on { background: var(--in-hand) !important; box-shadow: inset 0 0 0 1.5px var(--blue) !important; }
+  #cards .on b { color: white; }
+  #cards .on .symbol { color: #c5e3ff !important; }
 
-  /* Only the timeline and controls that act on the map stay over the event. */
-  #hud { height: auto; min-height: 78px; gap: 14px; padding: 0 16px; width: min(1120px, 100vw - 166px); }
-  #hud #line { margin: 19px 8px 8px; container-type: inline-size; }
-  #line .part span { max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; }
-  @container (max-width: 420px) {
-    #lim { display: none; }
-  }
-  #hud .end, #hud #ghold, #hud #stop { border-radius: 9px; height: 38px; font-size: 13px; }
-  #hud #v3busy { display: flex; align-items: center; gap: 8px; border-radius: 9px; padding: 0 8px; height: 38px; font-size: 12px; white-space: nowrap; }
-  #hud #v3busy .symbol { display: none; }
-  #mapHeat { position: fixed; top: 62px; right: 16px; gap: 13px; align-items: center; padding: 0 11px 0 15px; width: 198px; height: 45px; font-weight: 500; font-size: 14px; color: var(--strong); }
-  &[data-mode="evening"]:not(.watching) #mapHeat { display: flex; }
-  #mapHeat i, #heatKey i { width: 24px; height: 11px; background: linear-gradient(90deg, #4cbbda, #55dba9, #ffda53, #ff903d, #ff3b23); border-radius: 6px; }
-  &:not(.watching) #mapHeat[aria-pressed="true"] + #heatKey { position: fixed; top: 116px; right: 16px; display: flex; padding: 10px 14px; align-items: center; gap: 9px; font-size: 12px; font-weight: 500; border-radius: 11px; background: var(--glass); }
-  #heatKey i { width: 80px; height: 6px; }
-  .switch { display: flex; margin-left: auto; padding: 2px; background: #2b3035; border-radius: 20px; width: 39px; height: 22px; }
-  .switch::after { content: ""; width: 18px; border-radius: 50%; background: #5a6066; box-shadow: 0 2px 5px #0005; }
-  button:hover .switch { filter: brightness(1.25); }
+  #launch { position: absolute; left: calc(100% + 10px); bottom: 0; width: var(--launch); height: 68px; padding: 0 10px; border-radius: 18px; align-items: center; display: none; }
+  &[data-mode="build"] #launch { display: flex; }
+  #go, #hud #stop { flex: 1; width: auto; height: 48px; margin: 0; padding: 0 10px; justify-content: center; border-radius: 12px; font-size: 15px; font-weight: 700; background: var(--blue); color: #0e1c29; }
+  :is(#go, #stop) span { display: inline; }
+  #go:hover { background: #b9dcff; }
+  #go kbd { min-width: 0; padding: 0; border: 0; font-size: 11px; color: inherit; opacity: .65; }
+  #tryp { align-self: center; position: relative; flex: none; width: 34px; height: 48px; margin: 0 -8px 0 2px; border-radius: 10px; box-shadow: none; color: var(--dim); }
+  #tryp span { display: none; }
+  #tryp .ico { width: 15px; height: 15px; color: var(--soft); }
+  #tryp.weak::before { position: absolute; top: 9px; right: 7px; margin: 0; }
+  #partmenu { right: 0; bottom: calc(100% + 10px); }
+  #hud #stop, #hud::after { position: absolute; left: calc(100% + 10px); bottom: 0; width: var(--launch); }
+  #hud::after { content: ""; z-index: -1; height: 80px; border-radius: 18px; background: var(--glass); box-shadow: var(--edge), var(--shadow); }
+  #hud #stop { width: calc(var(--launch) - 20px); margin: 16px 10px; background: #9dcfff2e; color: #dbeeff; box-shadow: inset 0 0 0 1px #9dcfff66; }
+  #hud #stop:hover { background: #9dcfff47; color: white; }
+
+  #hud { bottom: 10px; height: 80px; gap: 18px; padding: 0 14px 0 12px; }   /* its middle is level with the corner buttons */
+  #pace { display: flex; align-items: center; gap: 8px; }
+  #pause { width: 44px; height: 44px; border-radius: 50%; background: var(--strong); color: #11161a; box-shadow: none; }
+  #pause:hover { background: white; color: black; }
+  #speeds { gap: 2px; box-shadow: none; overflow: visible; }
+  #speeds button { min-width: 50px; height: 38px; padding: 0 10px; border: 0; border-radius: 9px; font-size: 13px; }
+  #speeds button:hover:not(.on) { background: var(--held); }
+  #speeds button.on { background: var(--chosen); }
+  #hud #line { height: 61px; margin-top: 11px; }
+  #line .lbl.over { top: -11px; margin-left: 4px; }
+  #line .hour { top: 50px; }
+  #line .head { top: 1px; height: 32px; width: 2px; margin-left: -1px; border-radius: 2px; }
+  #line .head::before { top: auto; bottom: -6px; width: 10px; height: 10px; border: 0; border-radius: 50%; background: #fff; }
+  #readPath { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 56px; height: 52px; margin: 0 -8px; border-radius: 11px; font-size: 11.5px; font-weight: 500; color: var(--text); }
+  #readPath .symbol { width: 20px; height: 20px; color: var(--dim); }
+  #readPath:hover { background: var(--held); }
+  #readPath[aria-pressed="true"] { background: var(--in-hand); box-shadow: inset 0 0 0 1.5px var(--blue); color: white; }
+  #readPath[aria-pressed="true"] .symbol { color: var(--blue); }
+  #hud .end { height: 38px; padding: 0 13px; border-radius: 10px; background: var(--tile); box-shadow: inset 0 0 0 1px #cddce82e; font-size: 13px; }
+  #hud .end:hover { background: #ffffff1c; }
+  #hud .end .ico { width: 14px; height: 14px; }
+
+  /* What the map shows, as switches, with the cards about it under them. */
+  #column { position: fixed; top: 62px; right: 16px; bottom: var(--below); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+  #column > * { pointer-events: auto; }
+  &[data-mode="intro"] #column > * { pointer-events: none; }
+  &[data-mode="evening"]:not(.watching) #views { display: grid; }
+  #views { flex: none; width: 204px; padding: 5px 0; }
+  #views button { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 11px 0 13px; border-radius: 9px; font-size: 13.5px; font-weight: 500; text-align: left; color: var(--strong); white-space: nowrap; }
+  #views button:hover { background: var(--held); }
+  #views :is(.symbol, .ico) { width: 22px; height: 20px; color: var(--dim); }
+  #mapHeat i, #heatKey i { width: 22px; height: 10px; border-radius: 6px; background: linear-gradient(90deg, #4cbbda, #55dba9, #ffda53, #ff903d, #ff3b23); }
+  #heatKey { display: none; align-items: center; gap: 8px; height: 22px; margin-top: -4px; padding: 0 13px 4px 46px; font-size: 11px; color: var(--dim); }
+  #mapHeat[aria-pressed="true"] + #heatKey { display: flex; }
+  #heatKey i { flex: 1; height: 5px; }
+  #trailNote { max-width: none; padding: 0 13px 6px 46px; margin-top: -4px; }
+  .switch { display: flex; flex: none; margin-left: auto; padding: 2px; background: #454d55; border-radius: 20px; width: 39px; height: 22px; }
+  .switch::after { content: ""; width: 18px; border-radius: 50%; background: #a9b2bb; box-shadow: 0 2px 5px #0005; }
   [aria-pressed="true"] > .switch { background: #49779d; }
   [aria-pressed="true"] > .switch::after { margin-left: auto; background: white; }
-  #side { top: 62px; right: 16px; max-height: calc(100dvh - 322px); overflow: auto; scrollbar-width: thin; }
-  &:has(#tools.folded) #side { max-height: calc(100dvh - 170px); }
+  #side { position: static; min-height: 0; max-height: none; overflow: auto; scrollbar-width: thin; }
   #routes summary { padding: 0 15px; height: 45px; min-width: 204px; gap: 14px; color: var(--strong); font-size: 13.5px; letter-spacing: -.01em; text-transform: none; font-weight: 500; }
-  #rhead > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
+  #rhead > span:first-child { display: inline-flex; align-items: center; gap: 11px; }
   #rsum { color: var(--amber); font-size: 0; }
   #rsum.ready { color: #bcdfbe; }
   #rsum::after { content: attr(data-count); font-size: 13px; }
-  &[data-mode="evening"] #side { top: 118px; max-height: calc(100dvh - 226px); }
-  &[data-mode="evening"] #mapHeat[aria-pressed="true"] ~ #side { top: 163px; max-height: calc(100dvh - 271px); }
   &[data-mode="evening"] #side:not(.show-busy) { display: none; }
   #side:has(#routes[open]) #rsum { font-size: 12px; }
   #side:has(#routes[open]) #rsum::after { display: none; }
-
+  #tip { position: fixed; bottom: 204px; }
+  #tools:not(.folded, [hidden]) ~ #toast { bottom: 210px; }
 
   /* The inspection card, place names and facility signs share one visual language. */
-  #pcard { width: 310px; max-height: calc(100dvh - 174px); overflow: auto; scrollbar-width: thin; }
-  &:has(#tools:not(.folded, [hidden])) #pcard { max-height: calc(100dvh - 318px); }
+  #pcard { width: 310px; max-height: calc(100dvh - 104px - var(--below)); overflow: auto; scrollbar-width: thin; }
   #pcard::before, #pcard::after { display: none; }
   #pcard .head.path { padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--rule); gap: 12px; }
   #pcard .head b { font-size: 15px; font-weight: 600; letter-spacing: -.015em; text-transform: none; }
@@ -1250,142 +1316,143 @@ body.wide-hud {
   #pcard .fact:last-child { padding-bottom: 14px; }
   #pcard .fact + .fact { border-top: 1px solid var(--rule); }
   #pcard .last { padding-bottom: 12px; font-size: 13px; }
-  #pcard .last i { margin-inline: 5px; background: #50575e; height: 4px; }
+  #pcard .last i { margin-inline: 5px; background: #59626b; height: 4px; }
   #pcard .last u:not(.bad, .busy) { background: var(--blue); }
   #pcard .lbtns button.on, #pcard .lbtns button.on small, #pcard .acts button.on { color: var(--blue); background: #9dcfff12; }
-  /* In a short window, put path details in the chooser's space until the player closes them. */
-  @media (max-height: 699px) {
-    &[data-mode="build"]:has(#tools:not(.folded)):has(#pcard:not([hidden]) .head.path) {
-      #tray { display: none; }
-      #pcard { inset: auto auto 97px 50%; transform: translateX(-50%) !important; max-height: 220px; }
-      #toast { bottom: auto; top: 60px; }
-    }
-  }
   .t3.place, .t3.tag[data-icon] {
     display: flex; gap: 9px; align-items: center; padding: 0 13px; height: 36px; border: 0; border-radius: 9px;
-    background: linear-gradient(120deg, #191c20f5, #101417ed); box-shadow: inset 0 1px #ffffff18, 0 3px 11px #0007;
+    background: linear-gradient(135deg, #2b333bf7, #20272df5); box-shadow: inset 0 1px #ffffff1f, inset 0 0 0 1px #cddeee1f, 0 3px 11px #0007;
     color: #f7f8fa; font-size: 13.5px; letter-spacing: -.01em; font-weight: 600; text-transform: none;
   }
   .t3.place .symbol, .t3.tag .symbol { width: 19px; height: 19px; }
   .t3.place[data-role]::before { order: 1; margin: 0; text-transform: uppercase; }
   .t3.tag[data-icon] { padding: 0 9px; font-size: 0; gap: 0; }
   .t3.place::after { width: 1px; opacity: .7; }
+  .t3:is(.spot, .dark) { background: #20272df0; }
 
   #controlsHelp, #cameraToggle { display: grid; place-items: center; padding: 0; width: 46px; height: 46px; color: var(--soft); font-size: 19px; font-weight: 600; border-radius: 13px; }
   #controlsHelp { position: fixed; bottom: 28px; left: 16px; }
   #cameraToggle .ico { stroke: none; fill: currentColor; width: 22px; height: 22px; }
   #controlsHelp:hover, #cameraToggle:hover { color: white; }
-  #keys { display: none; bottom: 100px; left: 16px; max-width: calc(100vw - 32px); flex-wrap: wrap; z-index: 1; }
+  #keys { display: none; bottom: var(--below); left: 16px; max-width: calc(100vw - 32px); flex-wrap: wrap; z-index: 1; }
   &:has(#controlsHelp:is(:focus-visible, :hover)) #keys { display: flex; }
   #cam { right: 16px; bottom: 28px; padding: 0; gap: 0; }
   #v3bar { top: 62px; left: 16px; }
-  &:not(.show-camera):not(.watching) #v3bar,
+  &:not(.show-camera, .watching, [data-mode="result"]) #v3bar,
   &:not(.show-camera) #cam :is(.turn, .tilt, .seg button:not(#lastUse)) { display: none; }
   &:not(.show-camera) #cam .seg { box-shadow: none; }
-  &:not(.show-camera) #lastUse { position: absolute; bottom: calc(100% + 10px); right: 0; height: 32px; border: 0; border-radius: 9px; background: var(--glass); box-shadow: var(--edge); }
-  &:not(.show-camera) #useKey { width: 265px; bottom: calc(100% + 48px); }
-  &.show-camera #cam { padding: 8px 14px; bottom: 103px; gap: 12px; z-index: 1; }
+  #lastUse[aria-pressed="true"] { color: var(--blue) !important; }
+  &:not(.show-camera) #lastUse { position: absolute; bottom: calc(100% + 20px); right: 0; height: 32px; border: 0; border-radius: 9px; background: var(--glass); box-shadow: var(--edge); }
+  &:not(.show-camera) #useKey { width: 265px; bottom: calc(100% + 58px); }
+  &:has(#lastUse[aria-pressed="true"]) { --below: 236px; }
+  &.show-camera #cam { padding: 8px 10px; bottom: 103px; gap: 10px; z-index: 1; }
   &.show-camera #cameraToggle { position: absolute; right: 0; top: calc(100% + 29px); color: var(--blue); background: var(--glass); box-shadow: var(--edge), var(--shadow); }
-  &.watching #controlsHelp, &[data-mode="intro"] #controlsHelp, &[data-mode="computing"] #controlsHelp { display: none; }
+  &.watching #controlsHelp, &:is([data-mode="intro"], [data-mode="computing"], [data-mode="result"]) #controlsHelp { display: none; }
 
-  @media (max-width: 1540px) {
-    #tl { width: 194px; gap: 8px; padding-left: 17px; }
-    #tl span { font-size: 17px; }
-    #where { min-width: 115px; }
-    #facts .cell, #dens { padding-inline: 10px; gap: 6px; }
-    #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 14px; }
-    #goalv small, #go kbd { display: none; }
-    #go { width: auto; }
-    #run { padding-inline: 6px; }
+  /* The result: the ticket has the score, so the bar only says where you are. A look at the site from the ticket has
+     its text and buttons in a panel where the tools and the timeline were. */
+  &[data-mode="result"] { #facts { display: none; } #where { max-width: none; } }
+  #look { bottom: 16px; width: max-content; max-width: calc(100vw - 32px); min-height: 68px; padding: 10px 10px 10px 20px; gap: 8px; border-radius: 18px; font-size: 14px; }
+  #lookwhat { margin-right: 10px; color: var(--strong); white-space: normal; text-wrap: balance; }
+  #look button { height: 48px; padding: 0 16px; border-radius: 12px; font-size: 14px; background: var(--tile); box-shadow: inset 0 0 0 1px #cddce82e; }
+  #look button:hover { background: #ffffff1c; }
+  #look #editspot { background: var(--blue); box-shadow: none; color: #0e1c29; }
+  #look #editspot:hover { background: #b9dcff; }
+
+  /* The row of tools gives up its pictures and words one by one, those that are clear without them first. */
+  @container tools (width < 940px) {
+    #shape .symbol { display: none; }
+    #tabrow button { padding: 0 12px; }
   }
-  @media (max-width: 1340px) {
-    #tl { width: 58px; }
-    #tl span, #blabel { display: none; }
-    #facts .symbol { width: 18px; }
-    #run button { width: 31px; }
-    #run #versus button { padding: 0 5px; }
-    #versus { margin-inline: 2px; }
-    #go { padding-inline: 10px; font-size: 13px; }
-    #crowd .cstep button { min-width: 21px; padding: 0 5px; }
-    #where { width: 150px; padding-left: 10px; }
-    #hud #v3busy { font-size: 0; gap: 0; }
-    #hud #v3busy .symbol { display: block; margin-right: 7px; }
+  @container tools (width < 880px) {
+    /* five rates a gate can have take the room of the tabs that are not open */
+    #tabs:has(~ #shape [data-dose]) button:not([aria-selected="true"]) { > .symbol { display: block; } > span { display: none; } }
   }
-  @media (max-width: 1160px) {
-    #facts .cell, #dens { padding-inline: 7px; gap: 5px; }
-    #facts :is(.cell b, #cvis, #goalv, #dens b) { font-size: 13px; }
-    #facts #crowd .symbol, #pace #speeds span { display: none; }
-    #budget.clickable #cap { display: none; }
-    #facts .cell { flex-shrink: 0; }
-    #facts #goal { flex-shrink: 1; }
-    #run button { width: 29px; }
-    #launch, #pace { margin-right: 6px; }
-    #speeds button { min-width: 34px; padding-inline: 6px; }
-    #tabrow { padding-inline: 16px; gap: 10px; }
-    #tabs button { font-size: 12px; }
-    #hud { gap: 9px; }
-    #hud #stop { width: auto; }
+  @container tools (width < 850px) { #tools.folded #foldTools { flex: none; > b { display: none; } } }
+  @container tools (width < 760px) {
+    #tabs .symbol, #inspect .symbol { display: none; }
   }
-  @media (max-width: 999px) {
-    #go span, #stop span { display: inline; }
-    #cvis, #trailNote, #gholdt { display: none; }
-    #crowd .symbol { display: block; }
-    #where { min-width: 90px; }
-    #hud #ghold, #hud .end, #hud #stop { padding: 0 8px; }
-    #hud #v3busy { padding: 0; }
-    #run #versus .ico, #hud #v3busy .symbol { display: none; }
-    #hud #v3busy .switch { margin-left: 0; }
-    #cards .card .cost { font-size: 10px; }
+  @container tools (width < 660px) {
+    #shape:has([data-dose]) { position: absolute; left: 0; bottom: calc(100% + 8px); height: 44px; padding: 0 8px 0 12px; border: 0; border-radius: 13px; background: var(--glass); box-shadow: var(--edge), var(--shadow); }
+    #tools:not(.folded) #shape:has([data-dose]) { bottom: calc(100% + 118px); }
   }
-  @media (max-width: 869px) {
-    #quickTools, #go span, #stop span { display: none; }
-    #go, #stop { width: 38px; justify-content: center; padding: 0; }
-    #facts #crowd .symbol { display: none; }
-    #facts .cell { padding-inline: 5px; }
-    #hud { padding-inline: 11px; }
-    #hud #ghold { padding-inline: 6px; }
-    #hud #line { margin-inline: 0; }
-    #speeds button { min-width: 30px; }
-    #pause { width: 36px; }
-    #tl { width: 46px; padding-left: 9px; }
-    #where { width: 118px; padding-right: 28px; }
-    #changeSite { padding-right: 6px; }
-    #facts #goal .symbol { display: none; }
-    #run { padding-inline: 3px; }
-    #tname { font-size: 12px; }
+  @container tools (width < 640px) {
+    #shape .symbol { display: block; }
+    #shape:not(:has([data-dose])) button { font-size: 0 !important; gap: 0 !important; padding: 0 8px !important; }
+  }
+  @container tools (width < 530px) {
+    #tabs .symbol, #inspect .symbol { display: block; }
+    #tabs button, #inspect { padding: 0 10px !important; }
+    #tabs button > span, #inspect .wide { display: none; }
+    #tabrow #foldTools { padding: 0 8px; }
+    #foldTools .symbol:first-child { display: none; }
+  }
+  @container tools (width < 370px) {
+    #tabs button, #inspect { padding: 0 8px !important; }
+    #shape:has([data-dose]) { padding: 0 4px 0 8px; gap: 0; }
+    #tabrow #shape button[data-dose] { padding: 0 7px; }
+  }
+
+  @media (max-width: 1499px) { #gholdt { display: none; } }
+  @media (max-width: 1399px) { #column { top: 92px; } }   /* an open list would run under the scoreboard */
+  @media (max-width: 1339px) {
+    #run #versus .ico { display: none; }
+    #run #versus button:first-of-type { border: 0; }
+  }
+  @media (max-width: 1239px) { --board: 560px; --mid: 230px; }
+  @media (max-width: 1179px) {
+    #hud { gap: 12px; }
+    #hud .end .ico, #readPath span { display: none; }
+    #readPath { min-width: 40px; height: 40px; margin: 0; }
+    #run #ghold { display: none; }
+  }
+  @media (max-width: 1059px) {
+    --board: 490px; --mid: 210px; --launch: 180px;
+    #go kbd { display: none; }
+    #go, #hud #stop { font-size: 14px; }
+    :is(#spent, #lscore) { font-size: 25px; }
+    #facts .cell { padding: 0 6px; }
+    #crowd { column-gap: 6px; }
+    #crowd .cstep button { min-width: 19px; }
+    #dens { margin: 0 10px; }
+    &.show-camera:not([data-mode="evening"]) #cam { bottom: calc(var(--below) + 5px); }   /* not beside the open tools */
+    &.show-camera:not([data-mode="evening"]) #cameraToggle { top: calc(100% + var(--below) - 69px); }
+    #run > button, #snd { width: 30px; }
+    #clear, #hintb { margin-left: 0; }
+    #clear::before, #hintb::before { display: none; }
+  }
+  /* the timeline gets a row of its own */
+  @media (max-width: 899px) {
+    --board: 390px; --mid: 180px;
+    #look { flex-wrap: wrap; justify-content: center; padding-left: 10px; }
+    #lookwhat { flex: 1 0 100%; margin: 4px 0; text-align: center; }
+    &[data-mode="evening"] { --below: 152px; }
+    #hud { height: 126px; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 5px 6px; padding: 0 12px; }
+    #pace { gap: 4px; }
+    #speeds button { min-width: 44px; padding: 0 8px; }
+    #hud .end { padding: 0 10px; }
+    #run #versus button { padding: 0 7px; }
+    #hud #line { order: -1; flex: 1 0 100%; }
+    #run { padding: 0 2px 0 0; gap: 0; }
+    #tl { margin-left: 4px; width: 34px; }
+    #crowd:not(.fixed) { grid-template-columns: auto; justify-items: center; }
+    #crowd .label { display: none; }
+    #crowd .cstep { grid-area: 2 / 1; }
+    #goalv, #cvis, #clock, #densv { font-size: 15px !important; }
+    #act span:last-child, #densl { display: none; }
+  }
+  @media (max-width: 759px) {
     #run #versus button { padding: 0 4px; }
-    #tray { padding-inline: 10px; }
-    #cards .card { min-width: 74px; }
-    #cards .card b { font-size: 11px; }
-    #shape button { padding-inline: 6px; }
+    #run > button, #snd { width: 27px; }
   }
 
-  /* The comparison buttons and the speed label change the space left for the score. */
-  &[data-mode="evening"] #facts { flex: 1; min-width: 216px; justify-content: center; container: playback / inline-size; }
-  @container playback (min-width: 640px) {
-    #liveRoutes { display: flex; flex: none; }
-  }
-  @container playback (width < 900px) {
-    #facts .cell, #dens { gap: 6px; padding-inline: 9px; }
-    #llabel { display: none; }
-  }
-  @container playback (width < 760px) {
-    #act { display: none; }
-  }
-  @container playback (width < 520px) {
-    #gdens { display: none; }
-  }
-  @container playback (width < 460px) {
-    #facts .cell, #dens { gap: 5px; padding-inline: 5px; }
-    #facts .cell .symbol { display: none; }
-  }
-  @container playback (width < 360px) {
-    #facts #live { display: grid; grid-template-columns: max-content auto; gap: 0 6px; text-align: center; }
-    #facts #lgoal { grid-row: 2; font-size: 11px; }
-    #gdiff { grid-area: 1 / 2 / 3; }
-    #dens { flex-direction: column; justify-content: center; gap: 0; }
-    #dens .symbol { height: 15px; margin: 0; }
-    #densl { display: none; }
+  /* In a short window, put path details in the chooser's space until the player closes them. */
+  @media (max-height: 699px) {
+    &[data-mode="build"]:has(#tools:not(.folded)):has(#pcard:not([hidden]) .head.path) {
+      #tray { display: none; }
+      #pcard { inset: auto auto 96px 50%; transform: translateX(-50%) !important; max-height: 220px; }
+      #toast { bottom: auto; top: 96px; }
+    }
   }
 }
 
@@ -1426,7 +1493,7 @@ body.wide-hud {
   .cell > #gdiff { grid-area: 1 / 2; justify-self: end; font-size: 10.5px; }
   #run { gap: 0; padding: 0 4px; }
   #run button { width: 44px; height: 44px; }
-  #sound, #trails, #gwalk, #trailNote { display: none !important; }
+  #sound, #gwalk { display: none !important; }
   #run #versus { margin: 0; }
   #run #versus:has([data-v="last"]:disabled) { display: none; }
   #run #versus .ico { display: none; }
@@ -1519,7 +1586,7 @@ body.wide-hud {
   #pause, #hud #stop { flex: none; width: 44px; height: 44px; margin: 0; padding: 0; justify-content: center; }
   #stop span { display: none; }
   #speeds button { height: 40px; padding: 0 11px; font-size: 13px; }
-  #dens, #ghold, #end .ico, #line .lbl, #line .part span, #lim { display: none; }
+  #ghold, #end .ico, #line .lbl, #line .part span, #lim { display: none; }
   #hud .end { height: 40px; }
 
   /* the title */

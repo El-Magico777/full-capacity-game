@@ -313,6 +313,8 @@ function breakText(broke) {
 function breakAdvice(broke) {
   const { why, cause } = broke, t = game.terrain, place = breakPlace(broke);
   if (broke.files) return quayAdvice(broke);
+  // the busiest spot is on the way round the lake, but the points were lost at the gate
+  if (t.id === "twee-podia" && why === "points" && t.flows[broke.route].from === "noord") return L("The path from North entrance could not carry everyone who came in.");
   if (cause) return causeText({ ...cause, edge: cause.edge && game.net.edges.get(cause.edge.id), shared: cause.shared?.map(k => flowName(t.flows[k])) }, broke.t);
   if (why === "field") return toolset().available.includes("screen") ? L("A big screen elsewhere takes part of that crowd.") : L("Only so many people fit in front of a stage.");
   if (place && (why === "stuck" || why === "points")) return queueAdvice(place, limitBudget(t) - limitRun.result.cost);

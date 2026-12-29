@@ -16,14 +16,16 @@ const maxZoom = () => Math.max(4, view.f / 5 / view.S0);
 // bar, above the tools, and left of the card with the routes while that is open on a desktop screen, or of the column
 // of the site builder. The same numbers and the same sizes of a phone are in the stylesheet.
 const DESKTOP = matchMedia("(min-width: 1280px)"), PHONE = matchMedia("(max-width: 699px), (max-height: 499px)"), UPRIGHT = matchMedia("(max-width: 699px) and (orientation: portrait)");
+const NARROW = matchMedia("(max-width: 899px)");
 const ROUTE_SPACE = 340 + 36 + 12;   // route card, edge scrolling strip and gap on the map side
 const docked = () => DESKTOP.matches && game.mode !== "evening" && $("routes").open;
 const routesFolded = () => store.get("cc2-fold", true);
 const room = () => ({
   l: 0, r: game.mode === "builder" ? 300 : docked() ? ROUTE_SPACE : 0,
-  t: PHONE.matches ? 48 : 52,
-  // The open chooser sits 12 px above the toolbar and is 148 px high.
-  b: UPRIGHT.matches ? 104 : PHONE.matches ? 60 : game.mode === "build" && !$("tools").classList.contains("folded") ? 248 : 88,
+  // the scoreboard hangs lower than the bar it hangs from; the site builder and the result have none
+  t: PHONE.matches ? 48 : ["builder", "result"].includes(game.mode) ? 52 : 86,
+  // the tiles of the tools come on top of the panel, and in a narrow window the timeline does
+  b: UPRIGHT.matches ? 104 : PHONE.matches ? 60 : game.mode === "build" && !$("tools").classList.contains("folded") ? 191 : game.mode === "evening" && NARROW.matches ? 136 : 88,
 });
 const freeW = () => innerWidth - room().l - room().r, freeH = () => innerHeight - room().t - room().b;
 const midX = () => room().l + freeW() / 2;

@@ -93,12 +93,13 @@ $("inspect").onclick = () => {
 };
 
 // The tile of tool k, the i-th of its tab: for a path a bar as thick as the path is wide, then its name, what it
-// carries and costs, and the key that picks it.
+// carries and costs, and the key that picks it. On a large screen (.cost) an icon stands for the bar.
 function toolTile(k, tool, on, i, flag = "") {
   const icon = game.mode === "builder" ? "" : hudIcon(toolIcon[k] || k);
   const width = KINDS[k] && k !== "ferry" ? `${KINDS[k].w} m` : "";
   const size = width ? `<span class="size"> · ${width}</span>` : "";
-  const cost = width && game.mode !== "builder" ? `<small class="cost">${width} · € ${KINDS[k].price}/m</small>` : "";
+  const flow = KINDS[k]?.cap ? `<small class="cost">${perHour(KINDS[k].cap)}</small>` : "";
+  const cost = width && game.mode !== "builder" ? `${flow}<small class="cost">${width} · € ${KINDS[k].price}/m</small>` : "";
   const bar = KINDS[k] ? `<i style="height:${Math.round(KINDS[k].w * 1.5)}px"></i>` : "";
   return `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${icon}${bar}<span><b>${tool.name}${size}${flag}</b>${cost}<small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
 }
@@ -108,11 +109,11 @@ function renderCards() {
   $("inspect").ariaPressed = String(!!game.inspect);
   const tabs = toolTabs(), shown = openTab(tabs), isNew = k => game.index > 0 && toolset().added.includes(k);
   const bar = $("tabs");
-  renderDock(tabs, shown);
+  renderHand();
   bar.innerHTML = tabs.map(([name, tools]) => {
     const icon = tabIcon[TOOL_GROUPS.findIndex(g => g[0] === name)];
     const selected = tools === shown && !game.inspect;
-    return `<button role="tab" aria-selected="${selected}"${!selected && tools.some(isNew) ? ' class="new"' : ""}>${hudIcon(icon)}${name}${selected ? `<small>${TOOLS[game.tool].name}</small>` : ""}</button>`;
+    return `<button role="tab" aria-selected="${selected}"${!selected && tools.some(isNew) ? ' class="new"' : ""}>${hudIcon(icon)}<span>${name}</span></button>`;
   }).join("");
   [...bar.children].forEach((b, i) => { b.onclick = () => { const [name, tools] = tabs[i]; pickTool(tools.includes(game.picked[name]) ? game.picked[name] : tools[0]); }; });
   const shape = $("shape");
@@ -205,6 +206,7 @@ const SHAPES = {
   boog: L(["Curve", "A smooth bend: it sets off in the direction you start dragging and flows on from the paths it joins", "C"], ["Boog", "Een vloeiende bocht: hij vertrekt in de richting waarin je begint te slepen en loopt door uit de paden waar hij op aansluit", "B"]),
   vrij: L(["Free", "The path follows your drag", "F"], ["Vrij", "Het pad volgt je sleepbeweging", "V"]),
 };
+const straightDrag = () => straightOnly() || game.shape === "recht";
 function dragBends(d) {
   if (straightOnly()) return [];
   if (game.shape === "vrij") return bendPoints(d.a, d.b, d.trail, slack());
@@ -213,6 +215,13 @@ function dragBends(d) {
   const ux = (d.b.x - d.a.x) / l, uy = (d.b.y - d.a.y) / l, far = d.lead && dist(d.a.x, d.a.y, ...d.lead);
   const hand = far ? [(d.lead[0] - d.a.x) / far, (d.lead[1] - d.a.y) / far] : null, [gx, gy] = hand || [ux, uy];
   return curvePoints(d.a, d.b, flowDir(game.net, d.a, gx, gy, 1) || hand, flowDir(game.net, d.b, ux, uy, -1));
+}
+// Where the straight line from a to a point in an audience field comes in, or null when that is on the stage side.
+function fieldEntry(place, a, x, y) {
+  const f = place.field, dx = x - a.x, dy = y - a.y;
+  const t = Math.max(dx ? ((dx > 0 ? f.x0 : f.x1) - a.x) / dx : 0, dy ? ((dy > 0 ? f.y0 : f.y1) - a.y) / dy : 0);
+  const ex = a.x + t * dx, ey = a.y + t * dy;
+  return t > 0 && t <= 1 && fieldEdge(place, ex, ey).d < 0.01 ? snapPoint(game.net, ex, ey) : null;
 }
 // Where the drag is now. A straight path with a loose end clicks to a direction of clickDirs.
 function dragTo(d, x, y) {
@@ -230,11 +239,16 @@ function dragTo(d, x, y) {
       if (target.access) d.to = d.b = target;
     }
   }
+  // A point in the field clicks to its nearest edge. When the field itself is in the way there, the path ends where it comes in.
+  if (d.b.access && straightDrag() && !planPath(game.net, game.terrain, d.a, d.b, game.tool).ok) {
+    const entry = fieldEntry(d.b.access, d.a, x, y);
+    if (entry && planPath(game.net, game.terrain, d.a, entry, game.tool).ok) d.to = d.b = entry;
+  }
   if (game.tool === "service") { d.a = alongPath(d.from, d.b); d.b = alongPath(d.b, d.a); }
   const a = d.a, b = d.b, l = dist(a.x, a.y, b.x, b.y);
   // Across a 200 m harbour, a small angle can move the landing a long way.
   if (game.tool === "ferry" && Math.abs(a.y - b.y) > 3) return;
-  if ((!straightOnly() && game.shape !== "recht") || b.node || b.edge || b.access || l < 3) return;
+  if (!straightDrag() || b.node || b.edge || b.access || l < 3) return;
   const angle = Math.atan2(b.y - a.y, b.x - a.x), off = dir => Math.abs(Math.atan2(Math.sin(angle - dir), Math.cos(angle - dir)));
   const [ref, snapped] = clickDirs(a).reduce((best, c) => off(c[1]) < off(best[1]) ? c : best);
   if (off(snapped) > TURN_CLICK) return;
@@ -1122,12 +1136,7 @@ $("clear").onclick = () => {
 // Crowd scale controls and medal breakdown popover while building.
 function toggleMedals() {
   if (game.terrain?.custom || game.mode !== "build") return;
-  const pop = $("levels");
-  pop.hidden = !pop.hidden;
-  if (!pop.hidden) {
-    const left = Math.max(8, Math.min($("crowd").offsetLeft, innerWidth - pop.offsetWidth - 12));
-    pop.style.left = left + "px";
-  }
+  $("levels").hidden = !$("levels").hidden;
 }
 $("budget").onclick = toggleMedals;
 $("cscale").onclick = toggleMedals;

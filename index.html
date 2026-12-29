@@ -82,7 +82,7 @@
   <div id="v3bar">
     <div class="float">
       <button id="v3orbit" title="Drag to move. Drag with the middle button to turn and tilt. Scroll to zoom.">Look around</button>
-      <button id="v3busy" title="Move the camera to busy spots at any playback speed" aria-pressed="false">Follow crowds</button>
+      <button id="v3busy" title="Move the camera to busy spots at any playback speed" aria-pressed="false"><svg class="symbol"><use href="assets/hud.svg#eye"/></svg>Follow crowds<span class="switch"></span></button>
       <button id="v3follow" title="Follow someone (V): click a visitor, or press V for someone in the middle" data-nl-title="Volg iemand (V): klik op een bezoeker, of druk V voor iemand in het midden" data-nl="Volgen">Follow</button>
       <button id="v3home" title="The whole site (O)" data-nl-title="Het hele terrein (O)" data-nl="Overzicht">Overview</button>
     </div>
@@ -114,10 +114,13 @@
 <div id="ptag" class="float" hidden></div>
 <div id="pcard" class="float" hidden></div>
 
-<button id="mapHeat" class="float" aria-pressed="false" title="Show the current crowd density on the map">
-  <i></i>Heatmap<span class="switch"></span>
-</button>
-<div id="heatKey" class="float">0<i></i><span></span></div>
+<div id="column">
+<div id="views" class="float">
+  <button id="mapHeat" aria-pressed="false" title="Show the current crowd density on the map"><i></i>Heatmap<span class="switch"></span></button>
+  <div id="heatKey">0<i></i><span></span></div>
+  <button id="trails" title="Walking lines on or off (L)" data-nl-title="Looplijnen aan of uit (L)"><svg class="ico" viewBox="0 0 24 24"><path d="M3 18c4-1 5-7 9-7s5 3 9-5"/><path d="M3 11c3 0 4-4 7-5"/></svg>Walking lines<span class="switch"></span></button>
+  <span id="trailNote" role="status" hidden></span>
+</div>
 <aside id="side" class="float">
   <div id="hint" hidden>
     <div class="label" id="hnum"></div>
@@ -140,6 +143,7 @@
     <div id="rhint"></div>
   </details>
 </aside>
+</div>
 
 <aside id="bside">
   <div id="bnav" class="bseg" role="group" aria-label="Site settings">
@@ -182,11 +186,10 @@
   <div id="tabrow">
     <button id="inspect" aria-pressed="false" aria-label="Inspect" title="Inspect a place or path without changing it (I)" data-nl-title="Bekijk een plek of pad zonder iets te wijzigen (I)"><svg class="symbol"><use href="assets/hud.svg#pointer"/></svg><span class="wide" data-nl="Inspecteren">Inspect</span><span class="phone">Look</span> <kbd>I</kbd></button>
     <div id="tabs" role="tablist"></div>
-    <div id="quickTools"></div>
+    <button id="foldTools" aria-controls="tray"></button>
     <div id="shape" hidden></div>
   </div>
   <div id="tray">
-    <div id="trayHead"><b id="toolGroup"></b><span id="toolInfo"></span><button id="foldTools" aria-label="Close tool choices" title="Keep this tool selected"><svg class="symbol"><use href="assets/hud.svg#close"/></svg></button></div>
     <div id="cards"></div>
   </div>
   <div id="launch">
@@ -203,24 +206,22 @@
   <button id="pause" aria-label="Pause" title="Pause (space)" data-nl-title="Pauze (spatie)"></button>
   <div id="speeds"><button data-s="slow" title="Watch slowly" data-nl-title="Rustig kijken" data-nl="Rustig">Slow</button><button data-s="auto" title="Speed up during quiet stretches and slow down when it gets busy. After an earlier attempt, slow down only for danger and where people fainted last time." data-nl-title="Snel waar niets gebeurt, rustig waar het druk wordt">Auto</button><button data-s="fast" title="Fast through the event" data-nl-title="Snel door de avond" data-nl="Snel">Fast</button></div>
   </div>
-  <button id="readPath" aria-pressed="false" title="Pause and inspect a path (I)" aria-label="Inspect a path"><svg class="symbol"><use href="assets/hud.svg#pointer"/></svg></button>
   <div id="line"><svg id="heat" preserveAspectRatio="none"></svg><span id="lim"></span><div class="track"></div><div class="head" id="head"></div><div id="when" hidden></div></div>
-  <button id="dens" aria-controls="busiest" aria-expanded="false" title="Show the busiest spots and the peak"><svg class="symbol"><use href="assets/hud.svg#people"/></svg><b id="densv"></b> <span id="densl"></span><span id="gdens" hidden></span></button>
-  <button id="ghold" title="Hold to see that attempt at this moment (G)" hidden><kbd>Hold G</kbd><span id="gholdt"></span></button>
+  <button id="readPath" aria-pressed="false" title="Pause and inspect a path (I)" aria-label="Inspect a path"><svg class="symbol"><use href="assets/hud.svg#pointer"/></svg><span>Inspect</span></button>
   <button class="end" id="end"><span data-nl="Naar uitslag">To result</span> <svg class="ico" viewBox="0 0 24 24"><path d="M5 5l8 7-8 7zM13 5l8 7-8 7z" fill="currentColor" stroke="none"/></svg></button>
   <button id="stop" class="play" title="Stop and keep building" aria-label="Stop and keep building"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg><span data-nl="Stop en bouw verder">Stop and build</span></button>
 </div>
 
 <header id="top">
-  <button id="tl" aria-label="To the title screen" title="To the title screen" data-nl-label="Naar het beginscherm" data-nl-title="Naar het beginscherm"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="symbol"><use href="assets/hud.svg#people"/></svg><span>Full Capacity</span></button>
+  <button id="tl" aria-label="To the title screen" title="To the title screen" data-nl-label="Naar het beginscherm" data-nl-title="Naar het beginscherm"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="symbol"><use href="assets/hud.svg#people"/></svg></button>
   <div id="where"><input id="bname" maxlength="40" spellcheck="false" aria-label="Name of the site" data-nl-label="Naam van het terrein"><small id="bsave"></small><b id="tname"></b><span id="lvl"></span><button id="changeSite" aria-label="All sites" title="All sites"><svg class="symbol"><use href="assets/hud.svg#down"/></svg></button></div>
   <div id="facts">
     <div class="cell" id="crowd" hidden><span class="label" data-nl="Publiek">Crowd</span><div class="cstep"><button id="cdown" type="button" aria-label="Smaller crowd" title="Lower crowd">−</button><button id="cscale" type="button" aria-haspopup="true" title="Pick crowd size and view medals"></button><button id="cup" type="button" aria-label="Larger crowd" title="Raise crowd">+</button></div><span id="cvis"></span></div>
-    <div class="cell" id="budget"><span class="label" id="blabel">Budget</span><b id="spent"></b><em id="pend" hidden></em><span id="cap"></span><i><u id="bar"></u><s id="barp"></s></i></div>
-    <button class="cell" id="liveRoutes" aria-controls="routes" aria-expanded="false" title="Connected routes"><svg class="symbol" aria-hidden="true"><use href="assets/hud.svg#routes"/></svg><b></b></button>
+    <div class="cell" id="budget"><span class="label" id="blabel">Budget</span><b id="spent"></b><em id="pend" hidden></em><span id="cap"></span><i><u id="bar"></u><s id="barp"></s><span id="limits"></span></i></div>
     <div class="cell" id="now"><b id="clock"></b><span id="act"></span></div>
-    <div class="cell" id="live"><span class="label" id="llabel"></span><b id="lscore"></b><span id="lgoal"></span><i><u id="lbar"></u><s id="gtick" hidden></s></i><span id="gdiff" title="Compared with that attempt at this moment" hidden></span></div>
+    <div class="cell" id="live"><span class="label" id="llabel"></span><b id="lscore"></b><span id="lgoal"></span><i><u id="lbar"></u><s id="gtick" hidden></s></i><button id="liveRoutes" aria-controls="routes" aria-expanded="false" title="Show the routes"><b></b><svg class="symbol"><use href="assets/hud.svg#down"/></svg></button><span id="gdiff" title="Compared with that attempt at this moment" hidden></span></div>
     <div class="cell" id="goal"><span class="label" data-nl="Doel">Goal</span><span id="goalv"></span></div>
+    <button class="cell" id="dens" aria-controls="busiest" aria-expanded="false" title="Show the busiest spots and the peak"><span class="label">Busiest spot</span><b id="densv"></b> <span id="densl"></span><span id="gdens" hidden></span></button>
   </div>
   <div id="bfacts">
     <div class="cell"><span class="label" data-nl="Maat">Size</span><div id="bsizes" class="bseg"></div></div>
@@ -240,10 +241,9 @@
     <button id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" data-nl-label="Opnieuw" data-nl-title="Opnieuw (Ctrl+Y)"><svg class="ico" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
     <button id="clear" aria-label="Remove everything" title="Remove everything" data-nl-label="Alles weghalen" data-nl-title="Alles weghalen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
     <button id="hintb" title="Hint (H)" aria-label="Hint"><svg class="ico" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg></button>
-    <span id="trailNote" role="status" hidden></span>
     <div id="versus" role="group" aria-label="Compare with an earlier attempt"><svg class="ico" viewBox="0 0 24 24"><path d="M5 20V10a7 7 0 0114 0v10l-2.4-2-2.3 2-2.3-2-2.3 2-2.3-2z"/><path d="M9.5 10.5h.01M14.5 10.5h.01"/></svg><button data-v="last">Last</button><button data-v="best">Best</button><button data-v="off">Off</button></div>
     <button id="gwalk" title="Show the visitors of that attempt on the map too" aria-label="That attempt walks along"><svg class="ico" viewBox="0 0 24 24"><circle cx="8.5" cy="7" r="3.5"/><path d="M2.5 20v-2a5 5 0 015-5h2a5 5 0 015 5v2"/><path d="M15.5 3.7a3.5 3.5 0 010 6.6M21.5 20v-2a5 5 0 00-3.7-4.8" stroke-dasharray="2.2 3"/></svg></button>
-    <button id="trails" title="Walking lines on or off (L)" aria-label="Walking lines" data-nl-title="Looplijnen aan of uit (L)" data-nl-label="Looplijnen"><svg class="ico" viewBox="0 0 24 24"><path d="M3 18c4-1 5-7 9-7s5 3 9-5"/><path d="M3 11c3 0 4-4 7-5"/></svg></button>
+    <button id="ghold" title="Hold to see that attempt at this moment (G)" hidden><kbd>Hold G</kbd><span id="gholdt"></span></button>
     <div id="sound"><button id="snd" title="Sound on or off (M)" data-nl-title="Geluid aan of uit (M)"></button><div id="volp" class="float"><input id="vol" type="range" min="0" max="100" aria-label="Volume" title="Volume"></div></div>
   </div>
   <div id="levels" class="float" hidden></div>

@@ -6,9 +6,9 @@ import { fetchOk, unpacked } from "../view3d/glb.js";
 import { TURN, later, picture } from "./files.js";
 
 const url = name => `assets/real/${name}`;
-// The backdrop of a first visit and the first site are there without the whole file: they use nothing but its beginning,
-// which is a file of its own. Defer the full file until after the first picture and people load, unless a site needs it sooner.
-const SMALL = ["de-onderdoorgang", "het-knelpunt"], small = SMALL.includes(game.terrain?.id);
+// The backdrop of a first visit is there without the whole file: it uses nothing but its beginning, which is a file of
+// its own. Defer the full file until after the first picture and people load, unless a site needs it sooner.
+const small = game.terrain?.id === "de-onderdoorgang";
 let [{ models, sheet }, file] = await Promise.all([
   fetchOk(url("kit.json"), { kind: "json" }),
   unpacked(url(small ? "kit_first.bin.gz" : "kit.bin.gz")),

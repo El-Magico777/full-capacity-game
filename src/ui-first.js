@@ -1,27 +1,25 @@
 "use strict";
 
-// The first minutes of a new player. The bottleneck opens with paths that carry everyone and go wrong, and its card starts
-// the event just before the rush home. After that, bubbles with an arrow lead to the repair, one at a time, and
-// on the next site to drawing a path.
+// The first minutes of a new player. First evening opens with one path that carries everyone and goes wrong twice: the
+// queue for fries fills it, and later the rush home does. After that, bubbles with an arrow lead to drawing a second path.
+// That repairs the first problem. The player finds the other one without help.
 
-const OPENING = { site: "het-knelpunt", from: 14.9,   // the minute the first event is shown from: the rush home starts at 15
-  paths: [[[70, 86], [70, 45]], [[70, 16], [70, 45]]], stretch: [92, 45], stage: "podium" };
-// How far the bubbles are: none for whoever played before they existed, "fix" from the first event on, "draw" once the
-// repaired site is started, and "done" after the next site or a click on Skip.
+const OPENING = { site: "eerste-avond", from: 2 };   // the minute the first event is shown from: the queue is about to grow
+// How far the bubbles are: none for whoever played before they existed, "fix" from the first event on, and "done" once the
+// repaired site is started, or after a click on Skip.
 const guideAt = () => store.get("cc2-guide", null);
 
-// Called from openTerrain: without a design or a record on the first site, the paths of the opening lie there.
+// Called from openTerrain, which has laid the paths of the site already (easyStart).
 function openFirst(saved) {
   const t = game.terrain;
   game.first = t.id === OPENING.site && !saved && !challenge && !store.get("cc2-rec-" + t.id, null);
   document.body.classList.toggle("first", game.first);
-  if (game.first) game.net = easyDraft(t, OPENING.paths);
 }
 function showFirstCard() {
-  $("istory").textContent = L("The show is over. Everyone heads home over one narrow path. Watch what happens.");
+  $("istory").textContent = L("A show in the woods, a fries stand and one path for everyone. Watch what happens.");
   $("begin").lastElementChild.textContent = L("Start event", "Speel de avond");
 }
-// A whole evening like any other, shown from just before the rush home and close to the crowd.
+// A whole evening like any other, shown from when the crowd starts to come and close to it.
 function startFirst() {
   document.body.classList.remove("first");
   store.set(netKey(), saveNetwork(game.net));
@@ -32,10 +30,10 @@ function startFirst() {
   seekTo(OPENING.from * 60);
 }
 
-// The shared stretch is wide, or the stage has a second way in and out.
-function stretchRelieved() {
-  const net = game.net, hit = edgeAt(net, ...OPENING.stretch);
-  return !!hit && KINDS[hit.edge.kind].w > KINDS.narrow.w || accessNodes(net, OPENING.stage).filter(id => edgesAt(net, id).length).length > 1;
+// The people for the stage can get past the queue: the entrance has a second path, or a wide one.
+function queueRelieved() {
+  const paths = edgesAt(game.net, "west");
+  return paths.length > 1 || paths.some(e => KINDS[e.kind].w > KINDS.narrow.w);
 }
 // Once people have fainted the first event is lost. Leave a moment to see it, then go to the result like To result does.
 const LOST_FOR = 30;   // seconds of the event
@@ -44,9 +42,9 @@ function endFirst() {
   if (game.mode === "evening" && game.auto && !game.paused && ev.failed && ev.t >= ev.failed.t + LOST_FOR) runToEnd();
   else if (game.mode === "result" || game.mode === "build") { game.first = false; wholeView(); }   // building starts from the overview
 }
-// Called from startEvening: starting the repaired site was the last of its steps.
+// Called from startEvening: starting the site with a second path was the last of the steps.
 function guideStarted() {
-  if (guideAt() === "fix" && game.terrain.id === OPENING.site && !challenge && stretchRelieved()) store.set("cc2-guide", "draw");
+  if (guideAt() === "fix" && game.terrain.id === OPENING.site && !challenge && queueRelieved()) store.set("cc2-guide", "done");
 }
 
 // The bubble that helps now, or null: its words, what it points at (an element or a point of the site) and the side of that
@@ -57,19 +55,14 @@ function guideStep() {
   const open = game.terrain.flows.filter(f => !isConnected(f));
   if (t.id === OPENING.site && at === "fix") {
     if (open.length) return null;   // the player took paths away: the routes say what is missing
-    if (stretchRelieved()) return { text: L("Now start the event again."), el: $("go"), side: PHONE.matches ? "left" : "bottom" };
-    if (game.inspect || game.tool !== "wide") {
-      const tile = document.querySelector('[data-tool="wide"]');
-      if (!tile?.offsetWidth) return { text: L("Pick Wide path in Paths."), el: $("tabs").firstElementChild, side: "top" };
-      return { text: L("Too many people for a narrow path. Pick Wide path."), el: tile, side: "top" };
+    if (queueRelieved()) return { text: L("Now start the event again."), el: $("go"), side: PHONE.matches ? "left" : "top" };
+    if (game.inspect || game.tool !== "narrow") {
+      const tile = document.querySelector('[data-tool="narrow"]');
+      if (!tile?.offsetWidth) return { text: L("Pick Path in Paths."), el: $("tabs").firstElementChild, side: "top" };
+      return { text: L("The fans got stuck in the queue for fries. Pick Path."), el: tile, side: "top" };
     }
-    return { text: L("Click this path to make it wide."), spot: [80, 45], side: "top" };
-  }
-  if (t.id === "eerste-avond") {
-    if (!open.length) { store.set("cc2-guide", "done"); return null; }
-    if (!edgesAt(game.net, "west").length) return { text: L("Drag from this white dot to the fries stand."), spot: [4, 52], side: "bottom" };
-    const stand = game.net.nodes.get("eten");
-    return { text: open.some(f => f.from === "west" && f.to === "weide") ? L("Now drag from this dot to the stage.") : L("Now drag from this dot to your path."), spot: [stand.x, stand.y], side: "bottom" };
+    const west = t.places.find(p => p.id === "west");
+    return { text: L("Drag from this white dot straight to the audience field."), spot: [west.x, west.y], side: "bottom" };
   }
   return null;
 }

@@ -995,29 +995,6 @@ function podium(width, depth, color, awards) {
   return { group: g, screen, height: 5, deckTop: 1, deck: { along: 0, width: 16, depth } };
 }
 
-// A winter square replacing a solid block within the same footprint.
-export function winterSquare(w, d, rink) {
-  const g = group(box(M.darkWood, 0, 0, 0, w, 0.35, d));
-  if (rink) {
-    g.add(box(colored("#b1dfee"), 0.2, 0.35, 0.2, w - 0.2, 0.4, d - 0.2));
-    for (const x of [0, w - 0.2]) g.add(box(M.white, x, 0.35, 0, x + 0.2, 1.4, d));
-    for (const z of [0, d - 0.2]) g.add(box(M.white, 0, 0.35, z, w, 1.4, z + 0.2));
-    g.add(box(M.red, w / 2 - 0.09, 0.4, 0, w / 2 + 0.09, 0.42, d));
-    for (const x of [w / 4, w * 0.75]) g.add(box(M.door, x - 0.07, 0.4, 0, x + 0.07, 0.42, d));
-    for (let i = 0; i < 24; i++) {
-      const at = k => [w / 2 + 2.2 * Math.cos(k * Math.PI / 12), 0.43, d / 2 + 2.2 * Math.sin(k * Math.PI / 12)];
-      g.add(bar(M.door, at(i), at(i + 1), 0.12));
-    }
-  } else {
-    for (let i = 0; i < 4; i++) {
-      g.add(chalet(i).translateX(0.8 + i * 4.65).translateY(0.35));
-      const other = chalet(i + 2); other.position.set(w - 0.8 - i * 4.65, 0.35, d); other.rotation.y = Math.PI; g.add(other);
-    }
-    g.add(christmasTree(6).translateX(w / 2).translateZ(d / 2));
-  }
-  return g;
-}
-
 // A passenger ferry along z, with its boarding side towards -x.
 export function ferry() {
   const g = group(box(M.train, -3.8, 0.1, -10, 3.8, 1.3, 10), box(M.white, -3.9, 1.3, -10.1, 3.9, 1.6, 10.1),

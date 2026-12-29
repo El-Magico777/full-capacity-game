@@ -5,22 +5,16 @@
 // Extend the timeline when the last visitors leave after the scheduled end, in this evening or in the attempt beside it.
 const span = () => Math.max(EVENING_MINUTES, Math.ceil(game.reached || 0), Math.ceil((ghostShown()?.end || 0) / 60));
 function renderTimeline() {
-  const line = $("line"), at = minute => minute / span() * 100, letter = 7.5 / line.clientWidth * 100;
+  const line = $("line"), at = minute => minute / span() * 100;
   line.querySelectorAll(".show,.lbl,.tick,.hour,.part,.fell").forEach(n => n.remove());
   renderHeat();
   const train = game.terrain.train;
   if (train) line.insertAdjacentHTML("beforeend", `<div class="tick" style="left:${at(train.at)}%"></div>`);
-  // shows at the same time get their own thin lane; a name that would run into the one before goes a row lower, and
-  // is left out when there is no room there either
-  const lanes = [], nameEnd = PHONE.matches ? [] : [-1, -1],   // no room for names on a phone
-    shows = game.terrain.shows;
+  // shows at the same time get their own thin lane
+  const lanes = [], shows = game.terrain.shows;
   const lane = shows.map(s => { let k = lanes.findIndex(end => end <= s.t0); if (k < 0) k = lanes.push(0) - 1; lanes[k] = s.t1; return k; });
   const h = Math.min(3, 6 / lanes.length);
-  shows.forEach((s, i) => {
-    const l = at(s.t0), row = nameEnd.findIndex(end => end <= l), color = s.color || "#e0457b";
-    if (row >= 0) nameEnd[row] = l + (s.name.length + 2) * letter;
-    line.insertAdjacentHTML("beforeend", `<div class="show" style="left:${l}%;width:${at(s.t1 - s.t0)}%;top:${31 + lane[i] * h}px;height:${h}px;background:${color}"></div>${row < 0 ? "" : `<span class="lbl" style="left:${l}%;top:${40 + row * 11}px;--c:${color}">${s.name}</span>`}`);
-  });
+  shows.forEach((s, i) => line.insertAdjacentHTML("beforeend", `<div class="show" style="left:${at(s.t0)}%;width:${at(s.t1 - s.t0)}%;top:${31 + lane[i] * h}px;height:${h}px;background:${s.color || "#e0457b"}"></div>`));
   // the parts of the evening: a rule where each starts and its name over the bars; a part tried by itself leaves the
   // others dim
   const parts = partsOf(game.terrain);
@@ -28,12 +22,26 @@ function renderTimeline() {
     const l = at(p.t0), r = k + 1 < parts.length ? at(parts[k + 1].t0) : 100;
     line.insertAdjacentHTML("beforeend", `<div class="part${game.part === null ? "" : game.part === k ? " on" : " off"}" style="left:${l}%;width:${r - l}%"><span>${p.name}</span></div>`);
   });
+  // the name of a show stands under its bar, or between the names of the parts when a show at the same time has that
+  // place; where both are taken it moves along its own bar. A part that starts with the show already gives its name.
+  if (!PHONE.matches) {
+    const wide = name => (name.length * 6 + 10) / line.clientWidth * 100;
+    const under = [], over = [[100 - wide($("lim").textContent), Infinity]];
+    if (parts.length > 1) for (const p of parts) over.push([at(p.t0), at(p.t0) + wide(p.name)]);
+    const free = (row, l, w) => row.sort((a, b) => a[0] - b[0]).reduce((l, [from, to]) => l < to && l + w > from ? to : l, l);
+    for (const s of [...shows].sort((a, b) => a.t0 - b.t0)) {
+      if (parts.length > 1 && parts.some(p => p.t0 === s.t0 && p.name === s.name)) continue;
+      const w = wide(s.name), start = Math.min(at(s.t0), 100 - w), low = free(under, start, w), high = free(over, start, w);
+      const l = Math.min(low, high), row = l === low ? under : over;
+      if (l > start && l >= at(s.t1) || l + w > 100) continue;
+      row.push([l, l + w]);
+      line.insertAdjacentHTML("beforeend", `<span class="lbl${row === over ? " over" : ""}" style="left:${l}%;--c:${s.color || "#e0457b"}">${s.name}</span>`);
+    }
+  }
   line.insertAdjacentHTML("beforeend", ghostFell(at));
-  // the hours of the evening, under the names
-  const top = 40 + nameEnd.filter(end => end >= 0).length * 11;
+  // the hours of the evening
   const step = line.clientWidth < 460 ? 10 : 5;
-  for (let m = 0; m <= span(); m += step) line.insertAdjacentHTML("beforeend", `<span class="hour" style="left:${at(m)}%;top:${top}px${m ? at(m) === 100 ? ";transform:translateX(-100%)" : "" : ";transform:none"}">${clockText(m)}</span>`);
-  line.style.height = top + 11 + "px";
+  for (let m = 0; m <= span(); m += step) line.insertAdjacentHTML("beforeend", `<span class="hour" style="left:${at(m)}%${m ? at(m) === 100 ? ";transform:translateX(-100%)" : "" : ";transform:none"}">${clockText(m)}</span>`);
 }
 
 // How busy it was, on the timeline: the busiest 2×2 m of every 15 seconds as a bar. What was played stays known when
@@ -95,6 +103,7 @@ function startEvening(part = null) {
   if (open.length) { sound.play("deny"); showFlowGap(open[0], L(`${flowName(open[0])} is not connected yet`, `${flowName(open[0])} is nog niet verbonden`)); return; }
   if (networkCost(game.net) > budgetOf()) { refuse(L("This design costs more than the site budget. Remove something first.", "Dit ontwerp kost meer dan het budget van dit terrein. Haal eerst iets weg."), true); return; }
   sound.play("go");
+  setSpeed(store.get("cc2-pace", "auto"));   // a lead-up may have left it slow
   game.part = part;
   guideStarted();
   game.ev = playEvening();
@@ -229,9 +238,9 @@ function jumpCrowded(dir) {
 // The evening plays at one of three paces, kept between evenings and visits. "auto" is the default: the pilot below
 // picks the speed and the camera; Rustig and Snel are fixed speeds that stay until the player picks Auto again.
 const PACE = { slow: 2, fast: 24 };
-function setSpeed(s) {
+function setSpeed(s, keep = true) {
   game.auto = s === "auto"; game.speed = PACE[s];
-  store.set("cc2-pace", s);
+  if (keep) store.set("cc2-pace", s);
   for (const o of document.querySelectorAll("#speeds button")) {
     o.classList.toggle("on", o.dataset.s === s);
     o.ariaPressed = String(o.dataset.s === s);
@@ -310,7 +319,7 @@ function showBusiest(ev) {
   set($("peakv"), "textContent", density(peak.rho)); set($("peakv"), "className", peak.rho >= DANGER ? "bad" : "");
   set($("densv"), "textContent", density(top));
   set($("densl"), "textContent", held ? L("p/m² then") : "p/m²");
-  set($("dens"), "className", top >= DANGER ? "bad" : top >= BUSY ? "warn" : "");
+  set($("dens"), "className", "cell" + (top >= DANGER ? " bad" : top >= BUSY ? " warn" : ""));
 }
 busyRows.forEach((row, i) => { row.onclick = () => view3d.api.fly(game.busyRows[i].x, game.busyRows[i].y); });
 $("peak").onclick = () => {
@@ -343,9 +352,9 @@ function showEvening(ev, now, real, refresh = false) {
     if (game.part !== null) {
       // a part tried by itself: what it has so far, against what it is held against
       const { have, need, train } = partScore(ev, game.part);
-      set($("llabel"), "textContent", train ? L("On board") : L("This part"));
+      set($("llabel"), "textContent", train ? L("On board · practice") : L("This part · practice"));
       set($("lscore"), "textContent", fmt(have));
-      set($("lgoal"), "textContent", L(`practice${!need ? "" : train ? ` · at least ${fmt(need)}` : ` · its share ${fmt(need)}`}`));
+      set($("lgoal"), "textContent", need ? `/ ${fmt(need)}` : "");
       set($("lbar").style, "width", need ? Math.max(0, Math.min(100, have / need * 100)) + "%" : "0%");
       $("live").classList.toggle("made", !!need && have >= need);
       showGhostScore(ev, have, need);
@@ -353,9 +362,9 @@ function showEvening(ev, now, real, refresh = false) {
     }
     // the score so far against the goal
     const train = ev.terrain.train, have = train ? ev.boarded * HEADS : Math.max(0, eveningScore(ev)), need = train ? train.minimum * HEADS : ev.terrain.goal;
-    set($("llabel"), "textContent", train ? L("On board", "Aan boord") : PHONE.matches ? L("Score") : "");
+    set($("llabel"), "textContent", train ? L("On board", "Aan boord") : PHONE.matches ? L("Score") : L("points"));
     set($("lscore"), "textContent", fmt(have));
-    set($("lgoal"), "textContent", train ? L(`at least ${fmt(need)}`, `minstens ${fmt(need)}`) : need ? `/ ${fmt(need)}` : "");
+    set($("lgoal"), "textContent", need ? `/ ${fmt(need)}` : "");
     set($("lbar").style, "width", need ? Math.min(100, have / need * 100) + "%" : "0%");
     $("live").classList.toggle("made", !!need && have >= need);
     showGhostScore(ev, have, need);

@@ -93,10 +93,29 @@ function passageAdvice() {
     return L("Two lanes were too few for the lunch wave heading east. Click the divider again until three lanes go east and one goes west.", "Twee stroken naar het oosten waren te weinig voor de lunchdrukte. Klik op de scheiding tot drie stroken oostwaarts gaan en één westwaarts.");
 }
 
+// Two stages: why the walk between the fields still jammed. It names the reason and leaves the choice, tempt or force, to the player.
+function alleyAdvice(cause) {
+  const net = game.net, edges = [...net.edges.values()], alley = edges.filter(e => e.given === "alley");
+  const around = costToTargets(net, accessNodes(net, "rechts"), e => alley.includes(e) || e.kind === "service" ? Infinity : edgeLength(net, e));
+  if (!accessNodes(net, "links").some(n => around.has(n)))
+    return L("The alley is the only way between the two stages. There is water on both sides, so it cannot be wider.");
+  if (!alley.length) return L("With the alley gone, everyone took the longer way. It could not carry them all at once.");
+  const spot = [...game.ev.incidents, game.ev.peak].find(i => i.cause === cause), oneway = alley.some(e => e.oneway);
+  const inAlley = cause.edge?.given === "alley" || (spot && alley.some(e => edgeEnds(net, e).some(n => dist(n.x, n.y, spot.x, spot.y) < 8)));
+  if (!inAlley) return oneway ? L("Everyone who may not use the alley took the longer way. It could not carry them all at once.")
+    : L("The longer way could not carry everyone who took it.");
+  if (oneway) return L("The alley is one-way now, but the crowd that may still use it filled it.");
+  if (!edges.some(e => e.sign)) return L("There is a longer way now, but most people still squeezed into the alley. It is shorter and open to everyone, so they take it even when it is jammed.");
+  return L("Some people followed the sign. The rest still took the alley, and they were too many. A sign never moves everyone.");
+}
+
 function foodQueueAdvice() {
   if (game.terrain.id !== "de-rij" || game.net.pens.some(q => q.place === "eten") || edgesAt(game.net, "eten").some(e => edgeLength(game.net, e) > 15)) return "";
   return L("Click Food court with Queue pen, or give the queue a long side path of its own.");
 }
+
+// On the first site the ticket says what went wrong and leaves the repair to the player. The advice comes with the fourth attempt.
+const findItYourself = () => game.terrain.id === "eerste-avond" && !game.terrain.week && !record(game.terrain.id).passed && record(game.terrain.id).tries.length < 4;
 
 // Use the paths these crowds actually took. A place can work in more than one spot.
 function placementAdvice(ev, worst) {
@@ -116,16 +135,6 @@ function placementAdvice(ev, worst) {
       && (!ev.blame || ev.blame.cause.edge?.id === id));
     if (shared) return { spot: queue ? ev.crossing : ev.peak,
       text: L(`Late arrivals from Village Street lost ${fmt(lossOf(late))} points. They shared a narrow path with fans going for fries. Use Move to put the fries stand by another field exit, or widen the shared path.`) };
-  }
-  if (ev.terrain.id === "de-bui") {
-    const rain = ev.routes.find(r => r.flow.to === "@shelter");
-    const need = volume([rain.flow]), room = reachableFacilities(rain.flow).length * SHELTER_CAP;
-    if (ev.blame && (ev.blame.t < ev.terrain.rain.t0 * 60 || ev.blame.t > ev.terrain.rain.t1 * 60)) return;
-    if (!ev.blame && room < need)
-      return { text: L(`About ${heads(need)} people wanted shelter. The tents they could reach held ${heads(room)}. Connect more tents to the field.`) };
-    const exits = ev.access.get(rain.flow.from).filter(id => ev.adj.get(id)?.some(o => rain.edgeUse.has(o.e.id)));
-    if ((ev.blame || worst === rain) && exits.length === 1) return { spot: ev.peak,
-      text: L("Everyone ran through one field exit to reach the tents. Give the tents short paths to different edges of the field. Use Move to shift Main stage if you need more space.") };
   }
 }
 
@@ -148,21 +157,17 @@ function causeText(cause, at) {
     if (!wide.some(e => e.divided)) return L("Put a divider on the wide footbridge. Then click it until the larger crowd has three of the four lanes.", "Zet een scheiding op de brede loopbrug. Klik tot de grootste groep drie van de vier stroken krijgt.");
     if (wide.some(e => e.divided && !e.shift)) return L("The divider splits the footbridge evenly, but one crowd is larger. Click it again until that crowd has three of the four lanes.", "De scheiding verdeelt de loopbrug in gelijke helften, maar één groep is groter. Klik opnieuw tot die groep drie van de vier stroken heeft.");
   }
+  if (campaign === "eerste-avond" && findItYourself()) {
+    if (at < 14 * 60) return L("The queue for fries filled the path.");
+    return openings(game.net, "weide") > 1 ? L("Everyone went home at once, and most of them took the same narrow path.")
+      : L("Everyone went home at once, through one opening and over one narrow path.");
+  }
   if (campaign === "oude-straat") {
     const around = [...game.net.edges.values()].filter(e => { const [p, q] = edgeEnds(game.net, e); return !e.given && Math.min(p.x, q.x) <= 76 && Math.max(p.x, q.x) > 76; });
     if (around.some(e => edgeEnds(game.net, e).every(n => n.y < 45)))
       return L("Too many fans still took Old Street. Shorten the route north of the houses. Start closer to Station and go straight to Rock stage.");
     return around.length ? L("Fewer people walk through Old Street now, but it is still too full. The largest crowd is Station to Rock stage. Give them the route around the houses.")
       : L("Everyone shares Old Street, and it cannot get wider. Give the largest crowd a route around the houses.");
-  }
-  if (campaign === "vol-veld") {
-    const net = game.net, field = net.nodes.get("podium").place;
-    if ([...net.nodes.values()].some(n => !n.place && !n.access && edgesAt(net, n.id).length === 1 && fieldEdge(field, n.x, n.y).d < NEAR_MISS))
-      return L("A path stops just short of the field. Extend its loose end to the dotted edge to open the fence.");
-    if (cause.why === "cross" && edgesAt(net, "west").length === 1 && at >= partsOf(game.terrain).at(-1).t0 * 60)
-      return L("Fans leaving the field had to merge onto one path. Keep the two paths separate all the way to West entrance.");
-    if (cause.why === "full" && openings(net, "podium") < 3 && cause.routes?.some(i => game.ev.routes[i].flow.to === "west"))
-      return L("Too many fans left for West entrance through the same opening. Give them two paths from separate openings on the field edge.");
   }
   if (campaign === "twee-kanten-op") {
     const paths = [...game.net.edges.values()];
@@ -171,6 +176,8 @@ function causeText(cause, at) {
     if (cause.why === "twoway" && paths.some(e => e.divided))
       return L("People still meet on the stretch without a divider. Use Divider on every stretch between Stage and Picnic area. Widen any narrow stretches first.");
   }
+  // the crowds between the stages; on the way home everyone uses the path to North entrance
+  if (campaign === "twee-podia" && at >= 8 * 60 && at < 16 * 60) return alleyAdvice(cause);
   const queueTip = foodQueueAdvice();
   if (queueTip) return L("The queue for Food court blocked the way to Quay stage.") + " " + queueTip;
   // the march advice is for the march: trouble when everyone goes home has other causes
@@ -604,7 +611,7 @@ function showPart() {
 // Where a point of the site is on the screen, or null when it is behind the camera.
 const onScreen = (x, y) => view3d.api.screen(x, y);
 // Keep the ticket off the spots where the evening failed, and off the design: at the side farthest from the spot when
-// that leaves every spot free, else in the middle or at the far edge. With the report open it goes back to the middle (see the stylesheet).
+// that leaves every spot free, else in the middle, at the far edge or at the near side. With the report open it goes back to the middle (see the stylesheet).
 function placeTicket(spot, card = $("result")) {
   const at = spot && onScreen(spot.x, spot.y);
   card.dataset.side = "";
@@ -612,7 +619,8 @@ function placeTicket(spot, card = $("result")) {
   const [sx, sy] = at, edge = onScreen(spot.x + 5, spot.y), r = (edge ? Math.hypot(edge[0] - sx, edge[1] - sy) : 0) + 14, { width: w, height: h } = card.getBoundingClientRect(), m = 16;
   const free = (x, y) => [spot, ...spot.others].every(o => { const p = onScreen(o.x, o.y); return !p || p[0] + r < x || p[0] - r > x + w || p[1] + r < y || p[1] - r > y + h; });
   const cx = (innerWidth - w) / 2, cy = (innerHeight - h) / 2;
-  const spots = [sx < innerWidth / 2 ? ["right", innerWidth - w - m, cy] : ["left", m, cy], ["", cx, cy], sy < innerHeight / 2 ? ["bottom", cx, innerHeight - h - m] : ["top", cx, room().t + m]];
+  const right = ["right", innerWidth - w - m, cy], left = ["left", m, cy], [far, near] = sx < innerWidth / 2 ? [right, left] : [left, right];
+  const spots = [far, ["", cx, cy], sy < innerHeight / 2 ? ["bottom", cx, innerHeight - h - m] : ["top", cx, room().t + m], near];
   card.dataset.side = (spots.find(([, x, y]) => free(x, y)) || spots[1])[0];
 }
 
@@ -671,6 +679,9 @@ $("lastUse").onclick = () => {
   const button = $("lastUse");
   button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") !== "true" ? "true" : "false");
 };
+// The evening again from shortly before that moment. It starts slowly whatever pace the player uses, because Auto and Fast
+// rush through it. About half of the crowd at a dangerous spot arrives in these 90 seconds, 18 minutes on the evening clock.
+const LEAD_UP = 90;
 $("leadup").onclick = () => {
   const event = game.ev, spot = look, mark = game.failMark;
   const cam = { cx: view.cx, cy: view.cy, zoom: view.zoom, yaw: view.yaw, tilt: view.tilt };
@@ -680,7 +691,8 @@ $("leadup").onclick = () => {
   view.cx = spot.x; view.cy = spot.y;
   view.zoom = Math.max(view.zoom, 12 / view.S0);
   applyCamera();
-  seekTo(spot.t - 30);
+  setSpeed("slow", false);
+  seekTo(spot.t - LEAD_UP);
 };
 // Return to the original event whether the replay finishes or the player stops it.
 function restoreAfterReplay() {

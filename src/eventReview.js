@@ -15,26 +15,17 @@ function designLesson(ev) {
     const peak = ev.routes.map(r => r.quayPeak).filter(Boolean).sort((a, b) => b.waiting - a.waiting)[0];
     if (peak) return L(`At the busiest landing ${heads(peak.waiting)} people lined up. Up to ${heads(peak.files * FERRY.rows)} could board each trip.`);
   }
-  if (id === "het-knelpunt" && exits > 1) {
-    return L("You gave the stage another way out. Splitting the crowd can take pressure off a shared path just as widening it can.", "Het podium kreeg een extra uitgang. Het publiek opsplitsen kan een gedeeld pad net zo goed ontlasten als verbreden.");
-  }
   if (id === "eerste-avond" && net.extra.eten > (net.free.extra.eten || 0) && ev.adj.get("eten")?.length > 1) {
-    return L("More counters kept the queue at Fries stand short, so walkers got past it. A side path for the queue works too: then the queue stands out of the way.", "Met extra balies bleef de rij bij de frietkraam kort. Op een eigen zijpad houdt de rij ook de doorgang vrij.");
+    return L("The extra counter kept the queue at Fries stand short, and the other people had room to pass it. A bigger crowd needs more of both.");
   }
   if (id === "oude-straat" && edges.filter(e => !e.given && spansX(e, 76)).length > 1) {
     return L("Both crowds got a route around the houses. One route for the largest crowd is enough here, and it costs half.");
-  }
-  if (id === "de-bui" && net.toilets.filter(t => t.kind === "shelter").length > 2 && exits < 4) {
-    return L("Some of your tents shared an opening in the fence. That saves € 1,500 per opening. An opening for each tent gets the crowd under cover a little sooner.", "Enkele tenten deelden een opening in het hek. Dat bespaart € 1.500 per opening. Een eigen opening per tent brengt het publiek iets sneller onder dak.");
   }
   if (id === "de-rij" && !net.pens.some(q => q.place === "eten") && ev.adj.get("eten")?.some(o => edgeLength(net, o.e) > 15)) {
     return L("The queue stood on its own long side path and never reached the walkway. A queue pen does the same on a short side path.", "De rij paste op een lang zijpad en bleef van de looproute af. Met een slingerhek kan dat ook op een kort zijpad.");
   }
   if (id === "twee-kanten-op" && !edges.some(e => e.divided) && edges.filter(e => e.oneway).length > 1) {
     return L("Two one-way paths kept there and back apart for less money. A divider on one wide path costs more and scores a little higher.", "Twee eenrichtingspaden hielden de stromen voor minder geld uit elkaar. Een scheiding op één breed pad kost meer en scoort iets hoger.");
-  }
-  if (id === "de-sluiproute" && edges.some(e => e.given && e.oneway && Math.abs(mid(e)[1] - 45) < 3 && mid(e)[0] > 60 && mid(e)[0] < 100)) {
-    return L("One-way on the shortcut kept it open for one crowd, and the other crowd took the outer paths. Closing the shortcut costs nothing and works about as well.", "De korte route was voor één groep. De andere liep buitenom. De korte route sluiten kost niets en werkt bijna even goed.");
   }
   if (id === "eerste-hulp" && ev.adj.get("tram")?.length > 1) {
     return L("A second path to South tram kept the two crowds apart until the stop. Widening the shared approach does the same for a little less money.", "Een tweede pad naar South tram hield beide groepen uit elkaar tot bij de halte. Het gedeelde stuk verbreden kan iets goedkoper.");
@@ -75,12 +66,15 @@ function designLesson(ev) {
     }
   }
   if (id === "twee-podia") {
-    const signed = edges.filter(e => e.sign);
-    if (signed.length && signed.every(e => mid(e)[0] > 80)) {
-      return L("Putting the sign on the east leg split both changeovers without pulling fans leaving West stage for North entrance onto a detour.", "Het bord op de oostelijke tak verdeelde beide wissels zonder de groep van West stage naar North entrance te laten omlopen.");
+    const alley = edges.filter(e => e.given === "alley");
+    if (!alley.length) {
+      return L("You closed the alley. Everyone walked a little further and hardly anyone had to wait. A sign costs less, but it leaves part of the crowd in the alley.");
     }
-    if (!signed.length) {
-      return L("You balanced both stages without a sign. A sign on the longer route can also draw part of the crowd away from the narrow footpath.", "Beide podia bleven in evenwicht zonder bord. Een bord op de langere route kan het smalle voetpad ook ontlasten.");
+    if (alley.some(e => e.oneway)) {
+      return L("The alley was open in one direction only, so the other crowd had to walk around. Closing it saves money: the longer way then needs no extra opening in the field.");
+    }
+    if (edges.some(e => e.sign)) {
+      return L("The sign tempted enough people away from the alley, for little money. Closing the alley moves everyone. That costs more and leaves room for a bigger crowd.");
     }
   }
   if (id === "de-onderdoorgang") {
@@ -378,6 +372,7 @@ function waveName(ev, flow) {
 }
 
 function queueAdvice(place, left) {
+  if (findItYourself()) return L("The counters could not keep up.");
   if (place.kind === "toilet") {
     if (unconnectedFacilities().some(t => !t.kind)) {
       return L("Connect the unused toilet block so visitors can walk there and back.", "Sluit het ongebruikte toiletblok aan zodat bezoekers erheen en terug kunnen.");

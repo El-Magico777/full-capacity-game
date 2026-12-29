@@ -4,7 +4,7 @@
 const WEEKS = [
   {"site":"de-pendel","rates":[65,210],"budget":38000,"story":"The last ferry is boarding. More than three times as many people are leaving the festival as arriving. Get both crowds across the water.","goal":8550},
   {"site":"het-fort","rates":[178.5,147,136.5,73.5,73.5,94.5,220.5,126,126],"budget":18000,"story":"The fort has one gate. Campers come for lunch as fans arrive for the show. You can move the picnic area.","goal":48100,"shares":[0.474,0.102,0.424]},
-  {"site":"de-sluiproute","rates":[145,110],"budget":1800,"story":"The rink and the market close together. Skaters need the trams. Shoppers need the buses. Money is tight.","goal":6600},
+  {"site":"twee-podia","rates":[120,60,200,240,60,130],"budget":9500,"story":"Two headliners share one evening. The bigger crowd comes back for the finale. The alley across the lake is as narrow as ever.","goal":20950,"shares":[0.4,0.203,0.397]},
   {"site":"de-huldiging","rates":[75.6,37.8,229.5,243,94.5,94.5,337.5,114.75,87.75],"budget":34000,"story":"The team brings home the cup. Old Square holds only 1,000 people. Fans in the park arrive late.","goal":32150,"shares":[0.338,0.312,0.35]},
   {"site":"de-brug","rates":[231,147,147,21,168,241.5,68.25],"budget":41500,"story":"The stage is across the river. Campers heading for lunch cross the path of fans from the west.","goal":28600,"shares":[0.532,0.088,0.38]},
   {"site":"een-tent","rates":[16,46,60,180],"budget":8000,"story":"Soul draws three times the crowd of Folk. When the storm arrives, both audiences need shelter fast.","goal":1950},
@@ -15,7 +15,7 @@ const WEEKS = [
   {"site":"de-pendel","rates":[270,155],"budget":40000,"story":"Two ferries dock at once. Over 1,800 people are heading to the festival. More than a thousand are waiting to go home.","goal":9950},
   {"site":"stadsloop","rates":[93,90,103,25,7,7,30,40,107,94,83],"budget":58500,"story":"More runners than spectators need the train. The runners have to collect their bags first.","goal":1070},
   {"site":"de-brug","rates":[205,142,104,75,120,165,85],"budget":30300,"story":"More campers skip lunch and head straight to the stage. There is less money for crossings.","goal":27700,"shares":[0.581,0.072,0.347]},
-  {"site":"de-sluiproute","rates":[90,170],"budget":4750,"story":"The winter sale ends as the rink closes. Almost twice as many people want the buses as the trams.","goal":6300},
+  {"site":"eerste-avond","rates":[90,95,45,300],"budget":15700,"story":"A cold evening makes people hungry. More of them want fries than on First evening. The show starts at the same time.","goal":15350,"shares":[0.633,0.367]},
   {"site":"de-oversteek","rates":[148.05,53.55,47.25,33.6,60.9,60.9,40.95,74.55,33.6,40.95,33.6,205.8,73.5,32.55,308.7,134.4,114.45,58.8,53.55],"budget":7900,"story":"The last act draws fans across the water. After the show most of them head back to the station.","goal":44700,"shares":[0.413,0.182,0.405]},
   {"site":"het-fort","rates":[150,88,83,60,55,90,190,75,76],"budget":26000,"story":"Fewer campers are coming for lunch. You can move the picnic area. The rush home still goes through one gate.","goal":32300,"shares":[0.409,0.212,0.379]},
   {"site":"een-tent","rates":[47,50,184,194],"budget":8300,"story":"Both shows sell out. The rain starts as they finish. Almost 400 people need cover.","goal":2950},

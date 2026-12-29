@@ -580,7 +580,7 @@ function wallName(t, w, height) {
   }
 }
 
-const panels = ["side", "bside", "pcard", "cam", "useKey", "keys", "v3bar", "result", "look", "top", "tools", "tray", "hud", "mapHeat", "heatKey", "controlsHelp", "lastUse"].map($);
+const panels = ["side", "bside", "pcard", "cam", "useKey", "keys", "v3bar", "result", "look", "top", "facts", "tools", "launch", "hud", "stop", "views", "controlsHelp", "lastUse"].map($);
 // Cache the last measured size per pool slot. Dynamic text, e.g. queue lengths, cannot grow the cache.
 let fontVersion = 0;
 document.fonts.ready.then(() => fontVersion++);
