@@ -64,8 +64,7 @@ function renderTitle() {
   $("tgo").onclick = () => openTerrain(next);
 }
 
-// The Sites screen: every site at once over the whole screen, by group in four columns, with the next one to play
-// standing out.
+// The Sites screen groups sites by chapter and highlights the next one to play.
 const SITE_COLUMNS = CHAPTERS.map(c => [c.title]);
 
 function renderSites() {

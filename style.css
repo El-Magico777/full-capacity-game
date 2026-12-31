@@ -568,8 +568,7 @@ body.challenge #iaside { margin-top: 8px; }
 .btn.quiet { background: transparent; }
 
 /* How to play uses the same frame, heading and close button as the Sites screen. */
-/* All sites at once over the whole screen, by group in four columns, with the next one to play standing out. The
-   festival stays behind it, dark and blurred, so the list reads calmly. */
+/* The festival stays behind the list of sites, dark and blurred. */
 :is(#sites, #how) { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; padding: clamp(24px, 4vh, 56px) clamp(32px, 4vw, 72px) 24px;
   color: var(--text); background: linear-gradient(100deg, rgba(9,16,14,.96), rgba(9,16,14,.9) 50%, rgba(9,16,14,.84)); backdrop-filter: blur(14px); }
 :is(#sites, #how)[hidden] { display: none; }
@@ -613,11 +612,16 @@ body:has(:is(#sites, #how):not([hidden])) #title { visibility: hidden; }
 #how .note { margin: 12px 0 0; max-width: 44ch; font-size: clamp(13px, .88vw, 15.5px); line-height: 1.5; color: var(--dim); }
 @media (max-width: 1100px) { #hround { grid-template-columns: 1fr; } #hcols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { #how .ring circle + circle { animation: none; stroke-dashoffset: 30; } }
-#slist { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 clamp(28px, 3vw, 56px); align-content: start; }
-#sites .col { display: grid; gap: 26px; align-content: start; }
+#slist { --site-space: clamp(2px, 5vh - 38px, 11px); flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px clamp(28px, 3vw, 56px); align-content: start; }
+#sites .col { display: grid; row-gap: inherit; align-content: start; }
+/* The first two chapters together have as many sites as the third. Keep their headings and counts separate. */
+@media (min-width: 1100px) and (min-height: 500px) {
+  #slist { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: max-content 1fr; grid-auto-flow: column; }
+  #sites .col:nth-child(n+3) { grid-row: span 2; }
+}
 :is(#sites, #how, #mylist) h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font: 800 15px/1 "Big Shoulders Display", var(--display); letter-spacing: .14em; text-transform: uppercase; color: #f2b84b; }
 #sites h3 small { font: inherit; letter-spacing: .06em; color: var(--dim); }
-#sites .site { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: clamp(9px, 1.5vh, 16px) 10px clamp(9px, 1.5vh, 16px) 8px;
+#sites .site { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding-block: calc(var(--site-space) + 9px); padding-inline: 8px 10px;
   border-top: 1px solid rgba(243,236,217,.1); color: var(--text); text-align: left; font-variant-numeric: tabular-nums; transition: background .12s; }
 #sites .site > * { display: block; }
 #sites .n { grid-row: span 2; font: 900 26px/1 "Big Shoulders Display", var(--display); color: var(--soft); }
@@ -638,13 +642,20 @@ body:has(:is(#sites, #how):not([hidden])) #title { visibility: hidden; }
 #sites .site.next .st { font: 800 15px/1 "Big Shoulders Display", var(--display); letter-spacing: .1em; text-transform: uppercase; }
 #sites .site.locked { opacity: .3; cursor: default; }
 #sites .site:not(.locked):is(:hover, :focus-visible) { outline: none; background: rgba(243,236,217,.08); }
-/* a passed site's saved designs: a quiet line of links under its lesson */
-#sites .site:has(+ .recs) { padding-top: clamp(6px, .9vh, 14px); padding-bottom: 3px; }
-#sites .recs { display: flex; flex-wrap: wrap; gap: 0 6px; padding: 0 0 clamp(6px, 1vh, 12px) 56px; font-size: 11px; line-height: 16px; color: var(--dim); }
+/* Use the 9px above and below each lesson for the 16px record links and their 2px gap. */
+#sites .site:has(+ .recs) { padding-block: var(--site-space) 2px; }
+#sites .recs { display: flex; flex-wrap: wrap; gap: 0 6px; padding: 0 0 var(--site-space) 56px; font-size: 11px; line-height: 16px; color: var(--dim); }
 #sites .recs button { padding: 0; font-size: 11px; font-weight: 600; color: var(--soft); text-underline-offset: 3px; }
 #sites .recs b { margin-left: 2px; color: var(--made); }
 #sites .recs button + button::before { content: "·"; display: inline-block; padding-right: 6px; color: var(--dim); }
 #sites .recs button:is(:hover, :focus-visible) { color: #fff; outline: none; text-decoration: underline; }
+@media (min-width: 700px) and (min-height: 500px) and (max-height: 800px) {
+  #sites { padding-block: 16px; }
+  #sites header { margin-bottom: 12px; }
+  #sites h2 { font-size: 56px; }
+  #slist { row-gap: 16px; }
+  #sites h3 { margin-bottom: 6px; }
+}
 
 #result { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--paper); border-radius: 16px; box-shadow: var(--lift); overflow: auto; overscroll-behavior: contain; }
 #result:has(#report[open]) { width: min(520px, calc(100vw - 24px)); }
@@ -1616,7 +1627,7 @@ body.wide-hud {
   #hround { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; }
   #sites .sum i { width: 120px; }
   :is(#sclose, #hclose2) { padding: 8px 0 8px 12px; font-size: 20px; }
-  #slist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-bottom: 24px; }
+  #slist { --site-space: 6px; gap: 24px; padding-bottom: 24px; }
   #sites .site { padding-block: 12px; }
   #sites .recs button { padding: 6px 0; }
   #sites .site[data-build] { display: none; }

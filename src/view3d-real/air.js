@@ -21,13 +21,18 @@ export class AirPass extends Pass {
 uniform float uScale, uLookNight, uLookTime; uniform sampler2D uLookMap; uniform vec4 uLookBox;
 uniform vec4 uShowPos[${SHOWS}]; uniform vec3 uShowColor[${SHOWS}]; uniform int uShowCount;
 void main() {
-  vec3 p = viewAt(vUv), dx = viewAt(vUv + vec2(uTexel.x, 0.0)) - p, dx2 = p - viewAt(vUv - vec2(uTexel.x, 0.0)), dy = viewAt(vUv + vec2(0.0, uTexel.y)) - p, dy2 = p - viewAt(vUv - vec2(0.0, uTexel.y));
+  // Sample the centre of the first depth pixel in each 2x2 block. On a pixel boundary
+  // rounding can make two neighbours read the same depth and tilt the normal across a whole row.
+  vec2 center = (gl_FragCoord.xy * 2.0 - 0.5) * uTexel;
+  vec3 p = viewAt(center);
+  vec3 dx = viewAt(center + vec2(uTexel.x, 0.0)) - p, dx2 = p - viewAt(center - vec2(uTexel.x, 0.0));
+  vec3 dy = viewAt(center + vec2(0.0, uTexel.y)) - p, dy2 = p - viewAt(center - vec2(0.0, uTexel.y));
   vec3 n = normalize(cross(abs(dx.z) < abs(dx2.z) ? dx : dx2, abs(dy.z) < abs(dy2.z) ? dy : dy2));
   float noise = dither(gl_FragCoord.xy), shut = 0.0;
   float radius = 1.5, r = clamp(radius * uScale / max(-p.z, 0.1), 2.0 * uTexel.y, 0.09);
   for (int i = 0; i < 14; i++) {
     float a = (float(i) + noise) * 2.39996, k = sqrt((float(i) + 0.5) / 14.0);
-    vec3 q = viewAt(vUv + vec2(cos(a) * uTexel.x / uTexel.y, sin(a)) * k * r) - p;
+    vec3 q = viewAt(center + vec2(cos(a) * uTexel.x / uTexel.y, sin(a)) * k * r) - p;
     float d = length(q) + 1e-4;
     shut += max(0.0, dot(q, n) / d - 0.12) * smoothstep(radius * 2.2, radius * 0.4, d);
   }
@@ -66,7 +71,12 @@ void main() {
   gl_FragColor = vec4(c.rgb * mix(a.a, 1.0, smoothstep(0.7, 2.5, l)) + a.rgb, c.a);
 }` }));
   }
-  setSize(w, h) { this.half.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.common.uTexel.value.set(1 / w, 1 / h); }
+  setSize(w, h) {
+    // At fractional display scales WebGL drops the fractional part of the depth texture size.
+    w = Math.floor(w); h = Math.floor(h);
+    this.half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.common.uTexel.value.set(1 / w, 1 / h);
+  }
   render(renderer, write, read) {
     this.common.tDepth.value = read.depthTexture;
     this.common.uUnproject.value.copy(this.camera.projectionMatrixInverse); this.common.uWorld.value.copy(this.camera.matrixWorld);
