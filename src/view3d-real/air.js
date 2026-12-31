@@ -46,7 +46,9 @@ void main() {
     // each show lights the haze round its stage: the light of a point source along the whole way, in closed form
     for (int i = 0; i < uShowCount; i++) {
       vec3 s = uShowPos[i].xyz - eye; float b = dot(s, dir), h = sqrt(max(4.0, dot(s, s) - b * b));
-      glow += uShowColor[i] * (atan((far - b) / h) + atan(b / h)) / h * 0.0003;
+      // Confine the haze to the rig. A light behind the crowd should not wash out the whole field.
+      float mist = 1.0 - smoothstep(4.0, 22.0, length(s - dir * clamp(b, 0.0, far)));
+      if (mist > 0.0) glow += uShowColor[i] * (atan((far - b) / h) + atan(b / h)) / h * (0.00016 * mist);
     }
   }
   gl_FragColor = vec4(glow, open);

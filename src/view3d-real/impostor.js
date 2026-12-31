@@ -4,6 +4,7 @@
 import * as THREE from "../../vendor/three.module.min.js";
 import { fetchOk } from "../view3d/glb.js";
 import { TURN, picture } from "./files.js";
+import { REFLECTION_REACH } from "./reflection.js";
 
 function atlas(name, when, srgb) {
   const t = picture(new THREE.Texture(), `assets/real/${name}.webp`, when);
@@ -106,7 +107,10 @@ export function peopleMaterial() {
     Object.assign(sh.uniforms, peopleMaps, { uNear: NEAR.people });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uNear;" + PEOPLE_HEAD + FADE)
       .replace("#include <beginnormal_vertex>", `vec3 spot = personAt(position), objectNormal = vBasisF;
-  vFade = fadeAt(uNear, iA.xyz + vec3(0.0, ${PEOPLE.mid}, 0.0)); if (vFade <= 0.0) spot = iA.xyz;`)
+  // Only the reflection camera is below the water. Use the sprites all the way up to it, even at model distance.
+  vec3 center = iA.xyz + vec3(0.0, ${PEOPLE.mid}, 0.0);
+  vFade = cameraPosition.y < 0.0 ? 1.0 - smoothstep(45.0, ${REFLECTION_REACH}.0, distance(cameraPosition, center)) : fadeAt(uNear, center);
+  if (vFade <= 0.0) spot = iA.xyz;`)
       .replace("#include <begin_vertex>", "vec3 transformed = spot, lookSpot = vec3(iA.x, iA.y + vHigh, iA.z);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vSeed, vHigh;" + SPRITE + DRESS)
       .replace("#include <map_fragment>", `

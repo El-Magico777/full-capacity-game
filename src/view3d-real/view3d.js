@@ -1029,8 +1029,9 @@ function precipitation(rain, dt) {
   const snow = terrain.winter && !rain;
   drops.visible = !!(rain || snow);
   if (!drops.visible) return;
-  drops.material.opacity = snow ? 0.8 : 0.5;
-  const r = Math.max(30, Math.min(120, cam.dist)), cx = cam.target.x, cz = cam.target.z;
+  drops.material.opacity = snow ? 0.8 : 0.2 + 0.2 * Math.min(1, cam.dist / 180);
+  // Cover the edges of the overview as well, even on the largest sites.
+  const r = Math.max(30, cam.dist), cx = cam.target.x, cz = cam.target.z;
   for (let i = 0; i < DROPS; i++) {
     const o = i * 6;
     let y = dropPos[o + 1] - dt * (snow ? 1.4 + (i % 7) * 0.18 : 18);
@@ -1039,7 +1040,9 @@ function precipitation(rain, dt) {
       y = dropPos[o + 1] < 0 ? Math.random() * 40 : 10 + Math.random() * 30;
       dropPos[o] = cx + (Math.random() * 2 - 1) * r; dropPos[o + 2] = cz + (Math.random() * 2 - 1) * r;
     }
-    dropPos[o + 1] = y; dropPos[o + 3] = dropPos[o] - (snow ? 0.06 : 0.15); dropPos[o + 4] = y + (snow ? 0.16 : 0.9); dropPos[o + 5] = dropPos[o + 2];
+    const streak = snow ? 0.16 : 0.5 + 0.08 * (i % 7);
+    dropPos[o + 1] = y; dropPos[o + 3] = dropPos[o] - (snow ? 0.06 : streak / 6);
+    dropPos[o + 4] = y + streak; dropPos[o + 5] = dropPos[o + 2];
   }
   drops.geometry.attributes.position.needsUpdate = true;
 }
@@ -1274,6 +1277,7 @@ function lay(d) {
   if (laid) laid.network.root.visible = false;
   laid = d; d.network.root.visible = true;
   ({ net, site, bridges } = d);
+  look.setWater(base.water);
   look.setLights([...base.lights, ...d.network.lights]); look.setGround([...base.marks, ...d.network.marks]);
   props = [...base.marks, ...d.network.marks].filter(m => m[7] && !m[8] && !m[9] && !m[10]);
   look.setScreens(d.network.screens).forEach((wall, i) => { d.network.screens[i].wall = wall; });
@@ -1314,7 +1318,7 @@ function visibleWoods(root) {
   }
   const frustum = new THREE.Frustum(), last = new THREE.Matrix4(), current = new THREE.Matrix4();
   return (_renderer, _scene, eye) => {
-    if (!woods.length || last.equals(current.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse))) return;
+    if (!woods.length || !eye.layers.test(woods[0].mesh.layers) || last.equals(current.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse))) return;
     frustum.setFromProjectionMatrix(last.copy(current));
     for (const { mesh, trees } of woods) {
       mesh.count = 0;
@@ -1332,7 +1336,7 @@ function useSite(t, n) {
     raze(attempt); attempt = null;
     terrain = t; grounds++; base = buildGround(t, renderer); scene.add(base.root);
     scene.onBeforeRender = visibleWoods(base.root);
-    look.setSite(W, H, t.scenery); look.setWater(base.water);
+    look.setSite(W, H, t.scenery);
     for (const s of base.stages) {
       const fixed = !!s.p.look || t.id === "protest" || t.id === "stadsloop";
       if (fixed) s.show.color = 0xffc478;

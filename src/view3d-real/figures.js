@@ -3,6 +3,7 @@
 // darken the ground under a crowd and the legs in it; shadows: what the nearest lamp casts behind each of them.
 import * as THREE from "../../vendor/three.module.min.js";
 import { LAMP_GLSL } from "./lamps.js";
+import { REFLECTED_PEOPLE } from "./reflection.js";
 import { QUAD, PEOPLE_HEAD, DRESS, peopleMaterial, peopleMaps, peopleShadow } from "./impostor.js";
 
 const MAX = 120000;
@@ -78,6 +79,7 @@ void main() {
     return b;
   }
   const moving = bucket(material, 1, true), still = bucket(material, 1, true), under = bucket(flatMaterial(0x9fb4c8, 0.35, false), 10);
+  moving.mesh.layers.enable(REFLECTED_PEOPLE);
   const ghost = bucket(flatMaterial(0x9fd0ee, 0.5, true), 2), ghostUnder = bucket(flatMaterial(0x9fd0ee, 0.3, false), 2);
   // Only on a walking line that runs behind solid scenery (the stencil of the lines in view3d.js). Visible visitors have
   // already reserved their pixels; the first hidden body takes the sample back from the line.

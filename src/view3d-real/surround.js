@@ -30,7 +30,7 @@ const crosses = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.
 // and to s.bare the roads and what stands by them, where the trees of the site (site.js) must not stand.
 export function surround(terrain, s, F, water) {
   const R = rng(terrain.id.length * 104729 + 7), { woods = 0.22, fields = 0.4, orchard, crops, bulbs, sights = [] } = terrain.scenery || {}, crop = crops ? crops.map(hex => P.colored(hex)) : CROPS;
-  for (const o of sights) { s.add(at(P.SIGHTS[o.kind](o.x1 - o.x0, o.y1 - o.y0), o.x0, o.y0)); s.bare.push(o); }
+  for (const o of sights) { s.addReflected(at(P.SIGHTS[o.kind](o.x1 - o.x0, o.y1 - o.y0), o.x0, o.y0)); s.bare.push(o); }
   // what must stay open outside: the water with a quay street along it, and the railways
   const open = water.filter(w => w.kind === "rect").map(w => ({ x0: w.x0 - 9, y0: w.y0 - 9, x1: w.x1 + 9, y1: w.y1 + 9 }));
   // railways run on past the edge too, as a yard or on their embankment

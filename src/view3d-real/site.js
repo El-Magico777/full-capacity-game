@@ -10,6 +10,7 @@ import * as THREE from "../../vendor/three.module.min.js";
 import * as P from "./props.js";
 import { buildFerry } from "../view3d/ferry.js";
 import { skin } from "./ground.js";
+import { reflect, packReflection, REFLECTED, WATER_LEVEL } from "./reflection.js";
 import { surround, waterOn, wallsOn } from "./surround.js";
 
 import { DECK, RAMP, deckHeight, stairFlight } from "../view3d/deck.js";
@@ -83,7 +84,7 @@ function place(obj, x, z, dx = 1, dz = 0, y = 0) {
 
 // A part of the site under construction: objects, and flat ground as triangles in the plane y per material, uv in
 // metres. finish() merges it into part.root, one mesh per material.
-function part() {
+function part(water = []) {
   const root = new THREE.Group(), flats = new Map(), lights = [], marks = [];
   const flat = mat => { let out = flats.get(mat); if (!out) flats.set(mat, out = []); return out; };
   // a triangle faces up whatever order its corners come in
@@ -94,8 +95,12 @@ function part() {
   };
   const quad = (mat, y, a, b, c, d) => tri(mat, y, [a, c, b, a, d, c]);
   const s = {
-    root, lights, marks, tri, quad,
+    root, lights, marks, tri, quad, water,
     add: (...objs) => root.add(...objs),
+    addReflected(...objs) {
+      if (water.length) objs.forEach(reflect);
+      root.add(...objs);
+    },
     rect: (mat, y, r) => quad(mat, y, [r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]),
     strip(mat, y, ax, ay, bx, by, w, shift = 0) {
       const l = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / l, uy = (by - ay) / l, nx = -uy * w / 2, ny = ux * w / 2, sx = -uy * shift, sy = ux * shift;
@@ -172,7 +177,7 @@ function polderBanks(s, F, water) {
 // the overview, and the unbuildable footprint still reads as one block.
 function canalCourt(s, w, seed) {
   const width = w.x1 - w.x0, depth = w.y1 - w.y0, garden = 8.5;
-  s.add(place(P.cityBlock(width, depth - garden, 3.6, seed), w.x0, w.y0 + garden));
+  s.addReflected(place(P.cityBlock(width, depth - garden, 3.6, seed), w.x0, w.y0 + garden));
   const stone = P.M.wall, hedge = P.colored(0x486136);
   s.add(P.box(stone, w.x0, 0, w.y0, w.x1, 1.1, w.y0 + 0.3));
   for (const x of [w.x0, w.x1 - 0.3]) s.add(P.box(stone, x, 0, w.y0, x + 0.3, 1.1, w.y0 + garden));
@@ -190,8 +195,8 @@ function canalCourt(s, w, seed) {
 // works: the crew's kit that stands on the site where nothing is built ([make, x, z, radius, dx, dz]).
 // A winter terrain has snow on its squares and roofs.
 export function buildGround(terrain, renderer) {
-  const F = materials(renderer), s = part(), live = [], city = terrain.ground === "city", beach = terrain.ground === "beach", harbour = terrain.ground === "harbour", winter = terrain.winter, scenery = terrain.scenery || {};
-  Object.assign(s, { stages: [], train: null, labels: [], signs: new Map(), covers: [], pitches: [], trees: [], bare: [], water: waterOn(terrain) });
+  const F = materials(renderer), s = part(waterOn(terrain)), live = [], city = terrain.ground === "city", beach = terrain.ground === "beach", harbour = terrain.ground === "harbour", winter = terrain.winter, scenery = terrain.scenery || {};
+  Object.assign(s, { stages: [], train: null, labels: [], signs: new Map(), covers: [], pitches: [], trees: [], bare: [] });
   const add = s.add;
   {
     // far out under the haze, so the ground meets the sky without an edge
@@ -217,9 +222,9 @@ export function buildGround(terrain, renderer) {
       else if (!(beach && w.y0 <= 0 && !vertical)) s.rect(bank, 0.02, vertical ? { x0: w.x0 - 1.5, y0: w.y0, x1: w.x1 + 1.5, y1: w.y1 } : { x0: w.x0, y0: w.y0 - 1.5, x1: w.x1, y1: w.y1 + 1.5 });
       if (terrain.id === "twee-kanten-op") {
         const west = w === water[0], split = west ? w.x1 - 3 : w.x0 + 3;
-        s.rect(F.damWater, 0.05, west ? { ...w, x0: split } : { ...w, x1: split });
-        s.rect(F.water, 0.05, west ? { ...w, x1: split } : { ...w, x0: split });
-      } else s.rect(F.water, 0.05, w);
+        s.rect(F.damWater, WATER_LEVEL, west ? { ...w, x0: split } : { ...w, x1: split });
+        s.rect(F.water, WATER_LEVEL, west ? { ...w, x1: split } : { ...w, x0: split });
+      } else s.rect(F.water, WATER_LEVEL, w);
       if (beach && vertical) {
         // Vary the wet margin inside the creek without narrowing the buildable beach.
         const random = rng(762);
@@ -252,7 +257,7 @@ export function buildGround(terrain, renderer) {
       }
     } else {
       s.ellipse(bank, 0.02, w.x, w.y, w.rx + 1.5, w.ry + 1.5);
-      s.ellipse(F.water, 0.05, w.x, w.y, w.rx, w.ry);
+      s.ellipse(F.water, WATER_LEVEL, w.x, w.y, w.rx, w.ry);
       // Broken clumps just inside the waterline leave the entire buildable bank free.
       if (!city && !beach && Math.min(w.rx, w.ry) > 3) {
         const random = rng(Math.round(w.x * 17 + w.y * 41));
@@ -279,8 +284,8 @@ export function buildGround(terrain, renderer) {
     const center = east.y0 + 2.25, mill = east.x0 + 34, grass = rng(721);
     s.ellipse(F.island, 0.06, mill, center, 4.9, 2.2, 20);
     s.ellipse(F.bank, 0.07, mill, center, 4.4, 2.05, 20);
-    add(place(P.windpump(), mill, center, 1, 0.1),
-      place(P.reeds(grass), mill + 3.9, center + 1), place(P.reeds(grass), mill - 3.5, center + 1.3));
+    s.addReflected(place(P.windpump(), mill, center, 1, 0.1));
+    add(place(P.reeds(grass), mill + 3.9, center + 1), place(P.reeds(grass), mill - 3.5, center + 1.3));
     for (const w of water) for (const side of [-1, 1]) {
       const start = Math.max(0, w.x0) + 7, end = Math.min(W, w.x1) - 7;
       for (let x = start + grass() * 8; x < end; x += 8 + grass() * 14) {
@@ -340,7 +345,7 @@ export function buildGround(terrain, renderer) {
     const made = w.look ? P.landmark(w.look, bw, bd, h, W / 2 - (w.x0 + w.x1) / 2, H / 2 - (w.y0 + w.y1) / 2)
       : harbour ? P.containers(bw, bd, 1, Math.round(w.x0 + w.y0))
       : city && Math.min(bw, bd) >= 4 ? P.cityBlock(bw, bd, h, Math.round(w.x0 * 3 + w.y0 * 7)) : P.shed(bw, bd, h, Math.round(w.x0 + w.y0));
-    add(place(made, w.x0, w.y0));
+    s.addReflected(place(made, w.x0, w.y0));
     // At night, reveal the warm stone fronts and cool towers on the island
     // without adding halos to the pedestrian routes.
     if (terrain.id === "grachtengordel" && w.look) {
@@ -592,7 +597,7 @@ export function buildGround(terrain, renderer) {
     else if (d.kind === "lawn") s.rect(winter ? F.snow : F.meadow, 0.012, d);   // a park in a paved city
     else if (d.kind === "fountain") {
       const w = terrain.water.find(w => w.x === d.x && w.y === d.y);
-      add(place(P.fountain(Math.min(w.rx, w.ry) * 0.45), d.x, d.y));
+      s.addReflected(place(P.fountain(Math.min(w.rx, w.ry) * 0.45), d.x, d.y));
       s.ellipse(F.foam, 0.055, d.x, d.y, 5.2, 5.2, 28);
       // a paved walk round the pond, and shrubs along it where nothing is built
       s.ellipse(F.paving, 0.016, d.x, d.y, w.rx + 5.5, w.ry + 5.5);
@@ -804,7 +809,7 @@ export function buildGround(terrain, renderer) {
 // toilet block, the doors and their colours when free), labels, bridges, and screens: every big screen with the stage it
 // shows and where its wall stands, for the light it gives (setScreens in look.js).
 export function buildNetwork(terrain, net, ground, renderer) {
-  const F = materials(renderer), s = part(), trees = [], gates = [], clear = [];   // clear: [x, y, r] where no tree stands
+  const F = materials(renderer), s = part(ground.water), trees = [], gates = [], clear = [];   // clear: [x, y, r] where no tree stands
   const beach = terrain.ground === "beach";
   const city = terrain.ground === "city" || terrain.ground === "harbour";   // both are paved
   const path = beach ? F.boardwalk : city ? F.walk : F.path, pathEdge = beach ? F.timberEdge : city ? F.walkEdge : F.pathEdge;
@@ -894,7 +899,9 @@ export function buildNetwork(terrain, net, ground, renderer) {
   for (const e of net.edges.values()) {
     const [a, b] = edgeEnds(net, e), w = KINDS[e.kind].w, l = dist(a.x, a.y, b.x, b.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
     if (e.kind === "ferry") {
-      s.ferries.push(buildFerry(s, net, e, P.M.model, bake));
+      const boat = buildFerry({ add: s.addReflected }, net, e, P.M.model, bake);
+      reflect(boat.hull);
+      s.ferries.push(boat);
       continue;
     }
     if (e.kind === "service") {
@@ -945,11 +952,17 @@ export function buildNetwork(terrain, net, ground, renderer) {
     // another path or a plaza; festoon lights strung between neighbouring lamps and bins by every third lamp
     if (!lift) {
       const t0 = a.plaza ? plazaR(a) + 1 : 4, gap = 9, side = (t, o) => [a.x + ux * t - uy * o, a.y + uy * t + ux * o];
-      let k = 0, run = 0;
-      const string = t => { if (run > 1) add(place(P.festoon(run - 1, gap), ...side(t - (run - 1) * gap, hw + 0.7), ux, uy)); run = 0; };
+      let k = 0, run = 0, waterside = false;
+      const string = t => {
+        if (run > 1) (waterside ? s.addReflected : add)(place(P.festoon(run - 1, gap), ...side(t - (run - 1) * gap, hw + 0.7), ux, uy));
+        run = 0; waterside = false;
+      };
       for (let t = t0; t < l - (b.plaza ? plazaR(b) : 0); t += gap, k++) {
-        if (onPath(...side(t, hw + 0.7), 0.6, e)) { string(t - gap); continue; }
-        add(place(P.lampPost(hw + 0.7), ...side(t, hw + 0.7), ux, uy));
+        const [x, z] = side(t, hw + 0.7);
+        if (onPath(x, z, 0.6, e)) { string(t - gap); continue; }
+        const byWater = inWater(ground, x, z, 10);
+        (byWater ? s.addReflected : add)(place(P.lampPost(hw + 0.7), x, z, ux, uy));
+        waterside ||= byWater;
         if (k % 3 === 1 && !onPath(...side(t + 1.3, hw + 0.9), 0.8, e)) add(place(P.bins(), ...side(t + 1.3, hw + 0.9), ux, uy));
         run++;
         if (t + gap >= l - (b.plaza ? plazaR(b) : 0)) string(t);
@@ -1009,6 +1022,7 @@ export function buildNetwork(terrain, net, ground, renderer) {
   }
 
   function bridge(a, b, w, l, stairs) {
+    const add = s.addReflected;
     const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, nx = -uy * w / 2, ny = ux * w / 2, steps = Math.ceil(l), pos = [];
     const at = k => { const t = k / steps; return [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, deckHeight(t, l) + 0.05]; };
     for (let k = 0; k < steps; k++) {
@@ -1170,9 +1184,10 @@ function bake(root, lights, marks) {
     if (!o.isMesh) return;
     if (o.isInstancedMesh || o.userData.dynamic) { keep.push(o); return; }
     if (o.castShadow && !o.material.transparent) footprint(o, marks);
-    const key = o.material.uuid + (o.castShadow ? "+" : "") + o.layers.mask + (o.userData.shared ? o.geometry.uuid : "");
+    const layers = o.layers.mask & ~(1 << REFLECTED);
+    const key = o.material.uuid + (o.castShadow ? "+" : "") + layers + (o.userData.shared ? o.geometry.uuid : "");
     const into = o.userData.shared ? copies : groups;
-    if (!into.has(key)) into.set(key, { material: o.material, shadow: o.castShadow, layers: o.layers.mask, parts: [] });
+    if (!into.has(key)) into.set(key, { material: o.material, shadow: o.castShadow, layers, parts: [] });
     into.get(key).parts.push(o);
   });
   // a few copies, or many of a small shape, cost less merged with the rest of their material than drawn apart
@@ -1187,14 +1202,18 @@ function bake(root, lights, marks) {
   if (wood.length) root.add(...P.forest(wood, false));
   for (const { material, shadow, layers, parts } of copies.values()) {
     const m = new THREE.InstancedMesh(parts[0].geometry, material, parts.length);
-    parts.forEach((o, i) => m.setMatrixAt(i, o.matrixWorld));
     m.castShadow = shadow; m.receiveShadow = parts[0].receiveShadow; m.userData.shared = true; m.frustumCulled = false; m.layers.mask = layers;
+    packReflection(m, parts);
+    parts.forEach((o, i) => m.setMatrixAt(i, o.matrixWorld));
     root.add(m);
   }
   // Each part is written straight into the merged arrays, moved to where it stands, its triangles kept indexed: the
   // network is built again after every change while building, so this has to be quick.
   const normals = new THREE.Matrix3();
   for (const { material, shadow, layers, parts } of groups.values()) {
+    const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, material);
+    m.layers.mask = layers;
+    packReflection(m, parts);
     let n = 0, ni = 0;
     for (const { geometry: g } of parts) { n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2), index = new Uint32Array(ni);
@@ -1223,12 +1242,11 @@ function bake(root, lights, marks) {
       at += c;
       if (!o.userData.shared) g.dispose();
     }
-    const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     if (colors) g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     // drawn whole: no bounding sphere to work out after every change
-    const m = new THREE.Mesh(g, material); m.castShadow = shadow; m.receiveShadow = !material.transparent; m.frustumCulled = false; m.layers.mask = layers;
+    m.castShadow = shadow; m.receiveShadow = !material.transparent; m.frustumCulled = false;
     if (material.transparent) m.renderOrder = 1;
     root.add(m);
   }

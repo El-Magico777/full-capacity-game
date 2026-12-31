@@ -43,7 +43,7 @@
 // moon) with its shadow round what the camera looks at, and the sky light. The host keeps the pixel ratio, which
 // figures cast shadows, and the levels of detail. renderer.info counts the whole frame: update() resets it.
 // High quality: a 4096 shadow map, a finer light map, more beams, bloom, a vignette and colour grading, finer
-// ripples, the lamps mirrored in the water and the moon's shadow. Medium: 2048, coarser, no post. Low: also a plainer
+// ripples, reflections on the water and the moon's shadow. Medium: 2048, coarser, no post. Low: also a plainer
 // ground, and at night only the pools of light on the ground (the light map) instead of every lamp and stage light.
 import * as THREE from "../../vendor/three.module.min.js";
 import { EffectComposer } from "../../vendor/addons/postprocessing/EffectComposer.js";
@@ -53,6 +53,7 @@ import { OutputPass } from "../../vendor/addons/postprocessing/OutputPass.js";
 import { createLamps, LAMP_GLSL, SHOWS } from "./lamps.js";
 import { GROUND_GLSL, groundTextures, needsScan } from "./ground.js";
 import { AirPass } from "./air.js";
+import { createReflection } from "./reflection.js";
 import { setLeaves } from "./impostor.js";
 
 // The sky through the evening: t, zenith, horizon, sun colour, sun strength, glow round the sun,
@@ -106,8 +107,15 @@ float lookNoise(vec2 p) {
 }`;
 // Added to every lit material: the light map of the night falls on what stands below the reach of its light,
 // most on what faces up; grass and paths get a large-scale variation so their texture does not repeat.
-const LIT_VERTEX_HEAD = "varying vec3 vLookPos;";
+const LIT_VERTEX_HEAD = `
+varying vec3 vLookPos;
+#ifdef LOOK_WATER
+varying vec3 vWaterClip;
+#endif`;
 const LIT_VERTEX = `
+#ifdef LOOK_WATER
+  vWaterClip = gl_Position.xyw;
+#endif
 #if defined(LOOK_FIGURE) || defined(LOOK_LEAVES)
   vLookPos = lookSpot;
 #else
@@ -147,6 +155,11 @@ vec3 lookMirror(vec3 n, float lamps) {
   if (uLookHigh > 0.5) sky += lookSample(uLookMap, vLookPos.xz + r.xz / max(r.y, 0.15) * 4.0).rgb * (0.3 + 0.7 * f) * lamps;
   return sky;
 }
+#ifdef LOOK_WATER
+uniform sampler2D uReflection;
+uniform bool uReflecting;
+varying vec3 vWaterClip;
+#endif
 #if defined(LOOK_WATER) || defined(LOOK_BANK)
 uniform vec4 uLookWater[16];
 uniform int uLookWaters;
@@ -344,8 +357,17 @@ if (uLookWet > 0.0) {
 #if defined(LOOK_PATH) || defined(LOOK_PAVING)
   vec2 q = vLookPos.xz;
   float hollow = lookNoise(q * 0.23 + 3.1) * 0.75 + lookNoise(q * 1.1) * 0.25;
-  lookPuddle = smoothstep(0.0, 0.04, hollow - 0.9 + 0.36 * uLookWet) * uLookWet;
-  diffuseColor.rgb *= (1.0 - 0.38 * uLookWet) * (1.0 - 0.6 * lookPuddle);
+  lookPuddle = smoothstep(-0.06, 0.1, hollow - 0.9 + 0.36 * uLookWet) * uLookWet;
+  diffuseColor.rgb *= (1.0 - 0.32 * uLookWet) * (1.0 - 0.4 * lookPuddle);
+  // A thin film catches the light before the hollows fill. Standing water hides the grain underneath.
+  float sheen = 0.32 * uLookWet + 0.58 * lookPuddle;
+#ifdef LOOK_PATH
+  lookRough = mix(lookRough, 0.18, sheen);
+  lookGN = normalize(mix(lookGN, vec3(0.0, 1.0, 0.0), lookPuddle));
+#elif defined(LOOK_SKIN)
+  lookSkinRough = mix(lookSkinRough, 0.18, sheen);
+  lookSkinN = normalize(mix(lookSkinN, vec3(0.0, 1.0, 0.0), lookPuddle));
+#endif
 #elif defined(LOOK_SAND)
   diffuseColor.rgb *= 1.0 - 0.3 * uLookWet;
 #else
@@ -475,7 +497,7 @@ const LIT_NORMAL = `
 #elif defined(LOOK_SKIN)
   normal = normalize((viewMatrix * vec4(lookSkinN, 0.0)).xyz);
 #endif`;
-// What the water mirrors: the sky by a Fresnel blend, and at night the lamps round it.
+// What the water mirrors: the sky, the nearby structures and at night the lamps round it.
 const LIT_OUT = `
 #ifdef LOOK_WATER
 {
@@ -483,8 +505,20 @@ const LIT_OUT = `
   float f = 0.02 + 0.98 * pow(1.0 - max(dot(lookN, v), 0.0), 5.0);
   // Reflect a broader band of sky on wave faces, even from the overhead camera.
   float sky = smoothstep(-0.11, 0.14, dot(lookN.xz, v.xz));
-  outgoingLight = outgoingLight * (1.0 - f) + lookMirror(lookN, 2.0)
+  outgoingLight = outgoingLight * (1.0 - f) + lookMirror(lookN, 0.95)
     + mix(uLookZenith, uLookHorizon, sky) * (0.025 + 0.095 * sky * sky);
+  if (uReflecting) {
+    vec2 uv = vWaterClip.xy / vWaterClip.z * vec2(0.5, -0.5) + 0.5;
+    vec3 slope = mat3(viewMatrix) * vec3(lookN.x, 0.0, lookN.z);
+    // Close up the waves break up the image into short streaks. Scale that distortion down with distance.
+    float ripple = min(1.0, 38.0 / vWaterClip.z);
+    uv += vec2(slope.x, slope.z - slope.y) * vec2(0.055, 0.235) * ripple;
+    vec4 reflected = texture2D(uReflection, uv);
+    vec2 edge = min(uv, 1.0 - uv);
+    float amount = (0.6 - 0.5 * v.y + 0.25 * f) * smoothstep(0.0, 0.02, min(edge.x, edge.y));
+    // The clear texels are transparent black, so filtering already weights the reflected colour by coverage.
+    outgoingLight = outgoingLight * (1.0 - amount * reflected.a) + amount * reflected.rgb * vec3(0.36, 0.48, 0.58) * (0.7 + 0.5 * sky);
+  }
 }
 #endif
 #ifdef LOOK_PANE
@@ -607,14 +641,14 @@ void main() {
 // A beam: an open cone from the light (apex) outwards, brightest along its axis and near the light,
 // fading out towards its rim, its end and where it reaches the ground.
 const BEAM_VERTEX = `
-varying float vAlong, vHeight;
-varying vec3 vNormal, vView;
+varying float vAlong;
+varying vec3 vNormal, vView, vBeamPos;
 varying vec3 vColor;
 void main() {
   vAlong = -position.y;
   vColor = instanceColor;
   vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
-  vHeight = world.y;
+  vBeamPos = world.xyz;
   vec4 mv = viewMatrix * world;
   // the cone is stretched along its axis: its normals take the inverse of that stretch
   mat3 m = mat3(instanceMatrix);
@@ -623,14 +657,19 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const BEAM_FRAGMENT = `
-varying float vAlong, vHeight;
-varying vec3 vNormal, vView;
+${NOISE}
+uniform float uLookTime;
+varying float vAlong;
+varying vec3 vNormal, vView, vBeamPos;
 varying vec3 vColor;
 void main() {
   float edge = abs(dot(normalize(vNormal), normalize(vView)));
   edge = smoothstep(0.05, 1.0, edge);
-  float fade = pow(clamp(1.0 - vAlong, 0.0, 1.0), 1.8) * smoothstep(0.0, 0.08, vAlong) * smoothstep(0.0, 3.0, vHeight);
-  gl_FragColor = vec4(vColor * edge * edge * edge * fade, 1.0);
+  float fade = pow(clamp(1.0 - vAlong, 0.0, 1.0), 1.45) * smoothstep(0.0, 0.06, vAlong) * smoothstep(0.0, 3.0, vBeamPos.y);
+  // The lights sweep through the same drifting haze. Keep it above head height.
+  vec2 p = vBeamPos.xz + vBeamPos.y * vec2(0.37, 0.52) - uLookTime * vec2(0.53, 0.21);
+  float haze = 0.55 + lookNoise(p * 0.44) + 0.34 * lookNoise(p * 1.2 + uLookTime * 0.13);
+  gl_FragColor = vec4(vColor * edge * edge * fade * haze, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -656,18 +695,18 @@ void main() {
 }`;
 // On the way out to the screen, in the output pass (a pass of its own would cost a full-screen copy): the vignette
 // darkens the corners, and the grade tints the picture after tone mapping. Always a little less colour, as in a
-// photograph, and the shadows a little warm; uGrade.x: the golden hour, warm gold over all; uGrade.y: the night, cool
-// blue in the shadows and warm amber in the light.
+// photograph. The three weights control the golden hour, cool shadows with warm light at night, and overcast daylight.
 const GRADE = `
 {
   vec3 c = gl_FragColor.rgb;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), light = smoothstep(0.03, 0.35, l);
   // the night: neutral, faintly cool shadows and warm light; a little grain, as on film
-  c = mix(vec3(l), c, 0.94);
+  c = mix(vec3(l), c, 0.98);
   c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.86), uGrade.x * (0.4 + 0.6 * light));
-  c *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.05), vec3(1.05, 1.0, 0.92), light), uGrade.y);
+  c *= mix(vec3(1.0), mix(vec3(0.88, 0.98, 1.12), vec3(1.04, 1.0, 0.94), light), uGrade.y);
+  c *= mix(vec3(1.0), vec3(0.86, 0.96, 1.08), uGrade.z);
   float grain = fract(sin(dot(gl_FragCoord.xy + uGrain * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  c += c * grain * 0.09 + grain * 0.0015;
+  c += c * grain * 0.045 + grain * 0.001;
   gl_FragColor.rgb = max(c, 0.0);
 }
 // color space`;
@@ -695,10 +734,10 @@ function graded(output, siteHalf) {
   output.uniforms.uSiteHalf = siteHalf;
   output.uniforms.uGround = { value: new THREE.Matrix3() };
   output.uniforms.uPixel = { value: new THREE.Vector2() };
-  output.uniforms.uGrade = { value: new THREE.Vector2() };
+  output.uniforms.uGrade = { value: new THREE.Vector3() };
   output.uniforms.uGrain = { value: 0 };
   output.material.fragmentShader = output.material.fragmentShader
-    .replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse;\nuniform vec2 uGrade, uSiteHalf, uPixel;\nuniform float uGrain;\nuniform mat3 uGround;")
+    .replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse;\nuniform vec3 uGrade; uniform vec2 uSiteHalf, uPixel;\nuniform float uGrain;\nuniform mat3 uGround;")
     .replace("gl_FragColor = texture2D( tDiffuse, vUv );", FOCUS)
     .replace("// color space", GRADE);
   return output;
@@ -755,6 +794,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     uLookZenith: skyUniforms.uZenith, uLookHorizon: skyUniforms.uHorizon, uLookTime: { value: 0 }, uLookHigh: { value: 1 },
     uLookWater: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLookWaters: { value: 0 }, uLookWet: { value: 0 }, uLookGrass: { value: new THREE.Vector4() }, uLookPatch: { value: new THREE.Vector4() }, uLookRows: { value: 0 } };
 
+  const reflection = createReflection(renderer, scene, sun, hemi, litUniforms);
   const lamps = createLamps(renderer, litUniforms);
   const showLight = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uShows: litUniforms.uShows, uShowCount: litUniforms.uShowCount }, vertexShader: SHOW_VERTEX, fragmentShader: SHOW_FRAGMENT,
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }));
@@ -763,7 +803,8 @@ export function createLook(renderer, scene, camera, quality = "high") {
   Object.assign(litUniforms, { uGroundColor, uGroundNormal });
   let shadowsDue = false, densityMap = null, density = null;
   const lights = [], stages = [], glows = [];
-  const beams = instanced(new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0), additive(BEAM_VERTEX, BEAM_FRAGMENT, { side: THREE.DoubleSide }), 256);
+  const beamMaterial = additive(BEAM_VERTEX, BEAM_FRAGMENT, { side: THREE.DoubleSide, uniforms: { uLookTime: litUniforms.uLookTime } });
+  const beams = instanced(new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0), beamMaterial, 256);
   const halos = instanced(new THREE.PlaneGeometry(1, 1), additive(HALO_VERTEX, HALO_FRAGMENT), 4096);
   beams.renderOrder = halos.renderOrder = 10;
   scene.add(beams, halos);
@@ -863,6 +904,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
   function setScreens(list) { walls = list.map(s => ({ on: 0, shown: 0, ...s, wash: new THREE.Color(s.color).lerp(new THREE.Color(0xe4e9ff), 0.6) })); return walls; }
   function setGround(list) { marks = list; groundDrawn = false; }
   function setWater(list) {
+    reflection.setWater(list);
     const u = litUniforms.uLookWater.value;
     list.slice(0, 16).forEach((w, i) => w.kind === "rect" ? u[i].set(w.x0, w.y0, w.x1, w.y1) : u[i].set(w.x, w.y, -w.rx, w.ry));
     litUniforms.uLookWaters.value = Math.min(16, list.length);
@@ -944,6 +986,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
   function setQuality(q) {
     if (!!Q?.plain !== !!QUALITY[q].plain) for (const m of patched) m.needsUpdate = true;   // other shaders
     quality = q; Q = QUALITY[q]; litUniforms.uLookHigh.value = Q.post ? 1 : 0;
+    litUniforms.uReflecting.value = false;
     sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null;
     makeLightMap();
     if (Q.post) makeComposer();
@@ -980,9 +1023,10 @@ export function createLook(renderer, scene, camera, quality = "high") {
     camera.getWorldDirection(ray);
     const p = camera.position, reach = ray.y < -0.02 ? Math.min(-p.y / ray.y, E * 2) : 60;
     focus.copy(p).addScaledVector(ray, reach);
-    // the haze starts behind what the camera looks at and swallows the ground long before it ends
-    const near = Math.max(120, p.distanceTo(focus) * 1.1) * (1 - 0.48 * wet);
-    scene.fog.near = near; scene.fog.far = Math.min(1700, near + Math.max(380, near * 1.15)) * (1 - 0.4 * wet);
+    // Rain shortens the view beyond the crowd. Keep the focus clear even from a high overview.
+    const near = Math.max(120 * (1 - 0.48 * wet), reach * (1.1 - 0.23 * wet));
+    scene.fog.near = near;
+    scene.fog.far = Math.min(1700, near + Math.max(380, near * 1.15) * (1 - 0.4 * wet));
     // the moon's shadow covers the whole site, so it is drawn once
     let half = Math.max(35, p.distanceTo(focus) * 2.5), fx = cx, fz = cz, hw = W / 2, hd = D / 2;
     if (half < Math.max(hw, hd) && !look.staticShadow) { const step = half / 8; fx = Math.round(focus.x / step) * step; fz = Math.round(focus.z / step) * step; hw = hd = half; }
@@ -993,7 +1037,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     sun.target.position.set(fx, 0, fz); sun.position.copy(sun.target.position).addScaledVector(lightDir, E * 1.5); sun.target.updateMatrixWorld();
     Object.assign(sun.shadow.camera, { left: -hw, right: hw, top: hd, bottom: -hd, near: 1, far: E * 3.5 });
     sun.shadow.camera.updateProjectionMatrix();
-    renderer.shadowMap.needsUpdate = true;
+    return true;
   }
   // the nth spot of light in mesh: radius r round (x, z), or an ellipse r by r2 with its long side along (ax, az)
   function spot(mesh, n, x, z, r, color, k, r2 = r, ax = 1, az = 0) {
@@ -1067,7 +1111,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
         }
         const length = i % 2 === 0 ? dir.length() : s.height * 5;
         dir.normalize();
-        const radius = length * (i % 2 === 0 ? 0.045 : 0.03);
+        const radius = length * (i % 2 === 0 ? 0.058 : 0.038);
         if (nb >= beams.instanceMatrix.count) break;   // a builder site with very many stages
         beams.setMatrixAt(nb, m4.compose(from, q4.setFromUnitVectors(down, dir), scale.set(radius, length, radius)));
         beams.setColorAt(nb++, col.copy(color).multiplyScalar(0.3 * k * (i % 2 === 0 ? 1 : 0.7)));
@@ -1125,8 +1169,10 @@ export function createLook(renderer, scene, camera, quality = "high") {
       const lit = pools.count > 0 || showLight.visible;
       if (lit || mapLit) { drawMap(lightMap, lightScene, lit); mapLit = lit; }
     }
-    // after the maps: the first render after it asks for the shadow draws it, whatever scene that render is of
-    fitShadow();
+    const redraw = fitShadow();
+    if (Q.post) reflection.draw(camera);
+    // Only the main view should update the shadow map. The mirror sees just a subset of the casters.
+    if (redraw) renderer.shadowMap.needsUpdate = true;
   }
   function drawMap(target, map, any) {
     const clear = renderer.getClearColor(col).getHex(), alpha = renderer.getClearAlpha();
@@ -1186,7 +1232,7 @@ export function createLook(renderer, scene, camera, quality = "high") {
     // no bloom at dusk, while building: it would cost a lot for a faint glow; it comes up as the evening goes on
     bloom.strength = (0.12 + night * 0.3) * smooth(DUSK, DUSK + 0.05, t);
     bloom.enabled = bloom.strength > 0.005;
-    output.uniforms.uGrade.value.set(smooth(0.06, 0.18, t) * (1 - smooth(0.3, 0.4, t)) * (1 - wet), smooth(0.3, 0.5, t));
+    output.uniforms.uGrade.value.set(smooth(0.06, 0.18, t) * (1 - smooth(0.3, 0.4, t)) * (1 - wet), smooth(0.3, 0.5, t), wet * (1 - night));
     output.uniforms.uPixel.value.set(camera.isPerspectiveCamera ? 1 / size.x : 0, 1 / size.y);
     // At ground level y = 0. Invert the part mapping (x, z, 1) to clip (x, y, w).
     const a = m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
