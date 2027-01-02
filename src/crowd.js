@@ -1143,7 +1143,8 @@ function stallSpot(ev, place) {
 // point itself, so people leaving and people arriving do not all aim at the same spot.
 function setOff(ev, p, fromId) {
   if (p.r >= 0 && ev.stalls.has(p.dest)) chooseFood(ev, p, fromId);
-  else if (p.r >= 0 && ev.screens.has(p.dest)) chooseShow(ev, p, fromId);
+  // before the show it waits for (terrain.screens.from, in minutes) a screen is dark
+  else if (p.r >= 0 && ev.screens.has(p.dest) && ev.t >= (ev.terrain.screens?.from || 0) * 60) chooseShow(ev, p, fromId);
   p.signed = ""; p.signSteps = null;
   const [best, cost] = wayOut(ev, p, fromId);
   p.state = "walk"; p.node = ""; p.edge = null; p.ring = null; p.next = best;

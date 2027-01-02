@@ -147,14 +147,14 @@ const liveStages = t => t.places.filter(p => p.kind === "stage" && !p.pitch), li
 const TOOLSETS = (() => {
   const learned = new Set();
   return TERRAINS.map(t => {
-    const { tools, rain, lends = [] } = t;
-    // a tool for something this terrain does not have stays in the shed: a shelter without rain, a stall without a food court,
-    // a big screen without a limited field. Sites opt in to stair bridges and ferries.
-    const idle = tool => ((tool === "stairs" || tool === "ferry") && !tools.includes(tool)) || (tool === "shelter" && !rain) || (tool === "stall" && !foodCourts(t).length) || (tool === "screen" && !limitedStage(t));
+    const { tools, lends = [] } = t, states = SITE_TOOLS[t.id];
+    // The table says it for the tools that matter on some sites only. Of the others, a stall stays in the shed without a
+    // food court, and sites opt in to stair bridges.
+    const idle = tool => (tool === "stairs" && !tools.includes(tool)) || (tool === "stall" && !foodCourts(t).length);
     const added = tools.filter(tool => !learned.has(tool));
     for (const tool of added) learned.add(tool);
     const order = TOOL_GROUPS.flatMap(g => g[1]), always = tool => tool === "erase" || tool === "move";
-    return { available: order.filter(tool => (learned.has(tool) && !idle(tool)) || lends.includes(tool) || always(tool)), added };
+    return { available: order.filter(tool => always(tool) || (states[tool] ? states[tool] !== "later" && states[tool] !== "none" : (learned.has(tool) && !idle(tool)) || lends.includes(tool))), added };
   });
 })();
 // A custom site brings its own toolset (site.js), with the shelter tent when it has rain.
@@ -209,11 +209,12 @@ const medalRank = id => MEDALS.findIndex(m => m.id === id);
 const scaleText = s => Math.round(s * 100) + "%";
 const fmtPerVisitor = v => "€ " + v.toFixed(2).replace(".", L(".", ","));
 const designCost = (net = game.net) => Math.round(networkCost(net));
-// Unique incoming visitors (departing from entrance gates), matching siteCrowd in site.js.
+// Unique incoming visitors (departing from entrance gates), matching siteCrowd in site.js. Who goes from an entrance to the
+// toilets and back came in with another flow.
 function plannedSimVisitors(t, scale = 1) {
   const gates = new Set(t.places.filter(p => p.kind === "gate").map(p => p.id));
   let sum = 0;
-  for (const f of t.flows) if (gates.has(f.from)) sum += Math.floor(f.rate * scale * (f.t1 - f.t0) + 1e-8);
+  for (const f of t.flows) if (gates.has(f.from) && f.to !== "@toilet") sum += Math.floor(f.rate * scale * (f.t1 - f.t0) + 1e-8);
   return sum;
 }
 function plannedSimLegs(t, scale = 1) {
@@ -238,11 +239,16 @@ function clampCrowdScale(t, scale) {
   return tested || allowed.includes(scale) ? scale : allowed.reduce((best, s) => Math.abs(s - scale) < Math.abs(best - scale) ? s : best, 1);
 }
 const givenCache = new WeakMap();
+// Campaign-only facilities and their paths are outside both the weekly puzzles and the upgrade allowance.
+function baseGiven(t) {
+  const extra = t.given?.findIndex(g => g.campaign) ?? -1;
+  return extra < 0 ? t.given : t.given.slice(0, extra);
+}
 function givenValue(t) {
   if (!t || !t.given?.length) return 0;
   if (givenCache.has(t)) return givenCache.get(t);
   const oldW = W, oldH = H;
-  const net = newNetwork(t);
+  const net = newNetwork({ ...t, given: baseGiven(t) });
   W = oldW; H = oldH;
   let sum = 0;
   for (const e of net.edges.values()) sum += edgeLength(net, e) * KINDS[e.kind].price;

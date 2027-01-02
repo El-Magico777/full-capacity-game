@@ -256,6 +256,7 @@ function renderPanels() {
   // on a small screen the card covers the map: it folds itself once everything is connected
   if (game.mode === "build" && open.size !== game.openCount && !open.size && !docked()) $("routes").open = false;
   game.openCount = open.size;
+  if (game.mode === "build" && needsNow() !== needsShown) renderCards();
   renderPhases(open);
   routeFocus();
   // Group waves on the same route.

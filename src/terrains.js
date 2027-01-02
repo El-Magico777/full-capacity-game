@@ -16,6 +16,8 @@ const LOCALE = L("en-US", "nl-NL");
 // Every terrain is 160 × 90 metres. A place's (x, y) is where paths connect to it.
 // Flows are people per minute of evening, from minute t0 to t1. The evening lasts EVENING_MINUTES.
 // A flow to "@toilet" goes to the nearest toilet block and back; a short rush can say when it is with `note`.
+// A flow with `campaign` is no part of the weekly puzzles, which set their crowds by position (weeklyTerrain in
+// challenge.js). It stands last in flows. The same goes for a given block with `campaign` and the paths after it.
 // A flow can have a target: at least `minimum` visitors (shown as `people`) must arrive by minute `at`, or the event fails.
 // Places can have a service: a gate with `scan` seconds per visitor at `lanes` scan points, food with `serve`
 // seconds per customer at `counters` counters. A checkIn gate scans at the end of a route, on the public side.
@@ -52,9 +54,9 @@ const campaignSites = [
     goal: 15700,
     par: { cost: 11721, calm: 4.5 },
     tools: ["narrow", "wide", "counter"],
-    // the food stall and the big screen are here from the start; the sites after this one get them when a later site introduces
-    // them, or with a bigger crowd
-    lends: ["stall", "screen"],
+    // the food stall is here from the start, like the big screen (SITE_TOOLS); the sites after this one get them when a later
+    // site introduces them, or with a bigger crowd
+    lends: ["stall"],
     easyStart: {
       note: L("The path is already there."),
       paths: [[[4, 52], [72, 70]], [[72, 70], [127, 42]]],
@@ -144,8 +146,8 @@ const campaignSites = [
     story: L("The bulb fields are in flower. At the break between acts, fans pour across the dam to the picnic area while others head back for the main act. The strip of dry land between the two stretches of water is the only crossing. Build a path that works in both directions."),
     tool: { name: L("One-way and divider", "Eenrichting en scheiding"), text: L("Use Divider on a wide path to separate the two directions. Or lay two paths and use One-way on each. Click again to reverse the arrows.") },
     budget: 8800,
-    goal: 26800,
-    par: { cost: 7800, calm: 2.5 },
+    goal: 26950,
+    par: { cost: 7800, calm: 2.75 },
     tools: ["narrow", "wide", "oneway", "divider"],
     places: [
       { id: "west", kind: "gate", name: L("West entrance", "Ingang west"), x: 4, y: 25, color: "#2f6fdc", label: [10, 18] },
@@ -159,6 +161,8 @@ const campaignSites = [
       { kind: "backstage", x0: 58, y0: -25, x1: 102, y1: -3 },
       { kind: "festoon", points: [[-4, 8], [-4, 20]] }, { kind: "festoon", points: [[-4, 30], [-4, 42]] },
     ],
+    // Share the stage entrance so the first path across the dam still costs no extra opening.
+    given: [{ toilet: [96, 40, true], campaign: true }, [[80, 38], [96, 40]]],
     flows: [
       { from: "west", to: "podium", rate: 80, t0: 0, t1: 4.5 },
       { from: "west", to: "podium", rate: 56, t0: 8.5, t1: 10, note: L("late arrivals") },
@@ -167,6 +171,7 @@ const campaignSites = [
       { from: "podium", to: "eten", rate: 144, t0: 7, t1: 12.5, note: L("at the break") },
       { from: "eten", to: "podium", rate: 144, t0: 7.5, t1: 13.5, note: L("for the main act") },
       { from: "podium", to: "west", rate: 120, t0: 15, t1: 18.75 },
+      { from: "podium", to: "@toilet", rate: 6, t0: 4, t1: 6, campaign: true },
     ],
     shows: [{ name: L("Support act", "Voorprogramma"), t0: 3.5, t1: 7 }, { name: L("Main act", "Hoofdact"), t0: 12.5, t1: 15 }],
   },
@@ -178,20 +183,20 @@ const campaignSites = [
     hints: [
       { text: L("Trace Campsite to Picnic area and West entrance to Stage. Where do the routes cross?"), at: [80, 46] },
       { text: L("Wider paths bring more people to the crossing at once. Join all four paths south of the picnic area. Choose Small plaza and click the junction."), at: [80, 46] },
-      { text: L("A path carries 1,500 people per hour, and over 2,000 leave each entrance. Make the path to Stage wide, and the path from West entrance or Campsite too."), at: [100, 46] },
+      { text: L("A path carries 1,500 people per hour, and over 2,000 leave each entrance. Make the path to Stage wide, and the path from West entrance or Campsite too. Put the toilets beside the path to Stage."), at: [100, 46] },
     ],
     hardHints: [
       { text: L("Trace Campsite to Picnic area and West entrance to Stage. Where do the routes cross?"), at: [80, 46] },
       { text: L("The crossing needs a plaza, however wide the paths are. A small one is enough."), at: [80, 46] },
-      { text: L("Not every path has to be wide. Widen the one to Stage first, then the one from Campsite. The other two can stay narrow."), at: [100, 46] },
+      { text: L("Not every path has to be wide. Widen the one to Stage first, then the one from Campsite. The other two can stay narrow. So can a short path to the toilets."), at: [100, 46] },
     ],
     name: L("The plaza", "Het plein"),
-    story: L("A festival weekend on the heath. Campers head north for food as fans from West entrance head east to the stage. Both groups arrive together. Where can their paths cross without holding each other up?"),
+    story: L("A festival weekend on the heath. Campers head north for food as fans from West entrance head east to the stage. Both groups arrive together. Where can their paths cross without holding each other up? During the show some fans look for a toilet."),
     tool: { name: L("Plaza", "Plein"), text: L("Join the paths first. Then choose Plaza and click the junction. Everyone walks around the centre in the same direction.") },
-    budget: 20500,
+    budget: 23400,
     // by hand, not 93% of the hint design: between a small plaza with only the path to Stage wide and one with a second wide path
     goal: 33400,
-    par: { cost: 14800, calm: 5 },
+    par: { cost: 17600, calm: 5.25 },
     tools: ["narrow", "wide", "oneway", "smallplaza", "plaza", "largeplaza"],
     places: [
       { id: "west", kind: "gate", name: L("West entrance", "Ingang west"), x: 4, y: 46, color: "#2f6fdc", label: [10, 39] },
@@ -217,6 +222,7 @@ const campaignSites = [
       { from: "camping", to: "eten", rate: 205, t0: 0, t1: 7 },
       { from: "podium", to: "west", rate: 170, t0: 11, t1: 19.5 },
       { from: "eten", to: "camping", rate: 193, t0: 12, t1: 19.5 },
+      { from: "podium", to: "@toilet", rate: 8, t0: 6, t1: 10, campaign: true },
     ],
     shows: [{ name: L("Main act", "Hoofdact"), t0: 5, t1: 11 }],
   },
@@ -369,15 +375,15 @@ const campaignSites = [
     hints: [
       { text: L("Trace the route from Campsite to Picnic area. Where does it cross the way to the stage?"), at: [34, 45] },
       { text: L("After the last act, 2,950 people per hour head back across the river. A footbridge carries 1,500. Give a wide bridge wide paths at both ends."), at: [98, 45] },
-      { text: L("Take campers over the main path on a bridge or under it in a tunnel. Connect both ends of that crossing to the main path with short side paths."), at: [34, 45] },
+      { text: L("Take campers over the main path on a bridge or under it in a tunnel. Connect both ends of that crossing to the main path with short side paths. Put the toilets on the same bank as the stage."), at: [34, 45] },
     ],
     name: L("The river", "De rivier"),
-    story: L("The stage is across the river. Campers heading south for food also have to cross the main stream of fans from West entrance. Where do you need a crossing on dry land?"),
+    story: L("The stage is across the river. Campers heading south for food also have to cross the main stream of fans from West entrance. Some fans need a toilet during the main act. Where do you need a crossing on dry land?"),
     tool: { name: L("Footbridge and tunnel", "Loopbrug en tunnel"), text: L("Drag a bridge between two banks or across another path. A wide bridge carries twice as many people. A tunnel can pass under buildings. A stair bridge costs less. Keep a second route open for people who need to avoid steps.") },
-    budget: 36200,
+    budget: 39100,
     // by hand, not 93% of the hint design: between a large plaza on the crossing and a bridge or tunnel over it
-    goal: 29500,
-    par: { cost: 31200, calm: 2.75 },
+    goal: 29950,
+    par: { cost: 34100, calm: 3 },
     tools: ["narrow", "wide", "oneway", "smallplaza", "plaza", "largeplaza", "bridge", "widebridge", "tunnel", "stairs"],
     places: [
       { id: "west", kind: "gate", name: L("West entrance", "Ingang west"), x: 4, y: 45, color: "#2f6fdc", label: [10, 38] },
@@ -400,6 +406,7 @@ const campaignSites = [
       { from: "eten", to: "podium", rate: 160, t0: 8.5, t1: 9.75 },
       { from: "podium", to: "west", rate: 230, t0: 15, t1: 19.5 },
       { from: "podium", to: "camping", rate: 65, t0: 15, t1: 19.5 },
+      { from: "podium", to: "@toilet", rate: 6, t0: 11, t1: 14, campaign: true },
     ],
     shows: [{ name: L("Support act", "Voorprogramma"), t0: 5, t1: 8.5 }, { name: L("Main act", "Hoofdact"), t0: 9.75, t1: 15 }],
   },
@@ -539,7 +546,7 @@ const campaignSites = [
       { text: L("At the south junction the two returning crowds merge. Widen the short stretch from the junction to the tram, or give one side its own path to the stop."), at: [80, 81] },
     ],
     budget: 3500,
-    goal: 25500,
+    goal: 25600,
     par: { cost: 3300, calm: 5.5 },
     tools: ["narrow", "wide", "ehbo", "service"],
     places: [
@@ -566,6 +573,8 @@ const campaignSites = [
       [[35, 42], [47, 45]],
       { tool: "wide" }, [[35, 22], [35, 7]], [[123, 22], [123, 7]],
       { tool: "narrow" }, [[80, 76], [80, 87]], [[47, 45], [78, 48]],
+      // on the quay side of the gate, and from East Quay itself: joined halfway it would cut the street to the gate in two
+      { toilet: [112, 7], campaign: true }, { tool: "narrow" }, [[112, 7], [123, 7]],
     ],
     // The later return flows each fit a path but compete for the last stretch to the tram.
     flows: [
@@ -575,6 +584,7 @@ const campaignSites = [
       { from: "east", to: "southeast", rate: 280, t0: 9.25, t1: 12 },
       { from: "southwest", to: "tram", rate: 140, t0: 13, t1: 17 },
       { from: "southeast", to: "tram", rate: 140, t0: 13, t1: 17 },
+      { from: "southeast", to: "@toilet", rate: 6, t0: 9, t1: 12, campaign: true },
     ],
     shows: [{ name: L("Quay parade"), t0: 4, t1: 13, color: "#8b5cf6" }, { name: L("Tram rush"), t0: 13, t1: 17, color: "#247b74" }],
   },
@@ -594,7 +604,7 @@ const campaignSites = [
     ],
     budget: 25000,
     wholeGoal: true,   // or bridgesOnly and tunnelsOnly win a bigger crowd (goalGrowth in ui-core.js)
-    goal: 2050,
+    goal: 2180,
     par: { cost: 14900, calm: 2.5 },
     tools: ["narrow", "wide", "bridge", "ferry"],
     places: [
@@ -612,9 +622,11 @@ const campaignSites = [
       { x0: 296, x1: 316, y0: 17, y1: 36 }, { x0: 289, x1: 314, y0: 149, y1: 162 },
     ],
     decor: [
-      { kind: "festoon", points: [[286, 130], [299, 130], [314, 130]] },
+      { kind: "festoon", points: [[286, 130], [299, 130], [308, 130]] },
       { kind: "festoon", points: [[4, 130], [18, 130], [32, 130]] },
     ],
+    // close to Boat show and away from the water: a path towards the quay would be a free start for the way to a landing
+    given: [{ toilet: [315, 123, true], campaign: true }, { tool: "narrow" }, [[315, 123], [315, 115]]],
     // Compare each trip with the time visitors have for it. A long walk across
     // the harbour costs time even if a bridge has room for everyone.
     flows: [
@@ -626,6 +638,7 @@ const campaignSites = [
       { from: "tram", to: "yard", rate: 6, t0: 5, t1: 8.5, within: 140 },
       { from: "tram", to: "market", rate: 14, t0: 2, t1: 4, within: 36 },
       { from: "market", to: "tram", rate: 14, t0: 6, t1: 8, within: 36 },
+      { from: "show", to: "@toilet", rate: 3, t0: 3, t1: 8, campaign: true },
     ],
     shows: [{ name: L("Open docks"), t0: 0, t1: 5 }, { name: L("Return trips"), t0: 5, t1: 9 }],
   },
@@ -648,8 +661,8 @@ const campaignSites = [
     story: L("West stage opens the evening. Then its crowd moves to East stage, and later back again for the finale. An old alley crosses the lake on a dam. There is no room to widen it. The picnic area has no path yet."),
     tool: { name: L("Steer the crowd"), text: L("Pick Sign and click a path: some people follow it, even when that way is longer. The paths that are already here are yours to change too. One-way lets people through in one direction. Remove takes a path away.") },
     budget: 8600,
-    goal: 19300,
-    par: { cost: 7500, calm: 4.5 },
+    goal: 19550,
+    par: { cost: 7500, calm: 4.25 },
     tools: ["narrow", "wide", "oneway", "smallplaza", "plaza", "largeplaza", "sign"],
     places: [
       { id: "noord", kind: "gate", name: L("North entrance", "Ingang noord"), x: 27, y: 4, color: "#2f6fdc", label: [16, 9] },
@@ -677,7 +690,9 @@ const campaignSites = [
       { kind: "festoon", points: [[64, 80], [64, 89]] }, { kind: "festoon", points: [[96, 80], [96, 89]] },
       { kind: "island", x: 70, y: 29, rx: 7, ry: 4 }, { kind: "island", x: 93, y: 59, rx: 5, ry: 3 },
     ],
-    given: [[[27, 4], [40, 34]], { tool: "alley" }, [[44, 45], [116, 45]]],
+    given: [[[27, 4], [40, 34]], { tool: "alley" }, [[44, 45], [116, 45]],
+      // Share the entrance opening so removing the toilet path cannot free one for a detour.
+      { toilet: [25, 29], campaign: true }, { tool: "narrow" }, [[25, 29], [40, 34]]],
     flows: [
       { from: "noord", to: "links", rate: 115, t0: 0, t1: 7 },
       { from: "links", to: "eten", rate: 30, t0: 6, t1: 9 },
@@ -685,6 +700,7 @@ const campaignSites = [
       { from: "rechts", to: "links", rate: 150, t0: 12, t1: 14.2 },
       { from: "eten", to: "links", rate: 40, t0: 12, t1: 13.5 },
       { from: "links", to: "noord", rate: 125, t0: 16, t1: 19.5 },
+      { from: "links", to: "@toilet", rate: 6, t0: 3, t1: 6, campaign: true },
     ],
     shows: [{ name: L("Opening · West stage"), t0: 1, t1: 8, color: "#8b5cf6" }, { name: L("East stage"), t0: 9.25, t1: 12, color: "#e0457b" }, { name: L("Finale · West stage"), t0: 13.25, t1: 16, color: "#8b5cf6" }],
   },
@@ -707,7 +723,7 @@ const campaignSites = [
       { text: L("Meter visitors towards Station at 1,500 per hour, about ten metres before the underpass."), at: [140, 45] },
     ],
     budget: 11600,
-    goal: 16950,
+    goal: 17050,
     par: { cost: 5200, calm: 5.25 },
     tools: ["wide", "boulevard", "dose"],
     places: [
@@ -725,10 +741,13 @@ const campaignSites = [
     ],
     // the railway embankment: the underpass is 3.4 m wide, so only a narrow path fits
     walls: [{ x0: 156, y0: 0, x1: 166, y1: 43.3, name: L("Railway embankment", "Spoordijk"), look: "embankment" }, { x0: 156, y0: 46.7, x1: 166, y1: 90, look: "embankment" }],
-    given: [{ tool: "wide" }, [[44, 4], [44, 18]], { tool: "narrow" }, [[70, 45], [150, 45]], { tool: "narrow" }, [[150, 45], [172, 45]], { tool: "wide" }, [[172, 45], [192, 45]]],
+    given: [{ tool: "wide" }, [[44, 4], [44, 18]], { tool: "narrow" }, [[70, 45], [150, 45]], { tool: "narrow" }, [[150, 45], [172, 45]], { tool: "wide" }, [[172, 45], [192, 45]],
+      // the toilets join the field and not the approach: a side path would cut that in two, and a click would widen only half of it
+      { toilet: [60, 80, true], campaign: true }, { tool: "narrow" }, [[60, 80], [60, 72]]],
     flows: [
       { from: "bus", to: "podium", rate: 140, t0: 0, t1: 8 },
       { from: "podium", to: "station", rate: 280, t0: 12, t1: 16 },
+      { from: "podium", to: "@toilet", rate: 8, t0: 8.5, t1: 11, campaign: true },
     ],
     shows: [{ name: L("Concert", "Concert"), t0: 8.5, t1: 12 }],
   },
@@ -737,17 +756,17 @@ const campaignSites = [
     startHour: 13,
     name: L("The homecoming"),
     w: 240, h: 130, ground: "city",
-    story: L("The team brings the cup home. At 15:00 the players show it on the steps of Town hall. Old Square holds 1,000 people. Twice as many want to see it, and most of them come late, through the park."),
+    story: L("The team brings the cup home. At 15:00 the players show it on the steps of Town hall. Old Square holds 1,000 people. Twice as many want to see it, and most of them come late, through the park. Some fans in Fan village need a toilet before the team bus arrives."),
     tool: { name: L("Big screen"), text: L("Place a big screen on open ground and join a path to its field. When the square fills up, people watch there. They leave with the rest of the crowd.") },
     lesson: { title: L("Bring the show to the crowd"), text: L("Wider paths do not make a square any bigger. A screen gives the late crowd a place of its own. Put it on their side of the square, close to the path they take. Then nobody walks past a full field to reach it.") },
     hints: [
       { text: L("Old Square holds 1,000 people. Watch who sets off when the team bus arrives at 14:18. Which side do they come from?"), at: [84, 46] },
       { text: L("Most late fans walk from Fan village to the square. Place a Big screen on the open ground south of their path. Its open side turns to the path by itself. Join its white dot to that path with a short Wide path."), at: [160, 88] },
-      { text: L("Three narrow paths each get a rush of their own. Widen Car park to Fan village first, then Fan village to the junction. Station street fills up on the way home."), at: [173, 78] },
+      { text: L("Three narrow paths each get a rush of their own. Widen Car park to Fan village first, then Fan village to the junction. Station street fills up on the way home. Put the toilets beside Fan village."), at: [173, 78] },
     ],
-    budget: 17700,
-    goal: 24550,
-    par: { cost: 15300, calm: 2.5 },
+    budget: 20600,
+    goal: 24800,
+    par: { cost: 18200, calm: 2.5 },
     tools: ["narrow", "wide", "boulevard", "screen"],
     places: [
       { id: "station", kind: "gate", name: L("Station"), x: 84, y: 126, color: "#2f6fdc", label: [84, 118] },
@@ -787,6 +806,7 @@ const campaignSites = [
       { from: "plein", to: "station", rate: 250, t0: 12, t1: 14.5 },
       { from: "plein", to: "tram", rate: 85, t0: 12, t1: 14.5 },
       { from: "plein", to: "parkeren", rate: 65, t0: 12, t1: 14.5 },
+      { from: "fans", to: "@toilet", rate: 6, t0: 3.5, t1: 5.5, campaign: true },
     ],
     shows: [{ name: L("Team bus"), t0: 6, t1: 9.5, color: "#e8833a" }, { name: L("The cup"), t0: 10, t1: 12, color: "#e0457b" }],
   },
@@ -919,22 +939,22 @@ const campaignSites = [
     name: L("The march", "De mars"),
     w: 320, h: 180, ground: "city",
     startHour: 12,
-    story: L("The march leaves Start Square at 13:24. The northern street is the short way to End Square. The southern street is a detour. At 13:36 a second crowd from Central Station joins the northern street. Everyone heads home afterwards."),
+    story: L("The march leaves Start Square at 13:24. The northern street is the short way to End Square. The southern street is a detour. At 13:36 a second crowd from Central Station joins the northern street. Everyone heads home afterwards. During the speeches some marchers need a toilet."),
     tool: { name: L("Streets for a march", "Straten voor een mars"), text: L("See which streets are wide enough for the march. End a path on the edge of a square to make an opening there.", "Kijk welke straten breed genoeg zijn voor de mars. Eindig een pad op de rand van een plein om daar een opening te maken.") },
     lesson: { title: L("Leave room for the station crowd", "Houd ruimte voor de groep vanaf het station"), text: L("Most marchers take the short northern street, and the station crowd joins them there. Two wide streets are not enough while the southern one is a detour. A sign at the south exit of Start Square sends more of the march that way.", "Veel demonstranten nemen de korte noordelijke straat. Daar komt de groep vanaf het station erbij. De zuidelijke omweg trekt vanzelf weinig mensen. Kijk wat een bord bij Start Square doet.") },
     hints: [
       { text: L("By Town hall, find both through streets to End Square. The southern one is the longer way. Check the routes to see when the crowd from Central Station joins the northern street."), at: [136, 90] },
       { text: L("Lay wide paths through both the northern and the southern street, and give Central Station a wide link to the northern street. Connect each street to its own opening on both squares."), at: [136, 48] },
-      { text: L("Place a sign on the south link leaving Start Square. Without it most marchers take the short northern street. Connect Metro to the southern street and Bus station to the northern street and to End Square."), at: [78, 138] },
+      { text: L("Place a sign on the south link leaving Start Square. Without it most marchers take the short northern street. Connect Metro to the southern street and Bus station to the northern street and to End Square. Put the toilets beside Start Square."), at: [78, 138] },
     ],
     hardHints: [
       { text: L("By Town hall, both through streets need full width once the 13:36 crowd from Central Station joins the march."), at: [136, 90] },
       { text: L("Make both streets, the short links into the squares and the approach from Central Station wide. Put a sign on the south exit of Start Square."), at: [136, 48] },
-      { text: L("Keep the links from Metro and Bus station narrow, including the short turn from Bus station into the northern street."), at: [236, 39] },
+      { text: L("Keep the links from Metro and Bus station narrow, including the short turn from Bus station into the northern street. Join the toilets to an opening that Start Square already has."), at: [236, 39] },
     ],
-    budget: 61000,
-    goal: 58850,
-    par: { cost: 55800, calm: 3.5 },
+    budget: 64100,
+    goal: 59050,
+    par: { cost: 58900, calm: 3.75 },
     tools: ["alley", "narrow", "wide", "boulevard", "bridge", "widebridge", "oneway", "divider", "smallplaza", "plaza", "largeplaza", "sign", "dose", "toilet", "counter", "zigzag"],
     walls: [{x0: 90, y0: 20, x1: 118, y1: 44}, {x0: 122, y0: 20, x1: 150, y1: 44}, {x0: 158, y0: 20, x1: 186, y1: 44}, {x0: 190, y0: 20, x1: 230, y1: 44}, {x0: 90, y0: 52, x1: 118, y1: 84}, {x0: 122, y0: 52, x1: 150, y1: 84}, {x0: 158, y0: 52, x1: 186, y1: 84}, {x0: 190, y0: 52, x1: 230, y1: 84}, {x0: 90, y0: 96, x1: 118, y1: 154}, {x0: 122, y0: 96, x1: 150, y1: 154}, {x0: 158, y0: 96, x1: 186, y1: 154}, {x0: 190, y0: 96, x1: 230, y1: 154}, {x0: 90, y0: 160, x1: 118, y1: 178}, {x0: 122, y0: 160, x1: 150, y1: 178}, {x0: 158, y0: 160, x1: 186, y1: 178}, {x0: 190, y0: 160, x1: 230, y1: 178}, {x0: 122, y0: 84, x1: 150, y1: 96, name: L("Town hall", "Stadhuis"), look: "civic"}],
     places: [
@@ -956,6 +976,7 @@ const campaignSites = [
       { from: "eind", to: "station", rate: 200, t0: 15, t1: 19.5 },
       { from: "eind", to: "metro", rate: 150, t0: 15, t1: 19.5 },
       { from: "eind", to: "bus", rate: 120, t0: 15, t1: 19.5 },
+      { from: "start", to: "@toilet", rate: 6, t0: 3.5, t1: 5.5, campaign: true },
     ],
     shows: [{ name: L("Speeches", "Toespraken"), t0: 3, t1: 7, color: "#e0457b" }, { name: L("March", "Mars"), t0: 7, t1: 13.6, color: "#ff5a3c" }, { name: L("Finale", "Slot"), t0: 13.6, t1: 15, color: "#8b5cf6" }],
   },
@@ -1016,25 +1037,27 @@ const campaignSites = [
     startHour: 19,
     name: L("Closing night"),
     w: 480, h: 270,
-    story: L("The local paths are in place for the last night of the festival. Link the banks. Fans crossing from Hangar meet the Theatre crowd on the way to Main stage."),
-    tool: { name: L("Two crowds, one path"), text: L("Follow the fans leaving Hangar at 20:48. Where can they wait while the Theatre crowd joins the route to Main stage?") },
-    lesson: { title: L("Time the merge", "Laat stromen op tijd samenkomen"), text: L("The Theatre crowd needs space on the east bank just as fans arrive from Hangar. Holding some fans on the west bank spreads the rush over time.", "Op de oostoever heeft het publiek van Theatre ruimte nodig, juist als de fans van Hangar aankomen. Door een deel op de westoever te laten wachten spreid je de piek.") },
+    story: L("Last night of the festival. At 20:48 the fans at Hangar leave for Main stage, just as Theatre empties. The avenue is wide, but the gate in the old town wall is not."),
+    tool: { name: L("The avenue stays"), text: L("The avenue from Hangar to Main stage belongs to the event, so you cannot change it. You can add a metering gate, a sign, a plaza or a side path.") },
+    lesson: { title: L("Hold them or keep them"), text: L("The avenue brings more fans than the opening in the wall can take. A metering gate lets them walk on at a pace the opening can take. A big screen gives some of them a reason to stay.") },
     hints: [
-      { text: L("At 20:48, follow the fans leaving Hangar. Where do they meet the crowd from Theatre? After the last show, check the path south from Main stage."), at: [400, 60] },
-      { text: L("Link the dam with a wide path. Use a footbridge in the south. In the north, run a boulevard from Hangar to a wide footbridge. Put a plaza where the two crowds meet."), at: [241, 66] },
-      { text: L("Divide the path north of Station. Add a plaza at Market, two scanners at Station and one counter at Food northeast."), at: [100, 135] },
+      { text: L("At 20:48, follow the fans leaving Hangar. The avenue is three times as wide as the footbridge through the wall. What happens where it narrows?"), at: [226, 66] },
+      { text: L("Hold the fans, or give some of them a reason to stay. A metering gate on the avenue spreads them over time. A big screen near Hangar shows Main stage from 20:24."), at: [212, 64] },
+      { text: L("Link the dam with a wide path and use a footbridge in the south. Divide the path north of Station. Add a plaza at Market, two scanners at Station and one counter at Food northeast."), at: [100, 135] },
       { text: L("Connect two toilet blocks south of Main stage, two by Beach and one by Forest stage. Keep the path towards Shuttle bus clear for the final rush."), at: [394, 160] },
     ],
     hardHints: [
-      { text: L("A wide footbridge costs more than a regular one. Where could people wait before crossing without blocking the crowd from Theatre?"), at: [241, 66] },
-      { text: L("Use regular footbridges north and south. Keep the dam wide. On the boulevard from Hangar, meter fans heading east at 1,500 per hour, ten metres before the bridge."), at: [215, 63] },
-      { text: L("Divide the path north of Station. Add a plaza at Market, two scanners at Station and one counter at Food northeast."), at: [100, 135] },
-      { text: L("Connect two toilet blocks south of Main stage, two by Beach and one by Forest stage. Leave the eastern junction without a plaza."), at: [400, 60] },
+      { text: L("A metering gate costs less. A big screen makes people wait less and scores more points. Which one have you not tried yet?"), at: [212, 64] },
+      { text: L("With a metering gate: put it on the avenue, ten metres before the footbridge. Let 1,500 people per hour through towards Main stage."), at: [215, 63] },
+      { text: L("With a big screen: put it beside the avenue, between Hangar and the river. Link its field to the avenue with a wide path."), at: [205, 70] },
+      { text: L("Divide the path north of Station. Add a plaza at Market, two scanners at Station and one counter at Food northeast. Two toilet blocks south of Main stage, two by Beach and one by Forest stage are enough."), at: [100, 135] },
     ],
-    budget: 57000,
-    goal: 83950,
-    par: { cost: 50500, calm: 4.75 },
+    budget: 47400,
+    goal: 82450,
+    par: { cost: 40900, calm: 4.75 },
     tools: ["alley", "narrow", "wide", "boulevard", "bridge", "widebridge", "oneway", "divider", "smallplaza", "plaza", "largeplaza", "sign", "dose", "toilet", "counter", "zigzag"],
+    // every big screen here shows Main stage, from 20:24
+    screens: { stage: "hoofd", from: 7 },
     given: [
       { tool: "wide" }, [[4, 135], [50, 135]], [[50, 135], [100, 135]], [[100, 135], [150, 135]], [[150, 135], [228, 135]],
       [[254, 130], [300, 130]], [[300, 130], [400, 135]],
@@ -1056,7 +1079,11 @@ const campaignSites = [
       { tool: "narrow" }, [[330, 140], [330, 131]], [[400, 112], [409, 112]], [[394, 160], [409, 160]],
       [[362, 223], [331, 252]], [[170, 215], [105, 215]],
       { tool: "wide" }, [[256, 66], [400, 60]],
+      { tool: "boulevard" }, [[170, 52], [226, 66]], { tool: "bridge" }, [[226, 66], [256, 66]],
     ],
+    // The event's own route from Hangar to the field of Main stage. A path that carries no more than the gate in the wall
+    // would meter the fans for free, so the player cannot change it (onAvenue in network.js).
+    avenue: [[170, 52], [226, 66], [256, 66], [400, 60], [414, 70]],
     places: [
       { id: "station", kind: "gate", name: L("Station", "Station"), x: 4, y: 135, color: "#2f6fdc", label: [23, 124], scan: 1.5, lanes: 5 },
       { id: "bus", kind: "gate", name: L("Bus station", "Busstation"), x: 4, y: 215, color: "#1d4ed8", label: [26, 266] },
@@ -1079,6 +1106,15 @@ const campaignSites = [
       { id: "noordoost", kind: "food", name: L("Food northeast", "Eten noordoost"), x: 390, y: 40, color: "#e8833a", label: [390, 12], area: { x0: 376, y0: 18, x1: 404, y1: 32 }, serve: 12, counters: 2 },
     ],
     water: [{ kind: "rect", x0: 236, y0: -10, x1: 246, y1: 120 }, { kind: "rect", x0: 236, y0: 140, x1: 246, y1: 280 }, { kind: "ellipse", x: 165, y: 92, rx: 22, ry: 14 }],
+    // The old town wall stands right at the water, with one gate where the avenue lands. The lock house closes the gap at
+    // the dam. The fence keeps Hangar apart from the dam: round Market and past the pond, open only at the path to Station.
+    walls: [
+      { x0: 247, y0: -120, x1: 251, y1: -10, look: "fort" }, // on along the river, off the site
+      { x0: 247, y0: -10, x1: 251, y1: 64.3, name: L("Old town wall"), look: "fort" }, { x0: 247, y0: 67.7, x1: 251, y1: 118, look: "fort" },
+      { x0: 232, y0: 107, x1: 251, y1: 119, name: L("Lock house"), look: "civic" },
+      { x0: 0, y0: 91, x1: 54.2, y1: 93, look: "fence" }, { x0: 61.4, y0: 91, x1: 125, y1: 93, look: "fence" },
+      { x0: 123, y0: 93, x1: 125, y1: 107, look: "fence" }, { x0: 123, y0: 107, x1: 232, y1: 109, look: "fence" },
+    ],
     // each district its own look: a hangar behind the Hangar, a theatre behind the Theatre, a wood behind the Forest
     // stage and a beach round the Beach
     decor: [
@@ -1109,7 +1145,8 @@ const campaignSites = [
       { from: "markt", to: "bos", rate: 35, t0: 2, t1: 10 },
       { from: "oost", to: "hoofd", rate: 53, t0: 2, t1: 12 },
       { from: "noordoost", to: "theater", rate: 35, t0: 2, t1: 10 },
-      { from: "hangar", to: "hoofd", rate: 330, t0: 9, t1: 11.5 },
+      // so many that a side path with plazas cannot hold them as a metering gate does: with fewer it wins on some seeds
+      { from: "hangar", to: "hoofd", rate: 530, t0: 9, t1: 11.5 },
       { from: "theater", to: "hoofd", rate: 158, t0: 10.5, t1: 12 },
       { from: "bos", to: "strand", rate: 88, t0: 10, t1: 12 },
       { from: "strand", to: "hoofd", rate: 70, t0: 11, t1: 13 },
@@ -1238,22 +1275,22 @@ const campaignSites = [
     startHour: 19,
     name: L("The canal ring", "De grachtengordel"),
     w: 280, h: 160, ground: "city",
-    story: L("Two canals split the old town into three strips. Damstraat is the only way through, over two dams. Three stages play tonight. At 20:36 the Quay and the Grand Market swap crowds, straight across the middle island, and at 22:57 the last train leaves.", "Twee grachten delen de binnenstad in drie stroken. De Damstraat is de enige weg erdoorheen, over twee dammen. Vanavond spelen er drie podia. Om 20:36 wisselen de Kade en de Grote Markt van publiek, dwars over het middeneiland, en om 22:57 vertrekt de laatste trein."),
+    story: L("Two canals split the old town into three strips. Damstraat is the only way through, over two dams. Three stages play tonight. At 20:36 the Quay and the Grand Market swap crowds, straight across the middle island. From 21:24 some fans on the Quay need a toilet. At 22:57 the last train leaves.", "Twee grachten delen de binnenstad in drie stroken. De Damstraat is de enige weg erdoorheen, over twee dammen. Vanavond spelen er drie podia. Om 20:36 wisselen de Kade en de Grote Markt van publiek, dwars over het middeneiland. Vanaf 21:24 zoeken sommige fans op de Kade een toilet. Om 22:57 vertrekt de laatste trein."),
     tool: { name: L("Canal crossings and the last train"), text: L("The streets and crossings are in place. You can change them. Watch where routes cross Damstraat. Train passengers must walk all the way from the exit to Station.") },
     lesson: { title: L("Follow the crowd across Damstraat", "Volg het publiek bij Damstraat"), text: L("A new canal bridge can still send people into the same busy junction. Look for ways to cross above Damstraat or enter a field from another side. If the delay starts at Station, compare the cost of another scanner with the cost of a bridge.", "Een extra brug kan nog steeds op hetzelfde drukke kruispunt uitkomen. Bekijk andere toegangen en mogelijkheden om boven Damstraat over te steken. Begint de vertraging bij Station, vergelijk dan de kosten van een scanner met die van een brug.") },
     hints: [
       { text: L("Whoever walks from the Tram to the Quay crosses Damstraat at the west quay, right through the crowd from the Station. Give the tram its own way: a path past the Merchant's house to the north edge of the Quay, with a footbridge over Damstraat. From the south end of that bridge, also run a path to the Station, for whoever goes to the train after the Quay.", "Wie van de Tram naar de Kade loopt, steekt bij de westkade de Damstraat dwars over, midden door het publiek van het Station. Geef de tram een eigen weg: een pad langs het Koopmanshuis naar de noordrand van de Kade, met een loopbrug over de Damstraat heen. Trek vanaf de zuidkant van die brug ook een pad naar het Station, voor wie na afloop van de Kade naar de trein gaat."), at: [30, 80] },
       { text: L("Let the Ferry come straight into Mint Square with a bridge from the east quay. Put a plaza at the west end of the dam, where Damstraat meets the street to the Quay. Give Grand Market a second opening from the street on its west side, near the Town hall."), at: [81, 80] },
-      { text: L("The Station scanners are the slowest spot of the evening. An Extra counter there earns more points than any extra bridge. On the island, a slanting footbridge over Damstraat keeps the swap of crowds calmer."), at: [140, 80] },
+      { text: L("The Station scanners are the slowest spot of the evening. An Extra counter there earns more points than any extra bridge. On the island, a slanting footbridge over Damstraat keeps the swap of crowds calmer. Put the toilets beside the Quay."), at: [140, 80] },
     ],
     hardHints: [
       { text: L("At the west canal, follow the people from West tram. Where do they cross the people heading for Station?"), at: [30, 80] },
       { text: L("Take the tram crowd over Damstraat on a footbridge. Connect its south end to the Quay and Station. Save money by leaving the island alleys as they are."), at: [30, 92] },
-      { text: L("Put a plaza at the west end of the dam. Give the Ferry a bridge to Mint Square and open a way out of Grand Market towards East parking."), at: [81, 80] },
+      { text: L("Put a plaza at the west end of the dam. Give the Ferry a bridge to Mint Square and open a way out of Grand Market towards East parking. Join the toilets to an opening that the Quay already has."), at: [81, 80] },
     ],
-    budget: 44000,
+    budget: 46900,
     goal: 43400,
-    par: { cost: 26700, calm: 3.5 },
+    par: { cost: 29600, calm: 3.5 },
     train: { gate: "station", at: 19.8, minimum: 1030 },
     tools: ["alley", "narrow", "wide", "boulevard", "bridge", "widebridge", "tunnel", "service", "oneway", "divider", "smallplaza", "plaza", "largeplaza", "sign", "dose", "counter", "zigzag", "ehbo"],
     given: [{ tool: "wide" }, [[10, 80], [81, 80]], [[81, 80], [99, 80]], [[99, 80], [181, 80]], [[181, 80], [199, 80]], [[199, 80], [211, 80]],
@@ -1316,6 +1353,7 @@ const campaignSites = [
       { from: "kade", to: "station", rate: 98, t0: 13.5, t1: 17.0 },
       { from: "hoofd", to: "oost", rate: 82, t0: 13.5, t1: 17.0 },
       { from: "bos", to: "veer", rate: 82, t0: 13.5, t1: 17.0 },
+      { from: "kade", to: "@toilet", rate: 6, t0: 12, t1: 15, campaign: true },
     ],
     shows: [
       { name: L("Opening sets"), t0: 3, t1: 8.0, color: "#8b5cf6" },
@@ -1409,22 +1447,22 @@ const campaignSites = [
     startHour: 12,
     name: L("The old fort"),
     w: 200, h: 120,
-    story: L("The stage and the picnic area are inside an old fort with one gate. At lunch, campers from across the river come to eat while the first fans arrive. You may put the picnic area anywhere on the site. Where do you want it?"),
+    story: L("The stage and the picnic area are inside an old fort with one gate. At lunch, campers from across the river come to eat while the first fans arrive. Some fans need a toilet during the support act. You may put the picnic area anywhere on the site. Where do you want it?"),
     tool: { name: L("Move the picnic area"), text: L("Choose Move and drag the picnic area to another spot. Press R to turn it. Moving it is free. Then draw paths to its white dot.") },
     lesson: { title: L("Put a busy place near its visitors"), text: L("Everyone who visits a place walks there and back. Inside the fort, the lunch crowd and the fans share one gate. Just outside it, the lunch crowd still has to cross the narrow dam. Near the campsite, most visitors pass neither. Only the smaller crowd from the stage has to walk far.") },
     hints: [
       { text: L("Watch the gate of the fort at lunch. Which crowds meet there?"), at: [73.5, 62] },
       { text: L("Just outside the gate looks handy. But most people who eat come from the campsite, and they would have to cross the narrow dam twice."), at: [139, 88] },
-      { text: L("Choose Move and drag the picnic area across the river, north of the pond. Lay a wide path with a divider from there to the campsite, and a path to the dam. Lay a wide path from Station through the gate to the stage."), at: [170, 44] },
+      { text: L("Choose Move and drag the picnic area across the river, north of the pond. Lay a wide path with a divider from there to the campsite, and a path to the dam. Lay a wide path from Station through the gate to the stage. Put the toilets inside the fort."), at: [170, 44] },
     ],
     hardHints: [
       { text: L("Most people who eat come from the campsite. How close to it can the picnic area stand?"), at: [186, 59] },
       { text: L("Two paths with One-way in opposite directions cost less than a wide path with a divider."), at: [186, 59] },
-      { text: L("Keep only the route from Station to the stage wide. For the crowd at the break, a plain path to the dam is enough."), at: [40, 84] },
+      { text: L("Keep only the route from Station to the stage wide. For the crowd at the break, a plain path to the dam is enough. Connect the toilets to the white dot at the stage."), at: [40, 84] },
     ],
-    budget: 19300,
-    goal: 46300,
-    par: { cost: 16600, calm: 2.5 },
+    budget: 22200,
+    goal: 46450,
+    par: { cost: 19500, calm: 2.5 },
     tools: ["narrow", "wide", "oneway", "divider"],
     places: [
       { id: "station", kind: "gate", name: L("Station"), x: 4, y: 96, color: "#2f6fdc", label: [11, 88] },
@@ -1460,6 +1498,7 @@ const campaignSites = [
       { from: "podium", to: "station", rate: 210, t0: 15, t1: 19.5 },
       { from: "camp", to: "eten", rate: 120, t0: 14, t1: 18, note: L("for a snack") },
       { from: "eten", to: "camp", rate: 120, t0: 15.5, t1: 19.5, note: L("after a snack") },
+      { from: "podium", to: "@toilet", rate: 6, t0: 6, t1: 8, campaign: true },
     ],
     shows: [{ name: L("Support act", "Voorprogramma"), t0: 5, t1: 8.5 }, { name: L("Main act", "Hoofdact"), t0: 13, t1: 15 }],
   },
@@ -1606,31 +1645,69 @@ const SITE_PARTS = {
   "eerste-avond": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.615 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.385 }],
   "oude-straat": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.504 }, { name: L("Departure", "Vertrek"), t0: 8, share: 0.496 }],
   "de-rij": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.433 }, { name: L("Changeover", "Wissel"), t0: 10.5, share: 0.079 }, { name: L("Departure", "Vertrek"), t0: 17, share: 0.488 }],
-  "twee-kanten-op": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.223 }, { name: L("Changeover", "Wissel"), t0: 7, share: 0.626 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.151 }],
+  "twee-kanten-op": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.226 }, { name: L("Changeover", "Wissel"), t0: 7, share: 0.623 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.151 }],
   "het-plein": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.469 }, { name: L("Departure", "Vertrek"), t0: 11, share: 0.531 }],
   // a quiet arrival asks nothing of a design, so it is no part of its own: it goes with the part after it
-  "het-fort": [{ name: L("Lunch"), t0: 0, share: 0.474 }, { name: L("Break"), t0: 8.5, share: 0.101 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.425 }],
+  "het-fort": [{ name: L("Lunch"), t0: 0, share: 0.474 }, { name: L("Break"), t0: 8.5, share: 0.103 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.423 }],
   "dorpsfeest": [{ name: L("Arrival and changeover", "Aankomst en wissel"), t0: 0, share: 0.572 }, { name: L("Departure", "Vertrek"), t0: 14, share: 0.428 }],
-  "de-brug": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.556 }, { name: L("Changeover", "Wissel"), t0: 8.5, share: 0.086 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.358 }],
+  "de-brug": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.55 }, { name: L("Changeover", "Wissel"), t0: 8.5, share: 0.09 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.36 }],
   "strandfestival": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.386 }, { name: L("Seaside set", "Strandoptreden"), t0: 8.3, share: 0.225 }, { name: L("Departure", "Vertrek"), t0: 15.5, share: 0.389 }],
   "stadsloop": [{ name: L("Finish", "Finish"), t0: 0 }, { name: L("To the train", "Naar de trein"), t0: 10.5 }],
-  "eerste-hulp": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.114 }, { name: L("Quay parade", "Parade langs de kade"), t0: 3.5, share: 0.489 }, { name: L("Tram rush", "Tramdrukte"), t0: 13, share: 0.397 }],
-  "de-pont": [{ name: L("Open docks"), t0: 0, share: 0.294 }, { name: L("Return trips"), t0: 5, share: 0.706 }],
-  "twee-podia": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.399 }, { name: L("East stage", "Oostpodium"), t0: 8, share: 0.201 }, { name: L("Finale"), t0: 12, share: 0.4 }],
+  "eerste-hulp": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.114 }, { name: L("Quay parade", "Parade langs de kade"), t0: 3.5, share: 0.493 }, { name: L("Tram rush", "Tramdrukte"), t0: 13, share: 0.393 }],
+  "de-pont": [{ name: L("Open docks"), t0: 0, share: 0.28 }, { name: L("Return trips"), t0: 5, share: 0.72 }],
+  "twee-podia": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.403 }, { name: L("East stage", "Oostpodium"), t0: 8, share: 0.2 }, { name: L("Finale"), t0: 12, share: 0.397 }],
   "de-onderdoorgang": [{ name: L("Departure", "Vertrek"), t0: 0 }],
-  "de-huldiging": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.336 }, { name: L("Team bus"), t0: 6.5, share: 0.299 }, { name: L("Departure", "Vertrek"), t0: 12, share: 0.365 }],
+  "de-huldiging": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.338 }, { name: L("Team bus"), t0: 6.5, share: 0.298 }, { name: L("Departure", "Vertrek"), t0: 12, share: 0.364 }],
   "kerstmarkt": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.232 }, { name: L("Choirs", "Koren"), t0: 8, share: 0.342 }, { name: L("Departure", "Vertrek"), t0: 13.5, share: 0.426 }],
-  "protest": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.306 }, { name: L("March", "Optocht"), t0: 7, share: 0.287 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.407 }],
+  "protest": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.307 }, { name: L("March", "Optocht"), t0: 7, share: 0.289 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.404 }],
   "de-oversteek": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.417 }, { name: L("Changeover", "Wissel"), t0: 9, share: 0.177 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.406 }],
   "beurs": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.469 }, { name: L("Lunch"), t0: 11.5, share: 0.159 }, { name: L("Departure", "Vertrek"), t0: 16, share: 0.372 }],
   "stadion": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.439 }, { name: L("Half-time", "Rust"), t0: 11, share: 0.066 }, { name: L("Departure", "Vertrek"), t0: 16, share: 0.495 }],
   "megafestival": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.37 }, { name: L("Changeover", "Wissel"), t0: 8.5, share: 0.357 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.273 }],
-  "driedaags": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.425 }, { name: L("Changeover", "Wissel"), t0: 9, share: 0.202 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.373 }],
+  "driedaags": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.429 }, { name: L("Changeover", "Wissel"), t0: 9, share: 0.188 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.383 }],
   "expo": [{ name: L("Arrival", "Aankomst"), t0: 0, share: 0.215 }, { name: L("Changeovers", "Wissels"), t0: 5, share: 0.419 }, { name: L("Departure", "Vertrek"), t0: 15, share: 0.366 }],
   "grachtengordel": [{ name: L("Arrival", "Aankomst"), t0: 0 }, { name: L("Changeover", "Wissel"), t0: 8 }, { name: L("To the train", "Naar de trein"), t0: 13.5 }],
   "dubbele-wissel": [{ name: L("Arrival", "Aankomst"), t0: 0 }, { name: L("Changeover", "Wissel"), t0: 9.5 }, { name: L("To the train", "Naar de trein"), t0: 15.5 }],
 };
 for (const t of TERRAINS) t.parts = SITE_PARTS[t.id];
+
+// What each site asks of the mechanics that matter on some sites and not on others. A new site has to fill in its row, and
+// tools/site-tools-check.cjs compares it with what the site holds.
+//   required  the site needs it, and the player has to build it
+//   there     a group needs it, and the event brings it; another one still helps
+//   optional  it does something here, but the site can be won without it
+//   later     the player learns it on a later site
+//   none      nothing here can use it: no rain, no harbour, no place that can move, no limited field
+// A tool that is later or none is not on offer (TOOLSETS in ui-core.js). Above 100% crowd every site with a stage offers
+// the big screen. The Move tool itself is always there. A row may name any other tool too, to offer it or to leave it out.
+const SITE_TOOLS = {
+  "eerste-avond":     { toilet: "later",     move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "optional" },
+  "oude-straat":      { toilet: "later",     move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "de-rij":           { toilet: "required",  move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "twee-kanten-op":   { toilet: "there",     move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "het-plein":        { toilet: "required",  move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "het-fort":         { toilet: "required",  move: "required", shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "dorpsfeest":       { toilet: "required",  move: "optional", shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "de-brug":          { toilet: "required",  move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "strandfestival":   { toilet: "required",  move: "none",     shelter: "required", ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "stadsloop":        { toilet: "required",  move: "none",     shelter: "none",     ehbo: "later",    service: "later",    ferry: "none",     dose: "later",    screen: "later" },
+  "eerste-hulp":      { toilet: "there",     move: "none",     shelter: "none",     ehbo: "required", service: "optional", ferry: "none",     dose: "later",    screen: "later" },
+  "de-pont":          { toilet: "there",     move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "required", dose: "later",    screen: "later" },
+  "twee-podia":       { toilet: "there",     move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "later",    screen: "later" },
+  "de-onderdoorgang": { toilet: "there",     move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "required", screen: "later" },
+  "de-huldiging":     { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "required" },
+  "kerstmarkt":       { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "protest":          { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "de-oversteek":     { toilet: "there",     move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "beurs":            { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "stadion":          { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "megafestival":     { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  // the metering gate or the big screen: either one solves it. A tunnel would pass under the town wall and the fence.
+  "driedaags":        { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "optional", tunnel: "none" },
+  "expo":             { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "grachtengordel":   { toilet: "required",  move: "none",     shelter: "none",     ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+  "dubbele-wissel":   { toilet: "there",     move: "none",     shelter: "there",    ehbo: "optional", service: "optional", ferry: "none",     dose: "optional", screen: "none" },
+};
 
 // The parts of a site that names none, such as one from the builder: the evening split where a new rush sets off (a
 // flow that starts over 1.5 minutes after the one before), keeping the first and the two largest others.

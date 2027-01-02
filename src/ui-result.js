@@ -153,6 +153,15 @@ function placementAdvice(ev, worst) {
     if (west(spot) && crossing && ![...net.edges.values()].some(e => apart(e.kind) && edgeEnds(net, e).every(west)))
       return { spot, text: L("Fans and campers crossed at the same level. That is too many people for one junction, even with a plaza. Take the campers over the main path on a footbridge, or under it in a tunnel.") };
   }
+  // Closing night: the avenue and the gate in the wall cannot be wider, so that advice would be of no use
+  if (ev.terrain.id === "driedaags" && !ev.terrain.week) {
+    const spot = ev.blame || ev.peak, { net } = ev;
+    if (spot.t >= 9 * 60 && spot.t < 15 * 60 && spot.x > 170 && spot.x < 262 && spot.y < 90) {
+      const tried = [...net.nodes.values()].some(n => n.dose && n.x < 247 && n.y < 90) || net.toilets.some(t => t.kind === "screen" && ev.audiences.get(t.id)?.peak);
+      return { spot, text: L("The avenue brings the fans faster than the opening in the town wall can take them. ") + (tried ? L("Too many still arrived there at once. Let fewer through at a time, or let more of them watch a big screen on the west bank.")
+        : L("Neither can be wider. Hold the fans with a metering gate on the avenue, or let some of them watch a big screen on the west bank.")) };
+    }
+  }
   if (ev.terrain.id === "dorpsfeest") {
     const fries = ev.routes.find(r => r.flow.to === "friet");
     const late = ev.routes.find(r => r.flow.from === "west" && r.flow.t0 === fries.flow.t0);

@@ -135,13 +135,16 @@ function designLesson(ev) {
     }
   }
   if (id === "driedaags") {
-    const north = kind => edges.some(e => e.kind === kind && spansX(e, 241) && mid(e)[1] < 120 && ev.edgeUse.get(e.id));
     const metered = [...ev.doses.values()].some(g => g.n.x < 236 && g.n.y < 120 && g.ux > 0 && ev.edgeUse.get(g.e.id));
-    if (north("bridge") && metered) {
-      return L("You used a regular footbridge in the north. Metering fans on the west bank leaves more room for the Theatre crowd on the east bank. Compare the cost of widening the bridge instead.", "Bij de gewone noordelijke loopbrug hield het doseerhek op de westoever ruimte vrij voor het publiek van Theatre aan de overkant. Vergelijk de kosten van een bredere brug.");
+    const stayed = net.toilets.filter(t => t.kind === "screen" && t.x < 236).reduce((n, t) => n + (ev.audiences.get(t.id)?.peak || 0), 0);
+    if (metered && !stayed) {
+      return L("The metering gate let the fans from Hangar through at a pace the opening in the wall could take. That is the cheaper way, but they had to wait. With a big screen on the west bank some of them stay, and hardly anyone waits.");
     }
-    if (north("widebridge") && !metered) {
-      return L("A wide footbridge in the north let fans from Hangar cross at once, so the east bank needed room for both crowds. A regular footbridge with a metering gate on the west bank costs less. Then some fans wait there while the Theatre crowd passes.", "Met de brede noordelijke brug kwamen de fans van Hangar tegelijk aan. Op de oostoever was plek nodig voor twee groepen. Een gewone brug met doseerhek kost minder, maar laat een deel van de fans wachten.");
+    if (stayed && !metered) {
+      return L(`Up to ${heads(stayed)} people watched the big screen on the west bank, so the opening in the wall could take the rest. Hardly anyone had to wait. A metering gate on the avenue costs less, but then the fans do wait.`);
+    }
+    if (stayed && metered && !(ev.terrain.crowdScale > 1)) {
+      return L("You held the fans with a metering gate and gave some of them a big screen. At this crowd one of the two is enough.");
     }
   }
   if (id === "protest") {

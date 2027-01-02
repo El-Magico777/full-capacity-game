@@ -642,7 +642,7 @@ export function railBridge(L, S, h) {
 }
 
 const LANDMARKS = { church: [church, "end"], civic: [civic, "side"], station: [station, "side"], fort: [fort, "side"], stand: [stand, "side"], finish: [finish, "side"], huts: [huts, "side"],
-  sports: [sports, "side"], lifeguard: [lifeguard, "side"], embankment: [embankment, "side"], hangar: [hangar, "side"], theatre: [theatre, "side"] };
+  sports: [sports, "side"], lifeguard: [lifeguard, "side"], embankment: [embankment, "side"], hangar: [hangar, "side"], theatre: [theatre, "side"], fence: [fence, "side"] };
 // The landmark look over w by d with eaves h high, its tower end or front turned towards (vx, vz).
 export function landmark(look, w, d, h, vx, vz) {
   const [make, toward] = LANDMARKS[look], alongX = w >= d, L = alongX ? w : d, S = alongX ? d : w, inner = make(L, S, h), g = new THREE.Group();
@@ -1340,6 +1340,13 @@ const MESH = (() => {
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   return new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 })();
+// A line of it down the middle of a wall of the site (look: "fence" in terrains.js).
+function fence(L, S) {
+  const g = new THREE.Group(), line = heras(L);
+  line.position.z = S / 2;
+  g.add(line);
+  return g;
+}
 export function heras(l) {
   const n = Math.max(1, Math.round(l / 3.5)), w = l / n, g = new THREE.Group();
   for (let i = 0; i < n; i++) g.add(model("heras", { at: [(i + 0.5) * w, 0, 0], scale: [w / 3.46, 1, 1], shadow: false }));

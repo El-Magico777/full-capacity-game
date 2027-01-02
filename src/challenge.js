@@ -24,9 +24,13 @@ function weeklyPuzzle(week) {
 // Work on a copy. At 100% it has the fixed crowd for this puzzle. Campaign lessons and hints give away another puzzle.
 function weeklyTerrain(t, puzzle) {
   const { rates, budget, goal, shares } = puzzle;
+  // The puzzles keep the crowds they were made for, without what only the campaign asks for (`campaign` in terrains.js).
+  const flows = t.flows.filter(f => !f.campaign);
+  const dropped = t.flows.filter(f => f.campaign).map(f => f.to.slice(1));
   return { ...t, week: puzzle.week, budget, hints: [], hardHints: [], lesson: null, easyStart: null,
-    toolset: { available: TOOLSETS[TERRAINS.indexOf(t)].available, added: [] },
-    flows: t.flows.map((f, i) => ({ ...f, rate: rates[i] })),
+    toolset: { available: TOOLSETS[TERRAINS.indexOf(t)].available.filter(k => !dropped.includes(k)), added: [] },
+    given: baseGiven(t),
+    flows: flows.map((f, i) => ({ ...f, rate: rates[i] })),
     goal: t.train ? null : goal, train: t.train && { ...t.train, minimum: goal },
     parts: t.parts.map((p, i) => ({ ...p, share: shares?.[i] })) };
 }
@@ -77,7 +81,7 @@ function unpackDesign([next, nodes, edges, toilets, pens, posts, extra, spots], 
 // A design from a stranger holds nothing that a player could not have built there: only what the event itself left is free
 // (given), and only tools of the site are used, those that come with a limit test included (toolset in ui-core.js).
 function couldBuild(terrain, net) {
-  const near = 0.05, start = newNetwork(placedTerrain(terrain, net.spots)), tools = new Set(TOOLSETS[TERRAINS.indexOf(terrain)].available);
+  const near = 0.05, start = newNetwork(placedTerrain(terrain, net.spots)), tools = new Set((terrain.toolset || TOOLSETS[TERRAINS.indexOf(terrain)]).available);
   if (foodCourts(terrain).length) tools.add("stall").add("zigzag");
   if (liveStages(terrain).length) tools.add("screen");
   const onGiven = (x, y, kind) => [...start.edges.values()].some(e => { const [a, b] = edgeEnds(start, e); return e.given === kind && projectOnSegment(x, y, a.x, a.y, b.x, b.y).d < near; });
@@ -112,14 +116,16 @@ async function readChallenge(code) {
   let data;
   try { data = JSON.parse(await unpackText(packed, "deflate", CHALLENGE_TEXT)); } catch { return broken; }
   if (!Array.isArray(data)) return broken;
-  const [site, people, scale, name, ...design] = data, terrain = TERRAINS.find(t => t.id === site);
+  const [site, people, scale, name, ...design] = data, campaign = TERRAINS.find(t => t.id === site);
   if (typeof site !== "string") return broken;
-  if (!terrain) return { problem: L("This challenge is on a site that is not in the game.") };
+  if (!campaign) return { problem: L("This challenge is on a site that is not in the game.") };
+  if (puzzle && site !== puzzle.site) return broken;
+  const terrain = puzzle ? weeklyTerrain(campaign, puzzle) : campaign;
   if (!Number.isInteger(people) || people < 1 || typeof scale !== "number" || typeof name !== "string") return broken;
   // the crowds a limit test can end on (ui-limit.js); the biggest one differs per site
   const most = crowdSizes(terrain).at(-1), scales = [1, ...stepsBetween(1, most), most], changed = L("The site may have changed since.");
   if (puzzle) {
-    if (site !== puzzle.site || scale !== 1 || people !== crowdPeople(weeklyTerrain(terrain, puzzle), 1)) return broken;
+    if (scale !== 1 || people !== crowdPeople(terrain, 1)) return broken;
   } else if (!scales.includes(scale) || people > crowdPeople(terrain, most)) return { problem: L("The number in this challenge is not possible on this site.") + " " + changed };
   let json;
   try { json = unpackDesign(design, terrain); } catch { return broken; }

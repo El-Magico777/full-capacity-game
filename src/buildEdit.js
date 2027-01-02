@@ -270,7 +270,7 @@ function objectCard(o) {
   }
   if (o.kind === "screen") {
     const place = net.nodes.get(o.id).place, shows = screenStage(game.terrain, place), turned = turnPlan(o);
-    const text = loose ? `<p class="state bad">${looseWhy(loose)}</p>` : `<p class="state">${L(`Shows ${shows.name}. Part of its crowd watches here.`)}</p>`;
+    const text = loose ? `<p class="state bad">${looseWhy(loose)}</p>` : `<p class="state">${L(`Shows ${shows.name}${screenTime()}. Part of its crowd watches here.`)}</p>`;
     return `<div class="head"><b>${LOOSE_NAMES.screen}</b><span>${L(`room for ${heads(fieldRoom(place))}`)}</span></div>${text}`
       + acts([turned ? act("quarter", L("Turn"), Math.round(turned.cost), ` title="${L("Turn it a quarter (R)")}"`) : off(L("Turn"), L("no room")), `<span>${L("Move")}<small>${L("drag it")}</small></span>`, remove]);
   }
@@ -368,6 +368,7 @@ function boxPlan(d) {
   const edges = [...net.edges.values()].filter(e => !e.given && at(e.a) && at(e.b));
   const toilets = net.toilets.filter(t => !t.given && blockInside(net, t, inside)), posts = net.posts.filter(q => inside(q.x, q.y));
   const nodes = [...net.nodes.values()].filter(n => (n.plaza || n.dose) && inside(n.x, n.y));
+  const avenue = [...net.edges.values()].some(e => at(e.a) && at(e.b) && onAvenue(game.terrain, net, e));
   const runs = new Set(edges.map(e => e.curve || e.id)).size;
   const cost = pricedChange(copy => clearBox(copy, inside));
   const pens = net.pens.filter(q => penCorners(q).every(p => inside(...p)));
@@ -375,7 +376,7 @@ function boxPlan(d) {
   const parts = [runs && L(`${runs} ${runs === 1 ? "path" : "paths"}`), blocks && L(`${blocks} toilet ${blocks === 1 ? "block" : "blocks"}`), tents && L(`${tents} ${tents === 1 ? "tent" : "tents"}`), stalls && L(`${stalls} food ${stalls === 1 ? "stall" : "stalls"}`), screens && L(`${screens} big ${screens === 1 ? "screen" : "screens"}`), pens.length && L(`${pens.length} queue ${pens.length === 1 ? "pen" : "pens"}`),
     posts.length && L(`${posts.length} first-aid ${posts.length === 1 ? "post" : "posts"}`), nodes.length && L(`${nodes.length} ${nodes.length === 1 ? "plaza or gate" : "plazas and gates"}`)].filter(Boolean);
   boxPlans.key = key;
-  return boxPlans.plan = { edges, toilets, posts, nodes, pens, cost, inside, text: parts.length ? L(`Remove ${parts.join(", ")}`) + ` · ${money(cost)}` : L("Nothing you built lies wholly inside") };
+  return boxPlans.plan = { edges, toilets, posts, nodes, pens, cost, inside, avenue, text: parts.length ? L(`Remove ${parts.join(", ")}`) + ` · ${money(cost)}` : avenue ? avenueStays() : L("Nothing you built lies wholly inside") };
 }
 function drawBox(d, plan) {
   const l = Math.min(d.s0[0], d.s1[0]), t = Math.min(d.s0[1], d.s1[1]), w = Math.abs(d.s1[0] - d.s0[0]), h = Math.abs(d.s1[1] - d.s0[1]);
@@ -389,7 +390,7 @@ function drawBox(d, plan) {
 }
 function applyBox(d) {
   const plan = boxPlan(d);
-  if (!plan.edges.length && !plan.toilets.length && !plan.posts.length && !plan.nodes.length && !plan.pens.length) { toast(plan.text); return; }
+  if (!plan.edges.length && !plan.toilets.length && !plan.posts.length && !plan.nodes.length && !plan.pens.length) { if (plan.avenue) refuse(plan.text, true); else toast(plan.text); return; }
   edit(() => clearBox(game.net, plan.inside));
-  toast(L("Removed. Ctrl+Z brings it all back."));
+  toast(L("Removed. Ctrl+Z brings it all back.") + (plan.avenue ? " " + L("The avenue belongs to the event: it stays.") : ""), plan.avenue);
 }

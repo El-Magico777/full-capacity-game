@@ -48,6 +48,7 @@ function edit(fn) {
   fn();
   // nothing changed: no step to undo, and no sound as if something was built
   if (saveNetwork({ ...game.net, next: JSON.parse(before).next }) === before) return;
+  if (!avenueWhole(game.terrain, game.net)) { game.net = loadNetwork(game.terrain, before); refuse(avenueStays(), true); return; }
   const after = networkCost(game.net);
   if (after > cost && after > budgetOf()) { game.net = loadNetwork(game.terrain, before); refuse(tooDear(after - cost)); return; }
   game.undo.push(beforeSnap); game.redo = [];
@@ -104,7 +105,37 @@ function toolTile(k, tool, on, i, flag = "") {
   return `<button class="card${on ? " on" : ""}" data-tool="${k}" aria-pressed="${on}">${icon}${bar}<span><b>${tool.name}${size}${flag}</b>${cost}<small>${tool.sub}</small></span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</button>`;
 }
 
+// The groups of this site that go to the toilets or to a shelter tent (tool k), or null without any. state is what the site
+// says of that tool (SITE_TOOLS in terrains.js), and met whether every group gets there and back.
+function facilityNeed(k) {
+  const t = game.terrain, state = !t.custom && SITE_TOOLS[t.id][k], flows = state ? activeTerrain().flows.filter(f => f.to === "@" + k) : [];
+  return flows.length ? { state, flows, met: flows.every(isConnected) } : null;
+}
+// The label in the corner of its tile.
+function needFlag(k) {
+  const need = facilityNeed(k);
+  return need?.met ? '<em class="met">✓</em>' : need?.state === "required" ? `<em class="need">${L("NEEDED")}</em>` : "";
+}
+// Who needs it, and when. An event that brings it says so instead.
+function needText(k) {
+  const need = facilityNeed(k);
+  if (!need) return "";
+  if (need.state === "there") {
+    const more = game.net.toilets.filter(b => b.given && (b.kind || "toilet") === k).length > 1 ? L("Another") : L("A second");
+    return `<p class="need met">${k === "shelter" ? L(`Already here. ${more} tent makes room for more people.`) : L(`Already here. ${more} block shortens the walk and the queue.`)}</p>`;
+  }
+  const groups = need.flows.map(f => {
+    const from = placeById(game.terrain, f.from), who = from.kind === "stage" ? L("fans") : L("visitors");
+    return L(`${heads(Math.floor(f.rate * (f.t1 - f.t0) + 1e-8))} ${who} leave ${from.name} for a ${k === "shelter" ? "shelter tent" : "toilet"} between ${clockText(f.t0)} and ${clockText(f.t1)}.`);
+  });
+  return `<p class="need${need.met ? " met" : ""}">${L("Needed here:")} ${groups.join(" ")}</p>`;
+}
+// What the labels show now: a change to the design that alters it draws the tiles again (renderPanels).
+const needsNow = () => ["toilet", "shelter"].map(needFlag).join();
+let needsShown = "";
+
 function renderCards() {
+  needsShown = needsNow();
   document.body.classList.toggle("inspecting", !!game.inspect);
   $("inspect").ariaPressed = String(!!game.inspect);
   const tabs = toolTabs(), shown = openTab(tabs), isNew = k => game.index > 0 && toolset().added.includes(k);
@@ -124,17 +155,21 @@ function renderCards() {
     b.onclick = () => b.dataset.dose ? setDose(+b.dataset.dose) : setShape(b.dataset.shape);
   }
   const box = $("cards"), tip = $("tip"), scrolled = box.scrollLeft;
-  box.innerHTML = shown.map((k, i) => toolTile(k, TOOLS[k], !game.inspect && game.tool === k, i, isNew(k) ? `<em>${L("NEW", "NIEUW")}</em>` : "")).join("");
+  box.innerHTML = shown.map((k, i) => toolTile(k, TOOLS[k], !game.inspect && game.tool === k, i, needFlag(k) || (isNew(k) ? `<em>${L("NEW", "NIEUW")}</em>` : ""))).join("");
+  // toilets the player has not learned yet: why there is no tile
+  if (!game.terrain.custom && SITE_TOOLS[game.terrain.id].toilet === "later" && TOOL_GROUPS.find(g => g[1].includes("toilet"))[1].includes(shown[0]))
+    box.insertAdjacentHTML("beforeend", `<p class="later"><b>${L("Not here yet")}</b>${TOOLS.toilet.name} · ${L(`from site ${TERRAINS.findIndex(t => t.tools.includes("toilet")) + 1}`)}</p>`);
   tip.hidden = true; box.scrollLeft = scrolled;
   box.querySelector(".card.on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   // the explanation of a tool shows above it while the pointer is on it
-  [...box.children].forEach((b, i) => {
+  box.querySelectorAll(".card").forEach((b, i) => {
     // the name from the list, not read back from the page: a string from the page is not interned, and paths built
     // with it made every look-up of their kind (KINDS[e.kind]) slow, so the evening ran several times slower
     b.onclick = () => pickTool(shown[i]);
     b.onmouseenter = () => {
       const tool = TOOLS[b.dataset.tool], r = b.getBoundingClientRect();
-      tip.innerHTML = `<b>${tool.name}</b><p>${tool.tip}</p>`;
+      const shows = b.dataset.tool === "screen" && game.terrain.screens && screenStage(game.terrain);
+      tip.innerHTML = `<b>${tool.name}</b>${needText(b.dataset.tool)}<p>${shows ? L(`It shows ${shows.name}${screenTime()}. Part of the crowd on its way there watches here instead.`) : tool.tip}</p>`;
       tip.style.left = clamp(r.left + r.width / 2 - 140, 12, innerWidth - 292) + "px"; tip.hidden = false;
     };
     b.onmouseleave = () => { tip.hidden = true; };
@@ -371,6 +406,8 @@ function eraseAt(x, y) {
   const hit = edgeAt(game.net, x, y);
   if (hit) removeRun(hit.edge);
 }
+// Whether the path under a point is the route of the event that stays (onAvenue).
+const avenueAt = (x, y) => { const hit = edgeAt(game.net, x, y); return !!hit && onAvenue(game.terrain, game.net, hit.edge); };
 const removeRun = edge => edit(() => { for (const o of runOf(game.net, edge)) removeEdge(game.net, o.e.id); });
 
 // A toilet block about to be placed at (x, y): its doors face the nearest path, or with no path around the nearest
@@ -416,6 +453,8 @@ function screenProbe(x, y) {
   Object.assign(screenTry, { key, net, probe });
   return probe;
 }
+// When the screens of this site come on, for after the name of the stage they show; nothing when they always do.
+const screenTime = () => game.terrain.screens ? L(` from ${clockText(game.terrain.screens.from)}`) : "";
 // R turns a big screen a quarter: the one being carried, the one whose card is open, or the one in hand. Returns
 // whether it turned something, so the key can mean something else when it did not.
 function turnInHand() {
@@ -450,6 +489,7 @@ function dividerProblem(edge) {
 }
 let trafficCache = null;
 function trafficPlan(edge, tool) {
+  if (onAvenue(game.terrain, game.net, edge)) return { reason: avenueStays() };
   if (edge.kind === "ferry") return { reason: L("The boat always goes both ways. Set traffic on the paths to the landing.") };
   const net = game.net, budget = budgetOf();
   if (trafficCache?.edge === edge && trafficCache.gen === game.gen && trafficCache.tool === tool && trafficCache.budget === budget) return trafficCache;
@@ -498,7 +538,7 @@ function clickTool(x, y) {
   if (tool === "oneway" || tool === "divider") {
     if (!hit) { refuse(L("Click a path to set traffic.", "Klik op een pad om het verkeer in te stellen.")); return; }
     const plan = trafficPlan(hit.edge, tool);
-    if (plan.reason) { refuse(plan.reason); return; }
+    if (plan.reason) { refuse(plan.reason, onAvenue(game.terrain, net, hit.edge)); return; }
     edit(() => cycleTraffic(net, hit.edge, tool));
     if (game.net === net) toast(TOOLS[tool].name + ": " + plan.next);
   } else if (tool === "sign") {
@@ -645,7 +685,7 @@ function kindBlock(net, edges, kind) {
 }
 function changeKind(edge, kind) {
   const run = runOf(game.net, edge).map(o => o.e), bad = kindBlock(game.net, run, kind);
-  if (bad) { refuse(bad.reason); return; }
+  if (bad) { refuse(bad.reason, onAvenue(game.terrain, game.net, edge)); return; }
   const spent = networkCost(game.net);
   edit(() => setKind(game.net, run.map(e => e.id), kind));
   if (game.net.edges.get(edge.id)?.kind !== kind) return;
@@ -743,8 +783,9 @@ function pathCard(edge, run) {
     return `<button data-kind="${kind}" data-cost="${cost}"${cost > left ? ' class="dear"' : ""} title="${KINDS[kind].name} · ${KINDS[kind].w} m · ${perHour(KINDS[kind].cap)}">${label}<small>${price(cost)}</small></button>`;
   };
   const one = kinds.length < 2 && L("one width", "één breedte"), back = priced(copy => { for (const id of ids) removeEdge(copy, id); });
+  const stays = onAvenue(game.terrain, net, edge);
   let lanesHtml = "";
-  if (edge.kind !== "ferry" && k.w >= DIVIDABLE && toolset().available.includes("divider")) {
+  if (!stays && edge.kind !== "ferry" && k.w >= DIVIDABLE && toolset().available.includes("divider")) {
     const [, , sign] = canonicalEnds(net, run), cur = dividerState(net, edge, run), [toB, toA] = dividerLabels(net, run).map(buildText);
     const total = k.w / STRIP, half = total / 2, nB = half - (cur ?? 0) / STRIP, nA = total - nB;
     const splitBtn = (key, shift, sub) => {
@@ -771,7 +812,8 @@ function pathCard(edge, run) {
   const narrow = kinds[i - 1], warning = narrow && removesDivider(edge, narrow)
     ? `<p class="state bad">${L(`Narrow: ${k.w} → ${KINDS[narrow].w} m. Removes the divider.`, `Smaller: ${k.w} → ${KINDS[narrow].w} m. De scheiding vervalt.`)}</p>` : "";
   let header = pathHeading(edge) + pathFacts(edge, run, len);
-  if (edge.kind === "ferry") {
+  if (stays) header += `<p class="state">${avenueStays()}</p>`;
+  else if (edge.kind === "ferry") {
     const [west, east] = edgeEnds(net, edge).sort((a, b) => a.x - b.x);
     const landing = (node, label) => {
       const files = boardingFiles(net, node);
@@ -785,8 +827,8 @@ function pathCard(edge, run) {
       + turn(narrow, narrow === "stairs" ? L("Add steps") : L("Narrow", "Smaller"), one || L("narrowest", "smalst"));
   }
   return header
-    + `<span>${L("Move", "Verplaats")}<small>${grips(net, run).length ? L("drag a square", "sleep een vierkantje") : L("ends are fixed", "einden liggen vast")}</small></span>`
-    + `<button data-cost="${back}" title="${L("Remove this path (Del)", "Haal dit pad weg (Del)")}">${L("Remove", "Weg")}<small>${price(back)}</small></button></div>`
+    + (stays ? "" : `<span>${L("Move", "Verplaats")}<small>${grips(net, run).length ? L("drag a square", "sleep een vierkantje") : L("ends are fixed", "einden liggen vast")}</small></span>`
+    + `<button data-cost="${back}" title="${L("Remove this path (Del)", "Haal dit pad weg (Del)")}">${L("Remove", "Weg")}<small>${price(back)}</small></button></div>`)
     + lanesHtml
     + (!measured ? "" : `<div class="last">${L("Last run", "Vorige avond")}` + (!peak ? `<span>${L("No density recorded")}</span></div>`
       : `<i><u${peak[0] >= DANGER ? ' class="bad"' : peak[0] >= CROWDED ? ' class="busy"' : ""} style="width:${Math.min(100, peak[0] / DANGER * 80).toFixed(0)}%"></u><s></s></i><b>${rhoText(peak[0])}</b><span>${L("at", "om")} ${clockText(peak[1] / 60)}</span></div>`));
@@ -1018,6 +1060,7 @@ stage.addEventListener("pointerdown", e => {
     const node = movableAt(x, y);
     if (node) pickUp(node);
     else if (grabSpot(e, x, y)) return;
+    else if (avenueAt(x, y)) refuse(avenueStays(), true);
     else refuse(L("There is no point here that can move: grab a junction, corner or end of a path you laid yourself.", "Hier ligt geen punt dat mee kan: pak een kruising, hoek of eind van een pad dat je zelf hebt gelegd."));
     return;
   }
@@ -1250,7 +1293,7 @@ function drawHover() {
     const probe = screenProbe(x, y), row = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`, shows = screenStage(game.terrain, probe);
     drawScreenGhost(probe, !probe.reason);
     drawCard(`<b class="k">${TOOLS.screen.name}</b>` + (probe.reason ? `<p class="why">${buildText(probe.reason)}</p>`
-      : (shows ? row(L("Shows"), buildText(shows.name)) : "") + row(L("Room for"), heads(fieldRoom(probe))) + row(L("Cost"), `€ ${fmt(PRICES.screen)}`)), toS(x, y), !probe.reason, toS((probe.field.x0 + probe.field.x1) / 2, (probe.field.y0 + probe.field.y1) / 2));
+      : (shows ? row(L("Shows"), buildText(shows.name) + screenTime()) : "") + row(L("Room for"), heads(fieldRoom(probe))) + row(L("Cost"), `€ ${fmt(PRICES.screen)}`)), toS(x, y), !probe.reason, toS((probe.field.x0 + probe.field.x1) / 2, (probe.field.y0 + probe.field.y1) / 2));
     return;
   }
   if (kind === "ground") {

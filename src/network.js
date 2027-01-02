@@ -212,6 +212,47 @@ function freeOf(terrain) {
   return { extra: { ...free.extra }, openings: { ...free.openings } };
 }
 
+// Some sites have a main route of the event that stays as it is: terrain.avenue, the points it passes. The player may
+// only add to it: a metering gate, a sign, a plaza or a side path. Whether path e is a piece of it:
+function onAvenue(terrain, net, e) {
+  if (!terrain.avenue || !e.given) return false;
+  const on = (n, a, b) => projectOnSegment(n.x, n.y, ...a, ...b).d < 0.05, [p, q] = edgeEnds(net, e);
+  return terrain.avenue.some((a, i) => i && on(p, terrain.avenue[i - 1], a) && on(q, terrain.avenue[i - 1], a));
+}
+const avenueStays = () => L("The avenue from Hangar to Main stage belongs to the event: it stays as it is. You can add a metering gate, a sign, a plaza or a side path.");
+// Its pieces as the event left them: { a, b, kind } and where the points a and b lie (ends).
+const avenuePieces = new WeakMap();
+function avenueOf(terrain) {
+  if (!avenuePieces.has(terrain)) {
+    const start = newNetwork(terrain);
+    avenuePieces.set(terrain, [...start.edges.values()].filter(e => onAvenue(terrain, start, e)).map(e => ({ a: e.a, b: e.b, kind: e.kind, ends: edgeEnds(start, e) })));
+  }
+  return avenuePieces.get(terrain);
+}
+// A second bridge over or beside the one of the avenue would widen it. Whether a bridge of this kind from a to b does that:
+const overAvenueBridge = (terrain, net, a, b, kind) => isBridge(kind) && !!terrain.avenue &&
+  [...net.edges.values()].some(e => isBridge(e.kind) && onAvenue(terrain, net, e) && shapesOverlap(pathCorners(a, b, KINDS[kind].w), pathCorners(...edgeEnds(net, e), KINDS[e.kind].w)));
+// Whether all of it still lies there like that. The player may split a piece with a junction, so the paths on each piece
+// have to lead from its one end to the other, each as it was, and no other path may run along it, also not one that goes on
+// beyond it. A path that joins or crosses it has at most one point in common with it.
+function avenueWhole(terrain, net) {
+  return !terrain.avenue || avenueOf(terrain).every(({ a, b, kind, ends: [p, q] }) => {
+    const there = (id, n) => dist(net.nodes.get(id)?.x, net.nodes.get(id)?.y, n.x, n.y) < 0.05, on = (n, c, d) => projectOnSegment(n.x, n.y, c.x, c.y, d.x, d.y).d < 0.05;
+    const here = [...net.edges.values()].filter(e => {
+      const [c, d] = edgeEnds(net, e), shared = [...[c, d].filter(n => on(n, p, q)), ...[p, q].filter(n => on(n, c, d))];
+      return shared.some(n => dist(n.x, n.y, shared[0].x, shared[0].y) > 0.1) || !onAvenue(terrain, net, e) && overAvenueBridge(terrain, net, c, d, e.kind);
+    });
+    if (!there(a, p) || !there(b, q) || here.some(e => e.kind !== kind || e.given !== kind || e.oneway || e.divided)) return false;
+    for (let at = a; at !== b;) {
+      const i = here.findIndex(e => e.a === at || e.b === at);
+      if (i < 0) return false;
+      const [e] = here.splice(i, 1);
+      at = e.a === at ? e.b : e.a;
+    }
+    return !here.length;
+  });
+}
+
 // A saved design comes back only when it still fits this site and this game: from storage, a record or an undo step.
 // Anything else (broken text, kinds or places that are gone) gives null, and the caller starts afresh.
 function loadNetwork(terrain, json) {
@@ -251,6 +292,7 @@ function loadNetwork(terrain, json) {
     const [a, b] = edgeEnds(net, e).map(node => ({ x: node.x, y: node.y, node }));
     if (e.curve || e.divided || e.oneway || e.sign || ferryBlock(terrain, net, a, b) || blocksSailing(net, a, b, e.kind, e)) return null;
   }
+  if (!avenueWhole(terrain, net)) return null;
   return net;
 }
 
@@ -258,7 +300,7 @@ function loadNetwork(terrain, json) {
 // With kind "shelter" it is a tent to wait out the rain under (a flow to "@shelter"), with kind "stall" a food stall:
 // whoever is on their way to a food court with counters may eat there instead (see chooseFood in crowd.js).
 // With kind "screen" it is a big screen with a field in front, turned t.turn quarters: part of the audience of the
-// nearest stage watches there (see chooseShow in crowd.js).
+// stage it shows (screenStage) watches there (see chooseShow in crowd.js).
 const SCREEN_FIELD = { across: 24, deep: 15 };
 function screenPlace(t) {
   const { across, deep } = SCREEN_FIELD, up = { x: 0, y: 0, stage: { x0: -7, y0: -deep - 7, x1: 7, y1: -deep - 5 }, field: { x0: -across / 2, y0: -deep - 4, x1: across / 2, y1: -4 }, label: [0, -deep - 10] };
@@ -632,13 +674,12 @@ function inWater(terrain, x, y, margin) {
 }
 
 // Buildings in a city or round a venue: nobody builds through them, not even a bridge.
-function inBuilding(terrain, x, y, margin) {
-  for (const w of terrain.walls || []) if (x > w.x0 - margin && x < w.x1 + margin && y > w.y0 - margin && y < w.y1 + margin) return true;
-  return false;
-}
+const buildingAt = (terrain, x, y, margin) => (terrain.walls || []).find(w => x > w.x0 - margin && x < w.x1 + margin && y > w.y0 - margin && y < w.y1 + margin);
+const inBuilding = (terrain, x, y, margin) => !!buildingAt(terrain, x, y, margin);
 
 function blockedBy(terrain, net, x, y, margin, overWater, overPens) {
   if (x < 0 || y < 0 || x > W || y > H) return L("That is outside the site: stay within the edge.", "Dat is buiten het terrein: blijf binnen de rand.");
+  if (buildingAt(terrain, x, y, margin)?.look === "fence") return L("The festival fence is in the way: nobody builds through it.");
   if (inBuilding(terrain, x, y, margin)) return L("There is a building there: lay the path around it.", "Daar staat een gebouw: leg het pad eromheen.");
   if (!overWater && inWater(terrain, x, y, margin)) return L("There is water there: lay the path around it.", "Daar ligt water: leg het pad eromheen.");
   if (!overPens && penOver(net, x, y, margin)) return L("A queue pen is there: go around it, or remove it first.");
@@ -704,6 +745,8 @@ function pathBlock(terrain, net, a, b, kind, upgrade, moving) {
     if (blocked) return blocked;
   }
   const len = dist(a.x, a.y, b.x, b.y), w = KINDS[kind].w, bridge = isBridge(kind);
+  if (overAvenueBridge(terrain, net, a, b, kind))
+    return L("The footbridge of the avenue is there: no other bridge fits beside it.");
   const steps = Math.ceil(len / 0.5), entry = s => s.access || (s.node && (s.node.place || s.node.access || s.node.plaza));
   const deck = (s, x, y) => s.node && dist(x, y, s.x, s.y) < w / 2 + 1.5 && edgesAt(net, s.node.id).some(e => isBridge(e.kind) || e.kind === "ferry");
   for (let i = 0; i <= steps; i++) {
@@ -965,7 +1008,7 @@ function planPath(net, terrain, a, b, kind, bends = []) {
         if (reason) return { ok: false, len, cost: 0, reason };
       }
       const extra = Math.max(0, (pathPrice(e, kind) - pathPrice(e)) * edgeLength(net, e));
-      const reason = e.kind === kind ? L("This path is already there: click it with another kind of path to change it.", "Dit pad ligt er al: klik erop met een ander soort pad om het te veranderen.") : apart(e.kind) && !sameSort(kind, e.kind) ? L(`There is a ${isBridge(e.kind) ? "footbridge" : "tunnel"} here: remove it first.`, `Hier ligt een ${isBridge(e.kind) ? "loopbrug" : "tunnel"}: haal die eerst weg.`) : pathBlock(terrain, net, a, b, kind, true) ? L("There is no room to make this path wider.", "Er is geen ruimte om dit pad breder te maken.") : shiftPens(terrain, net, [e], kind).reason;
+      const reason = onAvenue(terrain, net, e) ? avenueStays() : e.kind === kind ? L("This path is already there: click it with another kind of path to change it.", "Dit pad ligt er al: klik erop met een ander soort pad om het te veranderen.") : apart(e.kind) && !sameSort(kind, e.kind) ? L(`There is a ${isBridge(e.kind) ? "footbridge" : "tunnel"} here: remove it first.`, `Hier ligt een ${isBridge(e.kind) ? "loopbrug" : "tunnel"}: haal die eerst weg.`) : pathBlock(terrain, net, a, b, kind, true) ? L("There is no room to make this path wider.", "Er is geen ruimte om dit pad breder te maken.") : shiftPens(terrain, net, [e], kind).reason;
       return { ok: !reason, upgrade: e, len, cost: extra, reason };
     }
   }
@@ -1341,8 +1384,8 @@ function stallServes(terrain, net, id, court, graph = null) {
 // The places the people of a food court or stage walk on to.
 const nextFrom = (terrain, net, court) => terrain.flows.filter(f => f.from === court.id && net.nodes.has(f.to)).map(f => f.via || f.to);
 
-// The stage a screen shows: the nearest one that is no pitch.
-const screenStage = (terrain, place) => terrain.places.filter(p => p.kind === "stage" && !p.pitch).reduce((a, b) => !a || dist(b.x, b.y, place.x, place.y) < dist(a.x, a.y, place.x, place.y) ? b : a, null);
+// The stage a screen shows: the one the site names (terrain.screens: { stage, from }), else the nearest one that is no pitch.
+const screenStage = (terrain, place) => terrain.screens ? terrain.places.find(p => p.id === terrain.screens.stage) : terrain.places.filter(p => p.kind === "stage" && !p.pitch).reduce((a, b) => !a || dist(b.x, b.y, place.x, place.y) < dist(a.x, a.y, place.x, place.y) ? b : a, null);
 
 // Built facilities that add nothing yet. A toilet block or shelter tent counts once a route that asks for one
 // can walk there and back (as in spawn, crowd.js); a food stall once it can stand in for a food court (stallServes),
